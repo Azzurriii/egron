@@ -1,0 +1,141 @@
+import Foundation
+import Testing
+@testable import EgronCore
+
+@Suite("Formatting") struct FormattingTests {
+    @Test func bytes() {
+        #expect(Formatting.bytes(0) == "0 B")
+        #expect(Formatting.bytes(88_000) == "88 KB")
+        #expect(Formatting.bytes(2_400_000) == "2.4 MB")
+        #expect(Formatting.bytes(46_000_000) == "46.0 MB")
+        #expect(Formatting.bytes(128_000_000) == "128 MB")
+        #expect(Formatting.bytes(1_920_000_000) == "1.92 GB")
+        #expect(Formatting.bytes(14_200_000_000) == "14.2 GB")
+        #expect(Formatting.bytes(1_310_000_000_000) == "1.31 TB")
+        #expect(Formatting.bytes(999) == "999 B")
+    }
+    @Test func rates() {
+        #expect(Formatting.rate(184_000) == "184 KB/s")
+        #expect(Formatting.rate(2_400_000) == "2.4 MB/s")
+        #expect(Formatting.rateParts(2_400_000).value == "2.4" && Formatting.rateParts(2_400_000).unit == "MB/s")
+    }
+    @Test func relativeTime() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(Formatting.relativeTime(from: now.addingTimeInterval(-5), to: now) == "now")
+        #expect(Formatting.relativeTime(from: now.addingTimeInterval(-120), to: now) == "2 min")
+        #expect(Formatting.relativeTime(from: now.addingTimeInterval(-7300), to: now) == "2 h")
+        #expect(Formatting.relativeTime(from: now.addingTimeInterval(-94 * 86_400), to: now) == "94 d")
+        #expect(Formatting.relativeTime(from: nil, to: now) == "Never")
+    }
+    @Test func countsAndPorts() {
+        #expect(Formatting.count(1204) == "1,204" && Formatting.count(48_112) == "48,112" && Formatting.count(7) == "7")
+        #expect(PortServices.name(for: 443) == "https" && PortServices.display(53) == "53 (dns)" && PortServices.display(8801) == "8801")
+    }
+}
+
+@Suite("Status, profiles, alerts") struct ModelTests {
+    @Test func filterStatusIsHonest() {
+        #expect(!FilterStatus.monitoringOnly.isFiltering && !FilterStatus.off.isFiltering && !FilterStatus.unavailable(reason: "x").isFiltering)
+        #expect(!FilterStatus.unavailable(reason: "x").isLive && FilterStatus.monitoringOnly.text.contains("not filtering"))
+        #expect(FilterStatus.active.isFiltering && FilterStatus.active.text == "Filter active")
+        #expect(FilterStatus.unavailable(reason: "extension missing").text.contains("extension missing"))
+    }
+
+    @Test func profileSwitching() {
+        let profiles = [
+            Profile(name: "Home", wifiNetworks: ["Home-5G", "Home-2.4"], sortOrder: 0),
+            Profile(name: "Office", wifiNetworks: ["Office-Corp"], activatesOnEthernet: true, sortOrder: 1),
+            Profile(name: "Public Wi-Fi", isFallback: true, sortOrder: 2),
+            Profile(name: "Manual", wifiNetworks: ["Home-5G"], autoSwitch: false, sortOrder: 3),
+        ]
+        func name(_ n: NetworkContext) -> String? { ProfileSwitcher.select(from: profiles, for: n)?.name }
+        #expect(name(NetworkContext(ssid: "Home-5G")) == "Home")
+        #expect(name(NetworkContext(ssid: "Home-2.4")) == "Home")
+        #expect(name(NetworkContext(ssid: "Office-Corp")) == "Office")
+        #expect(name(NetworkContext(isEthernet: true)) == "Office")
+        #expect(name(NetworkContext(ssid: "Airport Free WiFi")) == "Public Wi-Fi")   // fallback
+        #expect(ProfileSwitcher.select(from: [], for: NetworkContext()) == nil)
+    }
+
+    @Test func alertDecisionMakesRules() throws {
+        let alert = PendingAlert(app: Fx.slack, endpoint: Endpoint(host: "wss-primary.slack.com", ip: "203.0.113.24", port: 443, transport: .tcp))
+        #expect(AlertDecision(action: .allow, remember: .once).makeRule(for: alert, groupID: Fx.group.id) == nil)
+        let r = try #require(AlertDecision.quick(.allow).makeRule(for: alert, groupID: Fx.group.id))
+        #expect(r.condition.server == .domain("slack.com") && r.condition.port == .single(443) && r.lifetime == .forever)
+        let q = try #require(AlertDecision(action: .deny, serverScope: .any, portScope: .any, remember: .untilQuit).makeRule(for: alert, groupID: Fx.group.id))
+        #expect(q.condition.server == .any && q.condition.port == .any && q.lifetime == .untilQuit && q.action == .deny)
+        #expect(AlertDecision.quick(.allow).summary(for: alert) == "Your choice applies to Slack → any server in slack.com, on port 443, from now on.")
+        #expect(alert.detailLine == "Outgoing, TCP port 443 (https)")
+        #expect(alert.dedupeKey == "com.tinyspeck.slackmacgap|wss-primary.slack.com|443")
+        // The created rule actually takes effect.
+        #expect(Fx.engine([r], mode: .silentDeny).evaluate(alert.request).action == .allow)
+    }
+
+    @Test func rulesArchiveIsPureDataAndValidated() throws {
+        let groups = [Fx.group]
+        let rules = [Fx.rule(.allow, app: .app(Fx.slack.ref()), server: .domain("slack.com"), port: .single(443)),
+                     Fx.rule(.deny, server: .cidr(CIDR("10.0.0.0/8")!), lifetime: .until(Fx.t0))]
+        let archived = (groups: groups, rules: rules, appGroups: [AppGroup(name: "Chat", members: [Fx.slack.ref()])])
+        let data = try RulesArchive(groups: archived.groups, rules: archived.rules, appGroups: archived.appGroups).encoded()
+        let back = try RulesArchive.decode(data)
+        #expect(back.rules.map(\.id) == archived.rules.map(\.id) && back.groups.map(\.id) == archived.groups.map(\.id))
+        #expect(throws: RulesArchive.ImportError.self) { try RulesArchive.decode(Data("{\"version\": 99}".utf8)) }
+        #expect(throws: RulesArchive.ImportError.self) { try RulesArchive.decode(Data("not json".utf8)) }
+        var bad = archived.rules[0]; bad.condition.server = .host("exa mple.com")   // invalid host
+        let badData = try RulesArchive(groups: archived.groups, rules: [bad]).encoded()
+        #expect(throws: RulesArchive.ImportError.self) { try RulesArchive.decode(badData) }
+        var orphan = archived.rules[0]; orphan.groupID = UUID()
+        let orphanData = try RulesArchive(groups: archived.groups, rules: [orphan]).encoded()
+        #expect(throws: RulesArchive.ImportError.self) { try RulesArchive.decode(orphanData) }
+    }
+
+    @Test func blocklistParserTreatsFilesAsData() {
+        let text = """
+        # comment
+        ads.example.com
+        *.tracker.example   # trailing comment
+        0.0.0.0 hosts-style.example
+        198.51.100.0/24
+        $(rm -rf ~)
+        two words here
+        ads.example.com
+        """
+        let r = BlocklistParser.parse(text)
+        #expect(r.entries.map(\.value) == ["ads.example.com", "*.tracker.example", "hosts-style.example", "198.51.100.0/24"])
+        #expect(r.rejectedLines == 2 && r.duplicates == 1)
+    }
+}
+
+@Suite("Rule analysis") struct AnalyzerTests {
+    @Test func suggestionsFlagRedundantMissingAndUnused() {
+        let now = Fx.t0
+        let broad = Fx.rule(.allow, app: .app(Fx.slack.ref()))
+        let narrow = Fx.rule(.allow, app: .app(Fx.slack.ref()), server: .domain("slack-edge.com"))
+        var missing = Fx.rule(.allow, app: .app(AppRef(name: "Figma", bundleID: "com.figma.Desktop", path: "/Applications/Figma.app/Contents/MacOS/Figma")))
+        missing.lastMatchedAt = now
+        var unused = Fx.rule(.deny, app: .app(Fx.safari.ref()), server: .domain("old.example"))
+        unused.lastMatchedAt = now.addingTimeInterval(-94 * 86_400)
+        var exception = Fx.rule(.allow, app: .app(Fx.slack.ref()), server: .host("cdn.adserver.example"))
+        exception.exceptionForBlocklistID = UUID()
+        let s = RuleAnalyzer.suggestions(rules: [broad, narrow, missing, unused, exception], groups: [Fx.group], now: now) { $0.name != "Figma" }
+        let byRule = Dictionary(uniqueKeysWithValues: s.map { ($0.ruleID, $0.kind) })
+        #expect(byRule[narrow.id] == .redundant && byRule[missing.id] == .appMissing && byRule[unused.id] == .unused)
+        #expect(byRule[broad.id] == nil && byRule[exception.id] == nil)
+    }
+
+    @Test func explanationMentionsConflictsAndState() {
+        let allow = Fx.rule(.allow, server: .domain("slack.com"))
+        let deny = Fx.rule(.deny, server: .domain("slack.com"))
+        let text = RuleAnalyzer.explanation(for: deny, in: [allow, deny], groups: [Fx.group])
+        #expect(text.contains("deny wins a tie"))
+        var off = allow; off.isEnabled = false
+        #expect(RuleAnalyzer.explanation(for: off, in: [off], groups: [Fx.group]).contains("turned off"))
+    }
+
+    @Test func evaluatorAdapterMatchesEngine() {
+        let rule = Fx.rule(.deny, server: .domain("slack.com"))
+        let cfg = FilterConfiguration(rules: [rule], groups: [Fx.group], mode: .silentAllow)
+        let v = RuleEngineEvaluator().evaluate(Fx.req(), configuration: cfg, now: Fx.t0)
+        #expect(v.action == .deny && v.matchedRuleID == rule.id)
+    }
+}

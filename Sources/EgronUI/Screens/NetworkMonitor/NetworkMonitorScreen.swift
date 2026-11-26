@@ -1,0 +1,124 @@
+import SwiftUI
+import EgronCore
+
+/// Network Monitor: traffic strip, hierarchical connection list and an inspector for the selection.
+struct NetworkMonitorScreen: View {
+    @Environment(AppModel.self) private var model
+    @State private var vm = MonitorViewModel()
+    @AppStorage("egron.monitor.showInspector") private var showInspector = true
+
+    var body: some View {
+        VStack(spacing: 0) {
+            MonitorTrafficStrip()
+                .padding([.horizontal, .top], Theme.Spacing.screen)
+                .padding(.bottom, Theme.Spacing.s)
+            MonitorTable(vm: vm, showInspector: $showInspector)
+        }
+        .navigationTitle(Route.networkMonitor.title)
+        .toolbar {
+            ScreenTitleItem { MonitorTitle() }
+            ToolbarItem(placement: .primaryAction) { MonitorGroupingPicker() }
+            ToolbarItem(placement: .primaryAction) { MonitorFiltersMenu() }
+            ToolbarItem(placement: .primaryAction) { MonitorModeMenu() }
+            ToolbarItem(placement: .primaryAction) {
+                Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }
+                    .help(showInspector ? "Hide Inspector" : "Show Inspector")
+                    .keyboardShortcut("i", modifiers: [.command, .option])
+                    .accessibilityLabel(showInspector ? "Hide Inspector" : "Show Inspector")
+            }
+        }
+        .inspector(isPresented: $showInspector) {
+            MonitorInspector(vm: vm)
+                .inspectorColumnWidth(min: 280, ideal: 300, max: 380)
+        }
+        .onAppear { vm.start(model: model) }
+        .onDisappear { vm.stop() }
+        .onChange(of: model.selectedConnectionID) { _, id in
+            if let id { vm.selectedGroupID = nil; vm.reveal(id) }
+        }
+        .onChange(of: vm.hasLoaded) { _, loaded in
+            if loaded { vm.reveal(model.selectedConnectionID) }
+        }
+    }
+}
+
+// MARK: - Toolbar items
+
+/// "38 apps, 142 connections, last hour": its own view so the screen does not re-render with the summary.
+private struct MonitorTitle: View {
+    @Environment(AppModel.self) private var model
+    var body: some View { ScreenTitle(Route.networkMonitor.title, subtitle: model.monitorSummary) }
+}
+
+private struct MonitorGroupingPicker: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        @Bindable var model = model
+        Picker("Group by", selection: $model.monitorGrouping) {
+            // Grouping by country needs locations.
+            ForEach(ConnectionGrouping.allCases.filter { $0 != .countries || model.settings.showLocations }) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .help("Group connections by")
+        .accessibilityLabel("Group by")
+    }
+}
+
+private struct MonitorFiltersMenu: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Menu {
+            Section("Rule") {
+                Picker("Rule", selection: $model.monitorFilter.decision) {
+                    ForEach(MonitorDecision.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.inline).labelsHidden()
+            }
+            Section("Activity") {
+                Toggle("Live Only", isOn: $model.monitorFilter.liveOnly)
+            }
+            Section("Direction") {
+                Picker("Direction", selection: $model.monitorFilter.direction) {
+                    ForEach(MonitorFilter.Direction.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.inline).labelsHidden()
+            }
+            Section("Protocol") {
+                ForEach(TransportProtocol.allCases, id: \.self) { proto in
+                    Toggle(proto.title, isOn: Binding(
+                        get: { model.monitorFilter.transports.contains(proto) },
+                        set: { if $0 { model.monitorFilter.transports.insert(proto) } else { model.monitorFilter.transports.remove(proto) } }))
+                }
+            }
+            Divider()
+            Button("Reset Filters") { model.monitorFilter = MonitorFilter() }.disabled(!model.monitorFilter.isActive)
+        } label: {
+            Label("Filters", systemImage: model.monitorFilter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+        }
+        .help("Filter connections")
+        .accessibilityLabel(model.monitorFilter.isActive ? "Filters, active" : "Filters")
+    }
+}
+
+private struct MonitorModeMenu: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Menu {
+            Picker("Operating Mode", selection: Binding(get: { model.mode }, set: { model.setMode($0) })) {
+                ForEach(OperatingMode.allCases) { Label($0.longTitle, systemImage: $0.symbolName).tag($0) }
+            }
+            .pickerStyle(.inline).labelsHidden()
+        } label: {
+            Label(model.mode.longTitle, systemImage: model.mode.symbolName).labelStyle(.titleAndIcon)
+        }
+        .help(model.mode.summary)
+        .accessibilityLabel("Operating mode: \(model.mode.longTitle)")
+    }
+}
+
+#Preview("Network Monitor") {
+    NetworkMonitorScreen().environment(AppModel.preview).frame(width: 1100, height: 720)
+}

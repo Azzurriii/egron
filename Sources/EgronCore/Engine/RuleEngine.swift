@@ -1,0 +1,164 @@
+import Foundation
+
+/// Deterministic rule evaluation. No I/O, no clock reads (time is a parameter), no randomness.
+///
+/// ## Precedence (highest first)
+///
+/// A connection is first filtered down to the rules that *apply*:
+/// 1. disabled rules are skipped; rules in disabled groups are skipped;
+/// 2. rules in groups the **active profile** does not enable are skipped (no profile = every group applies);
+/// 3. expired temporary rules (`RuleLifetime.until(date)` in the past) are skipped;
+/// 4. rules whose conditions do not match the connection are skipped.
+///
+/// Among the remaining rules (and the matching blocklist entry, which acts as an any-app, any-port deny rule at
+/// the specificity of the entry), the winner is chosen by, in order:
+/// 1. **More specific beats broader.** Specificity compares lexicographically: server (host or single IP >
+///    domain, deeper domain first > CIDR, longer prefix first > any), then port (single > range > any), then
+///    application (specific app > app group > any app), then the count of transport/direction/interface conditions.
+/// 2. **At equal specificity a user rule beats a blocklist entry.** This is how "exceptions" to a blocklist
+///    work: an allow rule for the same domain wins, but a broader allow ("Allow Safari → any server") loses to
+///    a blocklist entry for a specific domain.
+/// 3. **Deny beats ask beats allow.**
+/// 4. Explicit `priority` (higher wins).
+/// 5. Newest `createdAt`, then rule id (so the result is total and stable).
+///
+/// If nothing applies the default is: outgoing → the `OperatingMode` (ask / allow / deny); incoming → the active
+/// profile's incoming default (deny if there is no profile).
+public struct RuleEngine: Sendable {
+    public struct Configuration: Sendable, Codable {
+        public var rules: [Rule]
+        public var groups: [RuleGroup]
+        public var blocklists: [Blocklist]
+        public var appGroups: [AppGroup]
+        public var profile: Profile?
+        public var mode: OperatingMode
+        /// When false the engine allows everything (`Verdict.Source.filterDisabled`).
+        public var filterEnabled: Bool
+
+        public init(rules: [Rule] = [], groups: [RuleGroup] = [], blocklists: [Blocklist] = [], appGroups: [AppGroup] = [],
+                    profile: Profile? = nil, mode: OperatingMode = .alert, filterEnabled: Bool = true) {
+            self.rules = rules; self.groups = groups; self.blocklists = blocklists; self.appGroups = appGroups
+            self.profile = profile; self.mode = mode; self.filterEnabled = filterEnabled
+        }
+    }
+
+    public let configuration: Configuration
+    private let activeGroupIDs: Set<UUID>
+    private let blocklistIndex: BlocklistIndex
+    private let blocklistNames: [UUID: String]
+
+    public init(_ configuration: Configuration) {
+        self.configuration = configuration
+        let profile = configuration.profile
+        self.activeGroupIDs = Set(configuration.groups.filter { g in
+            g.isEnabled && (profile == nil || profile!.enabledGroupIDs.contains(g.id))
+        }.map(\.id))
+        let activeLists = configuration.blocklists.filter { l in
+            l.isEnabled && (profile == nil || profile!.enabledBlocklistIDs.contains(l.id))
+        }
+        self.blocklistIndex = BlocklistIndex(lists: activeLists)
+        self.blocklistNames = Dictionary(uniqueKeysWithValues: configuration.blocklists.map { ($0.id, $0.name) })
+    }
+
+    public init(rules: [Rule] = [], groups: [RuleGroup] = [], blocklists: [Blocklist] = [], appGroups: [AppGroup] = [],
+                profile: Profile? = nil, mode: OperatingMode = .alert, filterEnabled: Bool = true) {
+        self.init(Configuration(rules: rules, groups: groups, blocklists: blocklists, appGroups: appGroups,
+                                profile: profile, mode: mode, filterEnabled: filterEnabled))
+    }
+
+    // MARK: Evaluation
+
+    public func evaluate(_ request: ConnectionRequest, now: Date = Date()) -> Verdict {
+        let cfg = configuration
+        guard cfg.filterEnabled else {
+            return Verdict(action: .allow, source: .filterDisabled, reason: "Filter is off, connection not evaluated")
+        }
+        var best: Candidate?
+        for rule in applicableRules(for: request, now: now) {
+            let c = Candidate(rule: rule, spec: rule.condition.specificity)
+            if best == nil || c.beats(best!) { best = c }
+        }
+        if request.direction == .outgoing, let hit = blocklistIndex.match(host: request.host, ip: request.ip) {
+            let c = Candidate(blocklist: hit)
+            if best == nil || c.beats(best!) { best = c }
+        }
+        if let best {
+            switch best.kind {
+            case .rule(let rule):
+                return Verdict(action: rule.action, source: .rule(rule.id), reason: rule.title(appGroups: cfg.appGroups))
+            case .blocklist(let hit):
+                let name = blocklistNames[hit.listID] ?? "blocklist"
+                return Verdict(action: .deny, source: .blocklist(id: hit.listID, entry: hit.entry),
+                               reason: "Blocked by blocklist “\(name)” (matches \(hit.entry))")
+            }
+        }
+        if request.direction == .incoming {
+            let a = cfg.profile?.incomingDefault.action ?? .deny
+            return Verdict(action: a, source: .incomingDefault,
+                           reason: "No rule matched: incoming connections are \(a == .allow ? "allowed" : "denied") by default")
+        }
+        let reason: String
+        switch cfg.mode {
+        case .alert: reason = "No rule matched: Alert Mode asks you"
+        case .silentAllow: reason = "No rule matched: Silent Allow lets it through"
+        case .silentDeny: reason = "No rule matched: Silent Deny blocks it"
+        }
+        return Verdict(action: cfg.mode.defaultAction, source: .modeDefault(cfg.mode), reason: reason)
+    }
+
+    /// Rules that pass the enabled / group / profile / expiry filters and whose conditions match.
+    public func applicableRules(for request: ConnectionRequest, now: Date) -> [Rule] {
+        configuration.rules.filter { rule in
+            rule.isEnabled && activeGroupIDs.contains(rule.groupID) && !rule.lifetime.isExpired(at: now)
+                && matches(rule.condition, request)
+        }
+    }
+
+    public func matches(_ c: RuleCondition, _ r: ConnectionRequest) -> Bool {
+        switch c.app {
+        case .any: break
+        case .app(let ref): if !ref.matches(r.app) { return false }
+        case .group(let id):
+            guard let g = configuration.appGroups.first(where: { $0.id == id }), g.contains(r.app) else { return false }
+        }
+        switch c.server {
+        case .any: break
+        case .host(let h): guard let host = r.host, DomainName.normalize(h) == host else { return false }
+        case .domain(let d): guard let host = r.host, DomainName.matches(host: host, domain: d) else { return false }
+        case .cidr(let range):
+            guard let ip = r.ip.flatMap(IPAddress.init), range.contains(ip) else { return false }
+        }
+        return c.port.matches(r.port) && c.transport.matches(r.transport) && c.direction.matches(r.direction) && c.interface.matches(r.interface)
+    }
+
+    // MARK: Candidate ordering
+
+    private struct Candidate {
+        enum Kind { case rule(Rule), blocklist(BlocklistIndex.Hit) }
+        var kind: Kind
+        var spec: Specificity
+
+        init(rule: Rule, spec: Specificity) { kind = .rule(rule); self.spec = spec }
+        init(blocklist hit: BlocklistIndex.Hit) { kind = .blocklist(hit); spec = hit.specificity }
+
+        var isUser: Bool { if case .rule = kind { true } else { false } }
+        var actionRank: Int {
+            switch kind {
+            case .blocklist: 2
+            case .rule(let r): r.action == .deny ? 2 : (r.action == .ask ? 1 : 0)
+            }
+        }
+        var priority: Int { if case .rule(let r) = kind { r.priority } else { 0 } }
+        var created: Date { if case .rule(let r) = kind { r.createdAt } else { .distantPast } }
+        var tieID: String { if case .rule(let r) = kind { r.id.uuidString } else { "" } }
+
+        func beats(_ o: Candidate) -> Bool {
+            if spec != o.spec { return spec > o.spec }
+            if isUser != o.isUser { return isUser }
+            if actionRank != o.actionRank { return actionRank > o.actionRank }
+            if priority != o.priority { return priority > o.priority }
+            if created != o.created { return created > o.created }
+            return tieID > o.tieID
+        }
+    }
+}

@@ -1,0 +1,40 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+let package = Package(
+    name: "Egron",
+    platforms: [.macOS(.v26)],
+    products: [
+        .library(name: "EgronCore", targets: ["EgronCore"]),
+        .library(name: "EgronUI", targets: ["EgronUI"]),
+        .executable(name: "Egron", targets: ["Egron"]),
+    ],
+    targets: [
+        // Pure model / engine / persistence / backend layer. No UI imports.
+        // Default (nonisolated) isolation; every public type is Sendable.
+        .target(
+            name: "EgronCore",
+            linkerSettings: [.linkedLibrary("sqlite3")]
+        ),
+        // SwiftUI layer. Everything is @MainActor by default so screen code
+        // never needs isolation annotations.
+        .target(
+            name: "EgronUI",
+            dependencies: ["EgronCore"],
+            swiftSettings: [.defaultIsolation(MainActor.self)]
+        ),
+        .executableTarget(
+            name: "Egron",
+            dependencies: ["EgronUI", "EgronCore"],
+            swiftSettings: [.defaultIsolation(MainActor.self)]
+        ),
+        .testTarget(
+            name: "EgronCoreTests",
+            dependencies: ["EgronCore"]
+        ),
+        .testTarget(
+            name: "EgronUITests",
+            dependencies: ["EgronUI", "EgronCore"]
+        ),
+    ]
+)

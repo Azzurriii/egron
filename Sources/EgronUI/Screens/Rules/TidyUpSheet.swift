@@ -1,0 +1,135 @@
+import SwiftUI
+import EgronCore
+
+/// Lists housekeeping suggestions for the user to review. Nothing here changes a rule on its own:
+/// every action (turn off, delete) is a button the user presses, and deleting asks for confirmation first.
+struct TidyUpSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let onReveal: (UUID) -> Void
+
+    @State private var checked: Set<UUID> = []
+    @State private var confirmDelete = false
+    @State private var singleDelete: Rule?
+
+    private var suggestions: [RuleSuggestion] { model.ruleSuggestions }
+
+    private func rule(_ s: RuleSuggestion) -> Rule? { model.rule(id: s.ruleID) }
+
+    private var checkedRules: [Rule] {
+        suggestions.compactMap { checked.contains($0.ruleID) ? rule($0) : nil }
+    }
+
+    var body: some View {
+        let all = suggestions
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text("Tidy Up").font(.title2.weight(.semibold))
+                Text("Egron never changes your rules on its own. Review each suggestion, then choose what to do.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Theme.Spacing.l)
+
+            Divider()
+
+            if all.isEmpty {
+                ContentUnavailableView("Nothing to Tidy", systemImage: "checkmark.seal",
+                                       description: Text("No redundant, unused or orphaned rules were found."))
+                    .frame(maxHeight: .infinity)
+            } else {
+                List {
+                    ForEach([RuleSuggestionKind.redundant, .appMissing, .unused], id: \.self) { kind in
+                        let items = all.filter { $0.kind == kind }
+                        if !items.isEmpty {
+                            Section {
+                                ForEach(items) { item in
+                                    if let r = rule(item) { row(r, kind: kind) }
+                                }
+                            } header: {
+                                Text(sectionTitle(kind, count: items.count))
+                            }
+                        }
+                    }
+                }
+                .listStyle(.inset)
+            }
+
+            Divider()
+
+            HStack {
+                Button(checked.count == all.count && !all.isEmpty ? "Select None" : "Select All") {
+                    checked = checked.count == all.count ? [] : Set(all.map(\.ruleID))
+                }
+                .disabled(all.isEmpty)
+                Text(checked.isEmpty ? "" : "\(checked.count) selected").foregroundStyle(.secondary).tabularNumbers()
+                Spacer()
+                Button("Turn Off Selected") {
+                    for r in checkedRules where r.isEnabled { model.setRuleEnabled(r.id, false) }
+                }
+                .disabled(checkedRules.allSatisfy { !$0.isEnabled })
+                Button("Delete Selected…", role: .destructive) { confirmDelete = true }
+                    .disabled(checked.isEmpty)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+            .padding(Theme.Spacing.m)
+        }
+        .frame(minWidth: 620, idealWidth: 680, minHeight: 420, idealHeight: 520)
+        .onChange(of: suggestions.map(\.id)) {
+            let live = Set(suggestions.map(\.ruleID))
+            checked = checked.intersection(live)
+        }
+        .confirmationDialog("Delete \(checkedRules.count) \(checkedRules.count == 1 ? "rule" : "rules")?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete \(checkedRules.count == 1 ? "Rule" : "Rules")", role: .destructive) {
+                for r in checkedRules { model.deleteRule(r.id) }
+                checked = []
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("The selected rules will be removed. This can’t be undone.") }
+        .confirmationDialog("Delete this rule?", isPresented: Binding(get: { singleDelete != nil }, set: { if !$0 { singleDelete = nil } }),
+                            titleVisibility: .visible, presenting: singleDelete) { r in
+            Button("Delete Rule", role: .destructive) { model.deleteRule(r.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { r in Text("“\(model.ruleTitle(r))” will be removed. This can’t be undone.") }
+    }
+
+    private func sectionTitle(_ kind: RuleSuggestionKind, count: Int) -> String {
+        switch kind {
+        case .redundant: "Redundant (\(count))"
+        case .appMissing: "App no longer installed (\(count))"
+        case .unused: "Unused for 90 days (\(count))"
+        }
+    }
+
+    private func detail(_ r: Rule, kind: RuleSuggestionKind) -> String {
+        switch kind {
+        case .redundant: return model.explanation(for: r)
+        case .appMissing:
+            if case .app(let ref) = r.condition.app { return "“\(ref.name)” can’t be found on this Mac, so this rule can’t match anything." }
+            return "The application can’t be found on this Mac."
+        case .unused:
+            guard let last = r.lastMatchedAt else { return "No connection has ever matched this rule." }
+            return "No connection has matched since \(Formatting.shortDate(last)). Matched \(Formatting.count(r.matchCount)) times in total."
+        }
+    }
+
+    private func row(_ r: Rule, kind: RuleSuggestionKind) -> some View {
+        HStack(alignment: .top, spacing: Theme.Spacing.m) {
+            Toggle("Select", isOn: Binding(get: { checked.contains(r.id) }, set: { if $0 { checked.insert(r.id) } else { checked.remove(r.id) } }))
+                .labelsHidden()
+            RuleActionIcon(action: r.action).padding(.top, 2)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: Theme.Spacing.s) {
+                    Text(model.ruleTitle(r)).fontWeight(.medium).lineLimit(2)
+                    TagLabel(kind.tag, tone: kind.tone)
+                }
+                Text(detail(r, kind: kind)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: Theme.Spacing.s)
+            Button("Show") { onReveal(r.id); dismiss() }.controlSize(.small)
+            if r.isEnabled { Button("Turn Off") { model.setRuleEnabled(r.id, false) }.controlSize(.small) }
+            Button("Delete…", role: .destructive) { singleDelete = r }.controlSize(.small)
+        }
+        .padding(.vertical, 2)
+    }
+}

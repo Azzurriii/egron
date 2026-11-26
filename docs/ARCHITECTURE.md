@@ -1,0 +1,94 @@
+# Egron architecture (brief for screen agents)
+
+Swift package, macOS 26+, Swift 6 language mode, no third-party dependencies (system SQLite3, SwiftUI, Swift Charts).
+Targets: `EgronCore` (no UI, nonisolated, all public types Sendable), `EgronUI` (default isolation **MainActor**), `Egron` (executable, `@main`).
+
+## Build / run
+* Open `App/Egron.xcodeproj` and run the **Egron App** scheme (automatic signing, embeds the filter extension). `swift build` and `swift test` build and test the package targets.
+* Data lives in `~/Library/Application Support/Egron/egron.sqlite`. **There is no sample or demo data anywhere**: with nothing injected every screen shows its empty state and status reads "Filter unavailable: Filter extension not installed". First launch creates only one rule group ("My Rules") and one profile ("Default", fallback) so rules can be created. Exactly one profile is always the fallback (the model enforces it on load, `updateProfile` and `deleteProfile`).
+* Optional visual smoke test: `EGRON_SNAPSHOT_DIR=/tmp/shots swift test --filter Snapshot` (offscreen PNGs, no permissions; sidebar/list chrome renders incompletely offscreen).
+
+## Concurrency conventions
+* EgronUI code needs **no** `@MainActor` annotations. A `Shape` or other nonisolated protocol conformance needs `nonisolated` on the type (see `EgronMark`).
+* Core: `Store` is an actor (backends are injected and Sendable); models are value types. `AppModel` is the only bridge; screens never touch `Store` or `FilterBackend`.
+* Screens read `AppModel` synchronously (also in `#Preview`); mutations update state immediately and persist/push to the backend asynchronously (single ordered writer).
+* Zero warnings is the bar: check with `swift build 2>&1 | grep -c "warning:"`.
+
+## Files screen agents own (replace exactly this file/folder; do not edit shared files)
+| Screen | Path | Entry point |
+|---|---|---|
+| Network Monitor | `Sources/EgronUI/Screens/NetworkMonitor/` | `NetworkMonitorScreen()` |
+| Traffic | `Screens/Traffic/` | `TrafficScreen()` |
+| Map | `Screens/Map/` | `MapScreen()` |
+| Rules | `Screens/Rules/` | `RulesScreen()` |
+| Applications | `Screens/Applications/` | `ApplicationsScreen()` |
+| Profiles | `Screens/Profiles/` | `ProfilesScreen()` |
+| Blocklists | `Screens/Blocklists/` | `BlocklistsScreen()` |
+| Settings (sidebar row **and** ⌘, scene) | `Screens/Settings/` | `SettingsScreen()` |
+| Menu bar panel (fixed 344 x 684pt) | `MenuBar/MenuBarPanel.swift` | `MenuBarPanel()` (keep `MenuBarIcon` in that file) |
+| Alert card (~520pt, panel is transparent) | `Alert/ConnectionAlertView.swift` | `ConnectionAlertView()` |
+| Rule editor sheet | `RuleEditor/RuleEditorSheet.swift` | `RuleEditorSheet(request: RuleEditorRequest)` |
+Every entry point is a zero-argument (except the editor) internal struct reading `@Environment(AppModel.self)`, with a `#Preview` using the empty `AppModel.preview`.
+Screens own their `.toolbar` and `.inspector`. The title goes in the toolbar only through `ScreenTitleItem(title, subtitle:)` (or `ScreenTitleItem { customView }`): the window title is hidden, and the helper turns off the Liquid Glass capsule macOS 26 puts behind custom toolbar items (`sharedBackgroundVisibility(.hidden)`), so the title is plain text on every screen. Non-control toolbar content (a progress indicator) uses `ToolbarStatusItem`.
+`RootView` owns the sidebar, `.searchable` (bound to `model.searchText`, only on routes with `Route.searchPrompt`; ⌘F focuses it), the rule-editor `.sheet` and the error alert.
+Shared files (change only for model/shell reasons): `Model/*`, `Theme/*`, `Components/*`, `RootView.swift`, `Sidebar.swift`, `PublicViews.swift`, `Alert/AlertPanelController.swift`, everything in EgronCore, the `Egron` target.
+Need a new shared component or model API? Ask the foundation owner.
+
+## AppModel API (`@MainActor @Observable`, all documented in `Model/`)
+State (read): `rules groups appGroups profiles blocklists connections pendingAlerts alertIndex status filterEnabled mode activeProfileID network homeLocation worldMap geoDatabaseDescription settings wifiNameAccess loginItemStatus liveInRate liveOutRate appRates ledger trafficRevision isLoaded`
+UI state (read/write): `route searchText searchFocusToken selectedConnectionID selectedRuleID selectedProfileID selectedBlocklistID selectedCountryCode monitorRange monitorFilter monitorGrouping monitorExpanded ruleEditorRequest lastError`. `monitorFilter` (`MonitorFilter`: rule, live only, direction, protocols), grouping and expansion live in the model so they survive leaving the Network Monitor.
+Derived: `activeProfile statusText statusSubtitle menuBarStatusText connectionCount ruleCount currentAlert engineConfiguration evaluate(_:) geoIPFolderURL`
+Queries (sync): `connectionsInRange filteredConnections matchesSearch connectionGroups(by:range:applySearch:) connection(id:) monitorSummary rules(in:) rules(for: app) rules(targeting: appGroup) group(id:) rule(id:) defaultGroup ruleTitle ruleSentence ruleSuggestions suggestion(for:) explanation(for:) profileSummary(for:) matchedRule(for:) applications() appWideCondition(for:action:) appWideRule(for:action:) countryStats mapPins connections(inCountry:) trafficSeries(for:appID:) trafficReport(range:appID:) trafficApplications(range:) recentlyDenied mostActive checkBlocklists(_:) exceptions(for:) blocklistTotals deletionBlocker(for:)`
+Caching: `ruleSuggestions`/`explanation(for:)` are analysed once per rules revision; `trafficReport`/`trafficApplications` once per (range, app) and data change. Reading `trafficReport`, `trafficSeries` or `trafficApplications` in a view body subscribes the view to `trafficRevision` (bumped once a second), so views refresh without polling. `ApplicationSummary` carries `ruleCount` (rules for the app or for a group containing it), `allowedCount`, `deniedCount`.
+Mutations: `setMode setFilterEnabled switchProfile networkChanged addRule updateRule deleteRule duplicateRule toggleRule setRuleEnabled setRuleAction moveRules moveRule setDecision(_:for:) setAppWideDecision(_:for:) addGroup updateGroup deleteGroup setGroupEnabled addAppGroup updateAppGroup deleteAppGroup(_:deletingRules:) addProfile updateProfile duplicateProfile deleteProfile setGroup(_:enabled:in:) setBlocklist(_:enabled:in:) addCurrentNetwork toggleBlocklist importBlocklist(url:) exportBlocklist(_:to:) removeBlocklist resolveAlert quickResolve showNextAlert showPreviousAlert presentNewRuleEditor(for: connection | alert | forApp:) presentRuleEditor(editing:) commitRuleEditor dismissRuleEditor select(_:) navigate(to:search:) showInMonitor showDeniedInMonitor appDidQuit updateSettings syncLoginItem openLoginItemSettings requestWiFiNameAccess openLocationPrivacySettings revealGeoIPFolder installWindowOpener clearHistory exportRulesJSON importRules(from:mode:) validate`
+Behaviours to know:
+* Stored flows' verdicts follow the configuration: after any change pushed through `pushConfiguration` the model re-evaluates them with the injected evaluator (coalesced, off the main thread). `setDecision` updates the decided flow at once. Without an evaluator verdicts stay as recorded.
+* `RuleEditorRequest.alert` links the editor to a pending alert: committing the rule answers the alert (and its folded duplicates) with the rule's action (not for an Ask rule); dismissing leaves it pending.
+* `select(_:)` (sidebar) and plain `navigate(to:)` clear the search field when the section changes; `navigate(to:search:)` sets it (and resets the monitor filter for the Network Monitor).
+* Settings are honoured in the model: `showLocations` (search, Traffic report countries; screens hide location UI), `launchAtLogin` (registered through the system; the stored value mirrors the real state), `playAlertSound` (played when a new alert is queued while `showAlerts` is on), `resolveHostNames` (read by the app shell through `onSettingsChanged`).
+* Blocklists come only from imported files (nothing is downloaded); importing a file again refreshes its list. `blockedToday` resets at local midnight (a persisted day marker).
+* `NetworkWatcher` feeds `networkChanged` (Ethernet via the path monitor; the Wi-Fi name only when macOS gives Egron Location access, which is requested only from the Profiles screen button via `requestWiFiNameAccess()`).
+Lifecycle: `AppModel.live(...)` (app), `AppModel.preview` (empty in-memory model for `#Preview`), `start() stop() flushPersistence()`.
+
+## Core contracts
+* **Protocols to implement** (all in `Sources/EgronCore/Backend/Contracts.swift`, `GeoIP/GeoIP.swift`; typealiases `FlowDescriptor = ConnectionRequest`, `FilterConfiguration = RuleEngine.Configuration`):
+```swift
+public protocol RuleEvaluating: Sendable {
+    func evaluate(_ flow: FlowDescriptor, configuration: FilterConfiguration, now: Date) -> Verdict }
+public protocol GeoIPResolving: Sendable { func lookup(ip: String) -> GeoLocation? }
+public protocol FilterBackend: Sendable {
+    var id: String { get }
+    var statusStream: AsyncStream<FilterStatus> { get }          // single consumer; yields current status first
+    var connectionEvents: AsyncStream<ConnectionEvent> { get }   // .opened / .traffic (per-flow bytes) / .closed / .appTerminated
+    var trafficSamples: AsyncStream<TrafficSampleEvent> { get }  // per-app byte deltas: history + live rates
+    var pendingAlerts: AsyncStream<PendingAlert> { get }
+    func start() async;  func stop() async
+    func apply(configuration: FilterConfiguration) async
+    func setEnabled(_ enabled: Bool) async
+    func resolve(alert: PendingAlert, decision: AlertDecision) async }
+@MainActor public protocol AlertQueueing: AnyObject {            // implement as @Observable
+    var alerts: [PendingAlert] { get }  var currentIndex: Int { get }
+    func enqueue(_ alert: PendingAlert)                           // dedupe key = PendingAlert.dedupeKey (app+host+port)
+    func resolve(_ alert: PendingAlert) -> [PendingAlert]         // returns the alert + folded duplicates to answer
+    func showNext();  func showPrevious() }
+```
+* **Injection**: `AppModel(store:backend:evaluator:geoIP:alertQueue:)` (all optional), or `AppModel.live(backend:evaluator:geoIP:alertQueue:)`; compose real implementations in `AppRuntime` (`Sources/Egron/EgronApp.swift`). With `backend == nil` status is `.unavailable`, no events ever arrive; with `alertQueue == nil` `pendingAlerts` is empty; with `evaluator == nil` `AppModel.evaluate` returns nil.
+* Reference code kept for review (not a backend): `RuleEngine` + `RuleEngineEvaluator` (Engine/RuleEngine.swift, semantics in `docs/RULES.md`, tests in `RuleEngineTests`), `RuleAnalyzer` (Tidy Up suggestions / explanations).
+* `FilterStatus`: `.active .off .monitoringOnly .unavailable(reason:)`. Show `status.text` verbatim; never write "Filter active" unless `status == .active`.
+* Rule precedence: `docs/RULES.md`. Models: `AppIdentity Connection Endpoint Rule RuleCondition RuleGroup Profile Blocklist PendingAlert AlertDecision TrafficSample TrafficRange(5m,15m,1h,24h,7d,30d,12m) Verdict`.
+* Store: versioned migrations (`Store.migrations`, append only), WAL, SQL as `StaticString` with bound parameters only. History aggregates live in `TrafficLedger` (sync reads) and are flushed by the model.
+* Formatting: `Formatting.bytes/rate/relativeTime/count/shortDate`, `PortServices`. GeoIP: `GeoIPResolver`, `BundledGeoIP` (small offline table, approximate).
+
+## Text rules
+User-visible text (UI, model and Core strings, tooltips, accessibility labels) never contains an em dash, an en dash, a middle dot or a bullet. Use commas ("33 apps, 329 connections, last hour"), a colon ("Filter unavailable: reason"), parentheses, separate lines, or separate `Text` views. Number ranges use "to" or a plain hyphen ("8000-8100"). "Unknown", "Never" or an empty cell stand in for a missing value. Ellipses in button titles ("Import…") stay.
+
+## Menu bar panel
+`MenuBarMetrics` (MenuBar/MenuBarPanel.swift) defines one width and one height, derived from per-section constants. Every section is always present and has a fixed-height frame: Recently Denied and Most Active Now have exactly 3 row slots (empty slots stay empty; with no items a one-line secondary message is centred in the same area), the profile row is always there (disabled when no profile exists), wrapping text reserves its lines (`lineLimit(n, reservesSpace: true)`), and the honest status ("Protection is off", monitoring only, unavailable) is the header's two-line status line, so it never adds a row. Rates use tabular digits in fixed-width columns. No `if` in the panel may add or remove height; `MenuBarLayoutTests` checks the size against status, mode and data.
+
+## Theme and components (EgronUI)
+`Theme.allowed/denied/incoming/outgoing/accent/attention/cardBackground/hairline`, `Theme.color(for: GroupColor)`, `Theme.tileColor(hex)`, `Theme.Spacing.*`, `Theme.Radius.card (14)`; fonts `.egMono .egScreenTitle .egSectionTitle .egStat`; modifiers `.tabularNumbers()`, `.floatingGlass()` (Liquid Glass `glassEffect`, macOS 26 API), `.onWidthChange {}` (tables drop low-priority columns when narrow instead of clipping: see Monitor, Applications, Rules, Blocklists and the Map connections table). `Theme.Spacing.screen` (16) is the padding around screen content; `Theme.Radius.card` 14, `.panel` 16 (menu bar), `.small` 8.
+Components: `AppIconTile` (real icon via NSWorkspace, else letter tile), `RuleBadge(.allowed/.denied/.mixed)`, `LiveDot`, `Card` / `SectionCard`, `KeyValueRow`, `PillSegmented`, `TrafficSparkline` (Swift Charts, in blue / out orange), `EgronMark` (Shape) / `EgronMarkView` / `EgronMark.menuBarImage()`, `EmptyState`, `ScreenTitle` / `ScreenTitleItem` / `ToolbarStatusItem`, `TagLabel`, `CountryTag`.
+Use native controls first: `Table`, `List`, `.inspector`, segmented `Picker`, `Toggle`, `Form`, `.searchable`. Never hard-code light-mode colours; never draw fake traffic lights or menu bars.
+
+## App shell (Sources/Egron/EgronApp.swift)
+`WindowGroup(id:"main")` (default 1280×800, unified toolbar, hidden title), `MenuBarExtra(.window)` with `MenuBarIcon`, `Settings` scene, commands: ⌘N new rule (replaces New Window), ⌘F find, ⌘1…⌘7 sections (Go menu). The app keeps running with no window; `AppRuntime` composes and owns the model and the floating alert panel (`AlertPanelController`: non-activating `NSPanel`, floating, all spaces, made key when shown so ⏎/⌘D work). The menu bar label is `MenuBarLabel(model:)` and `WindowCommands(model:)` (a Window-menu item) also installs `AppModel.windowOpener` so the main window can be opened from the menu bar and from alerts even when it was never shown; the main window scene id is `AppModel.mainWindowID`.

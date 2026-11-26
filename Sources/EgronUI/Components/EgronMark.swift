@@ -1,0 +1,68 @@
+import SwiftUI
+import AppKit
+
+/// The Egron mark: three streams that merge into one. Path data is the brand SVG (viewBox "0 15 120 90",
+/// stroke width 20): `M4 61H78`, `M4 30H22C49 30 49 61 76 61`, `M4 92H24C51 92 51 61 78 61H114`.
+///
+/// As a `Shape` it only describes the centre lines. Stroke it with `lineWidth = 20 * (height / 90)`,
+/// or use `EgronMarkView`, which does that for you.
+nonisolated public struct EgronMark: Shape {
+    public static let viewBox = CGRect(x: 0, y: 15, width: 120, height: 90)
+    public static let strokeWidth: CGFloat = 20
+
+    public init() {}
+
+    public func path(in rect: CGRect) -> Path {
+        let vb = Self.viewBox
+        let s = min(rect.width / vb.width, rect.height / vb.height)
+        let ox = rect.minX + (rect.width - vb.width * s) / 2
+        let oy = rect.minY + (rect.height - vb.height * s) / 2
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + (x - vb.minX) * s, y: oy + (y - vb.minY) * s) }
+        var path = Path()
+        path.move(to: p(4, 61)); path.addLine(to: p(78, 61))
+        path.move(to: p(4, 30)); path.addLine(to: p(22, 30))
+        path.addCurve(to: p(76, 61), control1: p(49, 30), control2: p(49, 61))
+        path.move(to: p(4, 92)); path.addLine(to: p(24, 92))
+        path.addCurve(to: p(78, 61), control1: p(51, 92), control2: p(51, 61))
+        path.addLine(to: p(114, 61))
+        return path
+    }
+}
+
+/// The mark, stroked at the correct brand weight for a given height.
+public struct EgronMarkView<S: ShapeStyle>: View {
+    let height: CGFloat
+    let style: S
+
+    public init(height: CGFloat = 22, style: S) { self.height = height; self.style = style }
+
+    public var body: some View {
+        EgronMark()
+            .stroke(style, style: StrokeStyle(lineWidth: EgronMark.strokeWidth * height / EgronMark.viewBox.height, lineCap: .butt, lineJoin: .round))
+            .frame(width: height * EgronMark.viewBox.width / EgronMark.viewBox.height, height: height)
+            .accessibilityHidden(true)
+    }
+}
+
+public extension EgronMarkView where S == HierarchicalShapeStyle {
+    init(height: CGFloat = 22) { self.init(height: height, style: .primary) }
+}
+
+public extension EgronMark {
+    /// Template image for the menu bar (monochrome, adapts to light/dark menu bars).
+    @MainActor static func menuBarImage(height: CGFloat = 16) -> NSImage {
+        let width = height * viewBox.width / viewBox.height
+        let image = NSImage(size: NSSize(width: width, height: height), flipped: true) { rect in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            ctx.setStrokeColor(NSColor.black.cgColor)
+            ctx.setLineWidth(strokeWidth * height / viewBox.height)
+            ctx.setLineJoin(.round)
+            ctx.addPath(EgronMark().path(in: rect).cgPath)
+            ctx.strokePath()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Egron"
+        return image
+    }
+}

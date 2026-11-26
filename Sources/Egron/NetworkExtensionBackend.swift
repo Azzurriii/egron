@@ -1,0 +1,331 @@
+import Foundation
+@preconcurrency import NetworkExtension
+import SystemExtensions
+import EgronCore
+import os
+
+/// The real filter: activates Egron's content-filter system extension, enables it in the system's network
+/// configuration, and talks to it over XPC. Connections are allowed and denied by the extension, which keeps
+/// enforcing the last configuration when this app is closed.
+///
+/// Status is reported honestly: `.active` only after the extension is installed, the filter configuration is
+/// enabled and the XPC handshake succeeded; otherwise `.unavailable` with the reason (not part of this build,
+/// waiting for approval in System Settings, activation failed…).
+final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionRequestDelegate, FilterAppXPC, @unchecked Sendable {
+    let id = "network-extension"
+    let statusStream: AsyncStream<FilterStatus>
+    let connectionEvents: AsyncStream<ConnectionEvent>
+    let trafficSamples: AsyncStream<TrafficSampleEvent>
+    let pendingAlerts: AsyncStream<PendingAlert>
+
+    private let status: AsyncStream<FilterStatus>.Continuation
+    private let events: AsyncStream<ConnectionEvent>.Continuation
+    private let traffic: AsyncStream<TrafficSampleEvent>.Continuation
+    private let alerts: AsyncStream<PendingAlert>.Continuation
+    private let log = Logger(subsystem: FilterIPC.appBundleID, category: "extension")
+    private let queue = DispatchQueue(label: "io.egron.app.extension")
+
+    private var connection: NSXPCConnection?
+    private var started = false
+    /// True once the system extension is installed and approved.
+    private var activated = false
+    private var wantsEnabled = true
+    private var lastConfiguration: Data?
+    private var reconnectDelay: TimeInterval = 1
+
+    override init() {
+        (statusStream, status) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(8))
+        (connectionEvents, events) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(20_000))
+        (trafficSamples, traffic) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(20_000))
+        (pendingAlerts, alerts) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1_000))
+        super.init()
+    }
+
+    /// True when this build of the app carries the filter extension (Xcode builds do; `swift build` bundles do not).
+    static var extensionIsEmbedded: Bool {
+        let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/SystemExtensions/\(FilterIPC.extensionBundleID).systemextension")
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
+    /// Team identifier this app is signed with (`nil` for ad-hoc builds).
+    static let teamID: String? = {
+        var code: SecCode?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return nil }
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return nil }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess else { return nil }
+        return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
+    }()
+
+    // MARK: FilterBackend
+
+    func start() async {
+        queue.async {
+            guard !self.started else { return }
+            self.started = true
+            guard Self.extensionIsEmbedded else {
+                self.status.yield(.unavailable(reason: "The filter extension is not part of this build"))
+                return
+            }
+            guard Self.teamID != nil else {
+                self.status.yield(.unavailable(reason: "This build is not signed by a developer team"))
+                return
+            }
+            self.status.yield(.unavailable(reason: "Installing the filter extension…"))
+            let request = OSSystemExtensionRequest.activationRequest(forExtensionWithIdentifier: FilterIPC.extensionBundleID, queue: self.queue)
+            request.delegate = self
+            OSSystemExtensionManager.shared.submitRequest(request)
+        }
+    }
+
+    func stop() async {
+        queue.async {
+            self.started = false
+            self.activated = false
+            self.connection?.invalidate()
+            self.connection = nil
+        }
+    }
+
+    func apply(configuration: FilterConfiguration) async {
+        guard let data = FilterIPC.encode(configuration) else { return }
+        queue.async {
+            self.lastConfiguration = data
+            self.proxy()?.apply(configuration: data) { _ in }
+        }
+    }
+
+    func setEnabled(_ enabled: Bool) async {
+        queue.async {
+            self.wantsEnabled = enabled
+            // Before activation finishes, the value is applied by `didFinishWithResult`.
+            guard self.activated else { return }
+            self.setFilterConfiguration(enabled: enabled)
+        }
+    }
+
+    func resolve(alert: PendingAlert, decision: AlertDecision) async {
+        queue.async { self.proxy()?.resolve(alertID: alert.id.uuidString, allow: decision.action == .allow) }
+    }
+
+    // MARK: System extension activation
+
+    func request(_ request: OSSystemExtensionRequest, actionForReplacingExtension existing: OSSystemExtensionProperties,
+                 withExtension ext: OSSystemExtensionProperties) -> OSSystemExtensionRequest.ReplacementAction {
+        .replace
+    }
+
+    func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
+        status.yield(.unavailable(reason: "Allow “Egron” in System Settings › General › Login Items & Extensions › Network Extensions"))
+    }
+
+    func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {
+        guard result == .completed else {
+            status.yield(.unavailable(reason: "Restart your Mac to finish installing the filter extension"))
+            return
+        }
+        activated = true
+        setFilterConfiguration(enabled: wantsEnabled)
+    }
+
+    func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
+        log.error("activation failed: \(error.localizedDescription, privacy: .public)")
+        status.yield(.unavailable(reason: "The filter extension could not be installed (\(error.localizedDescription))"))
+    }
+
+    // MARK: Filter configuration (the entry in System Settings › Network › Filters)
+
+    private func setFilterConfiguration(enabled: Bool) {
+        let manager = NEFilterManager.shared()
+        manager.loadFromPreferences { [weak self] error in
+            guard let self else { return }
+            if let error { self.fail("The filter configuration could not be read", error); return }
+            if manager.providerConfiguration == nil {
+                let config = NEFilterProviderConfiguration()
+                config.filterSockets = true
+                config.filterPackets = false
+                manager.providerConfiguration = config
+                manager.localizedDescription = "Egron"
+            }
+            manager.isEnabled = enabled
+            manager.saveToPreferences { error in
+                if let error { self.fail("The filter was not allowed in System Settings", error); return }
+                self.queue.async {
+                    if enabled {
+                        self.connect()
+                    } else {
+                        // The system stops the extension when its filter is disabled: nothing to talk to.
+                        self.connection?.invalidate()
+                        self.connection = nil
+                        self.status.yield(.off)
+                    }
+                }
+            }
+        }
+    }
+
+    private func fail(_ message: String, _ error: Error) {
+        log.error("\(message, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        status.yield(.unavailable(reason: "\(message) (\(error.localizedDescription))"))
+    }
+
+    // MARK: XPC
+
+    private func connect() {
+        guard started, let teamID = Self.teamID else { return }
+        connection?.invalidate()
+        let c = NSXPCConnection(machServiceName: FilterIPC.machServiceName(teamID: teamID), options: [])
+        c.remoteObjectInterface = NSXPCInterface(with: FilterProviderXPC.self)
+        c.exportedInterface = NSXPCInterface(with: FilterAppXPC.self)
+        c.exportedObject = self
+        // Only talk to our own extension.
+        c.setCodeSigningRequirement("anchor apple generic and identifier \"\(FilterIPC.extensionBundleID)\" and certificate leaf[subject.OU] = \"\(teamID)\"")
+        let token = ObjectIdentifier(c)
+        let lost: @Sendable () -> Void = { [weak self] in
+            guard let backend = self else { return }
+            backend.queue.async { backend.connectionLost(token) }
+        }
+        c.invalidationHandler = lost
+        c.interruptionHandler = lost
+        connection = c
+        c.resume()
+        guard let provider = proxy() else { return }
+        provider.register { [weak self] _ in
+            guard let backend = self else { return }
+            backend.queue.async { backend.registered() }
+        }
+    }
+
+    private func connectionLost(_ token: ObjectIdentifier) {
+        guard let current = connection, ObjectIdentifier(current) == token else { return }
+        connection = nil
+        guard started, wantsEnabled else { return }
+        status.yield(.unavailable(reason: "Lost contact with the filter extension; reconnecting"))
+        let delay = reconnectDelay
+        reconnectDelay = min(delay * 2, 30)
+        queue.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let backend = self else { return }
+            if backend.connection == nil { backend.connect() }
+        }
+    }
+
+    private func registered() {
+        reconnectDelay = 1
+        if let data = lastConfiguration { proxy()?.apply(configuration: data) { _ in } }
+        proxy()?.setEnabled(wantsEnabled) { _ in }
+        status.yield(wantsEnabled ? .active : .off)
+    }
+
+    private func proxy() -> FilterProviderXPC? {
+        connection?.remoteObjectProxyWithErrorHandler { [log] error in
+            log.error("XPC error: \(error.localizedDescription, privacy: .public)")
+        } as? FilterProviderXPC
+    }
+
+    /// Called by the extension.
+    func deliver(events data: Data) {
+        guard let batch = FilterIPC.decode([FilterIPC.Event].self, from: data) else { return }
+        for event in batch {
+            switch event {
+            case .opened(let c): events.yield(.opened(c))
+            case .traffic(let id, let sent, let received, let at): events.yield(.traffic(id: id, bytesSent: sent, bytesReceived: received, at: at))
+            case .closed(let id, let at): events.yield(.closed(id: id, at: at))
+            case .sample(let app, let bytesIn, let bytesOut, let at): traffic.yield(TrafficSampleEvent(app: app, at: at, bytesIn: bytesIn, bytesOut: bytesOut))
+            case .alert(let alert): alerts.yield(alert)
+            }
+        }
+    }
+}
+
+/// Uses the filter extension when it is really filtering, and falls back to read-only observation otherwise,
+/// so the app always shows real activity and its status always says which of the two is happening.
+actor FailoverBackend: FilterBackend {
+    nonisolated let id = "failover"
+    nonisolated let statusStream: AsyncStream<FilterStatus>
+    nonisolated let connectionEvents: AsyncStream<ConnectionEvent>
+    nonisolated let trafficSamples: AsyncStream<TrafficSampleEvent>
+    nonisolated let pendingAlerts: AsyncStream<PendingAlert>
+
+    private let status: AsyncStream<FilterStatus>.Continuation
+    private let events: AsyncStream<ConnectionEvent>.Continuation
+    private let traffic: AsyncStream<TrafficSampleEvent>.Continuation
+    private let alerts: AsyncStream<PendingAlert>.Continuation
+
+    private let primary: any FilterBackend
+    private let fallback: any FilterBackend
+    private var usingPrimary = false
+    private var fallbackRunning = false
+    private var tasks: [Task<Void, Never>] = []
+    /// Why the primary is not in use (shown in Settings).
+    private(set) var primaryProblem: String?
+
+    init(primary: any FilterBackend, fallback: any FilterBackend) {
+        self.primary = primary
+        self.fallback = fallback
+        (statusStream, status) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(8))
+        (connectionEvents, events) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(20_000))
+        (trafficSamples, traffic) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(20_000))
+        (pendingAlerts, alerts) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1_000))
+    }
+
+    func start() async {
+        guard tasks.isEmpty else { return }
+        let (primary, fallback) = (primary, fallback)
+        tasks = [
+            Task { for await s in primary.statusStream { await self.primaryStatus(s) } },
+            Task { for await e in primary.connectionEvents { self.forward(e, fromPrimary: true) } },
+            Task { for await t in primary.trafficSamples { self.forward(t, fromPrimary: true) } },
+            Task { for await a in primary.pendingAlerts { self.forward(a) } },
+            Task { for await s in fallback.statusStream { self.fallbackStatus(s) } },
+            Task { for await e in fallback.connectionEvents { self.forward(e, fromPrimary: false) } },
+            Task { for await t in fallback.trafficSamples { self.forward(t, fromPrimary: false) } },
+        ]
+        await startFallback()
+        await primary.start()
+    }
+
+    func stop() async {
+        tasks.forEach { $0.cancel() }
+        tasks.removeAll()
+        await primary.stop()
+        await fallback.stop()
+        fallbackRunning = false
+    }
+
+    func apply(configuration: FilterConfiguration) async {
+        await primary.apply(configuration: configuration)
+        await fallback.apply(configuration: configuration)
+    }
+
+    func setEnabled(_ enabled: Bool) async { await primary.setEnabled(enabled) }
+
+    func resolve(alert: PendingAlert, decision: AlertDecision) async { await primary.resolve(alert: alert, decision: decision) }
+
+    func problem() -> String? { primaryProblem }
+
+    private func primaryStatus(_ s: FilterStatus) async {
+        switch s {
+        case .active, .off:
+            primaryProblem = nil
+            usingPrimary = true
+            if fallbackRunning { fallbackRunning = false; await fallback.stop() }
+            status.yield(s)
+        case .monitoringOnly, .unavailable:
+            if case .unavailable(let reason) = s { primaryProblem = reason }
+            usingPrimary = false
+            await startFallback()
+        }
+    }
+
+    private func startFallback() async {
+        guard !fallbackRunning, !usingPrimary else { return }
+        fallbackRunning = true
+        await fallback.start()
+    }
+
+    private func fallbackStatus(_ s: FilterStatus) { if !usingPrimary { status.yield(s) } }
+    private func forward(_ e: ConnectionEvent, fromPrimary: Bool) { if fromPrimary == usingPrimary { events.yield(e) } }
+    private func forward(_ t: TrafficSampleEvent, fromPrimary: Bool) { if fromPrimary == usingPrimary { traffic.yield(t) } }
+    private func forward(_ a: PendingAlert) { alerts.yield(a) }
+}

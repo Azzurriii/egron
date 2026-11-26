@@ -1,0 +1,147 @@
+import Foundation
+import SQLite3
+
+/// `SQLITE_TRANSIENT`: tells SQLite to copy bound text/blob immediately (the C macro is not importable).
+private let SQLITE_TRANSIENT_DESTRUCTOR = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+
+public struct SQLiteError: Error, CustomStringConvertible, Sendable {
+    public let code: Int32
+    public let message: String
+    public let sql: String
+    public var description: String { "SQLite error \(code): \(message) [\(sql)]" }
+}
+
+/// A value bound to a `?` placeholder. Every statement in Egron binds values; SQL strings are constants.
+enum SQLValue {
+    case int(Int64)
+    case real(Double)
+    case text(String)
+    case blob(Data)
+    case null
+
+    static func int(_ v: Int) -> SQLValue { .int(Int64(v)) }
+    static func date(_ d: Date) -> SQLValue { .real(d.timeIntervalSince1970) }
+    static func optionalText(_ s: String?) -> SQLValue { s.map(SQLValue.text) ?? .null }
+    static func bool(_ b: Bool) -> SQLValue { .int(b ? 1 : 0) }
+}
+
+/// A result row, valid only inside the `query` callback.
+struct SQLRow {
+    fileprivate let stmt: OpaquePointer
+    func int(_ i: Int32) -> Int64 { sqlite3_column_int64(stmt, i) }
+    func double(_ i: Int32) -> Double { sqlite3_column_double(stmt, i) }
+    func text(_ i: Int32) -> String { sqlite3_column_text(stmt, i).map { String(cString: $0) } ?? "" }
+    func optionalText(_ i: Int32) -> String? { sqlite3_column_type(stmt, i) == SQLITE_NULL ? nil : text(i) }
+    func date(_ i: Int32) -> Date { Date(timeIntervalSince1970: double(i)) }
+    func data(_ i: Int32) -> Data {
+        guard let p = sqlite3_column_blob(stmt, i) else { return Data() }
+        return Data(bytes: p, count: Int(sqlite3_column_bytes(stmt, i)))
+    }
+}
+
+/// Thin wrapper over one SQLite connection. Not thread-safe: owned by exactly one actor (`Store`).
+/// The handle is closed in `deinit`.
+final class SQLiteDatabase {
+    private var handle: OpaquePointer?
+
+    init(path: String) throws {
+        var db: OpaquePointer?
+        let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
+        let rc = sqlite3_open_v2(path, &db, flags, nil)
+        guard rc == SQLITE_OK, let db else {
+            let msg = db.map { String(cString: sqlite3_errmsg($0)) } ?? "cannot open database"
+            if let db { sqlite3_close_v2(db) }
+            throw SQLiteError(code: rc, message: msg, sql: "open \(path)")
+        }
+        handle = db
+        sqlite3_busy_timeout(db, 3000)
+    }
+
+    deinit { if let handle { sqlite3_close_v2(handle) } }
+
+    /// Runs constant SQL without parameters (DDL, pragmas, transaction control).
+    func execute(_ sql: StaticString) throws {
+        var err: UnsafeMutablePointer<CChar>?
+        let rc = sqlite3_exec(handle, sql.description, nil, nil, &err)
+        if rc != SQLITE_OK {
+            let message = err.map { String(cString: $0) } ?? "unknown error"
+            sqlite3_free(err)
+            throw SQLiteError(code: rc, message: message, sql: sql.description)
+        }
+    }
+
+    /// Executes a statement with bound parameters. Returns the number of changed rows.
+    @discardableResult
+    func run(_ sql: StaticString, _ params: [SQLValue] = []) throws -> Int {
+        let stmt = try prepare(sql, params)
+        defer { sqlite3_finalize(stmt) }
+        let rc = sqlite3_step(stmt)
+        guard rc == SQLITE_DONE || rc == SQLITE_ROW else { throw error(rc, sql) }
+        return Int(sqlite3_changes(handle))
+    }
+
+    func query<T>(_ sql: StaticString, _ params: [SQLValue] = [], _ map: (SQLRow) throws -> T) throws -> [T] {
+        let stmt = try prepare(sql, params)
+        defer { sqlite3_finalize(stmt) }
+        var out: [T] = []
+        while true {
+            let rc = sqlite3_step(stmt)
+            if rc == SQLITE_ROW { out.append(try map(SQLRow(stmt: stmt))) }
+            else if rc == SQLITE_DONE { break }
+            else { throw error(rc, sql) }
+        }
+        return out
+    }
+
+    func transaction<T>(_ body: () throws -> T) throws -> T {
+        try execute("BEGIN IMMEDIATE")
+        do {
+            let v = try body()
+            try execute("COMMIT")
+            return v
+        } catch {
+            try? execute("ROLLBACK")
+            throw error
+        }
+    }
+
+    var userVersion: Int {
+        get throws { Int(try query("PRAGMA user_version", []) { $0.int(0) }.first ?? 0) }
+    }
+
+    func setUserVersion(_ v: Int) throws {
+        // PRAGMA cannot take bound parameters; the value is an Int we format ourselves.
+        var err: UnsafeMutablePointer<CChar>?
+        let sql = "PRAGMA user_version = \(Int(v))"
+        if sqlite3_exec(handle, sql, nil, nil, &err) != SQLITE_OK {
+            let m = err.map { String(cString: $0) } ?? "unknown"; sqlite3_free(err)
+            throw SQLiteError(code: SQLITE_ERROR, message: m, sql: sql)
+        }
+    }
+
+    // MARK: private
+
+    private func prepare(_ sql: StaticString, _ params: [SQLValue]) throws -> OpaquePointer {
+        var stmt: OpaquePointer?
+        let rc = sqlite3_prepare_v2(handle, sql.description, -1, &stmt, nil)
+        guard rc == SQLITE_OK, let stmt else { throw error(rc, sql) }
+        for (i, p) in params.enumerated() {
+            let idx = Int32(i + 1)
+            let brc: Int32
+            switch p {
+            case .int(let v): brc = sqlite3_bind_int64(stmt, idx, v)
+            case .real(let v): brc = sqlite3_bind_double(stmt, idx, v)
+            case .text(let v): brc = sqlite3_bind_text(stmt, idx, v, -1, SQLITE_TRANSIENT_DESTRUCTOR)
+            case .blob(let v):
+                brc = v.withUnsafeBytes { sqlite3_bind_blob(stmt, idx, $0.baseAddress, Int32($0.count), SQLITE_TRANSIENT_DESTRUCTOR) }
+            case .null: brc = sqlite3_bind_null(stmt, idx)
+            }
+            guard brc == SQLITE_OK else { sqlite3_finalize(stmt); throw error(brc, sql) }
+        }
+        return stmt
+    }
+
+    private func error(_ code: Int32, _ sql: StaticString) -> SQLiteError {
+        SQLiteError(code: code, message: handle.map { String(cString: sqlite3_errmsg($0)) } ?? "closed", sql: sql.description)
+    }
+}

@@ -1,0 +1,291 @@
+import Foundation
+
+/// Everything persisted, loaded in one go at startup.
+public struct StoreSnapshot: Sendable {
+    public var groups: [RuleGroup] = []
+    public var rules: [Rule] = []
+    public var appGroups: [AppGroup] = []
+    public var profiles: [Profile] = []
+    public var blocklists: [Blocklist] = []
+    public var connections: [Connection] = []
+    public var trafficRows: [TrafficLedger.Row] = []
+    public init() {}
+}
+
+/// Setting keys stored in the `settings` table.
+public enum StoreKey {
+    public static let appSettings = "appSettings"
+    public static let mode = "mode"
+    public static let activeProfileID = "activeProfileID"
+    public static let filterEnabled = "filterEnabled"
+    /// Start of the local day that `Blocklist.blockedToday` counts (seconds since 1970), so the counters reset at midnight.
+    public static let blockedTodayStart = "blockedTodayStart"
+    public static let bootTime = "bootTime"
+}
+
+/// SQLite persistence (WAL) under `~/Library/Application Support/Egron/`. All SQL is constant text with bound
+/// parameters; models are stored as JSON blobs next to the few columns that need indexing.
+public actor Store {
+    public enum Location: Sendable {
+        case memory
+        case file(URL)
+    }
+
+    /// Schema migrations, applied in order. Append only: never edit a shipped migration.
+    /// Each entry runs in one transaction and bumps `PRAGMA user_version`.
+    static let migrations: [[StaticString]] = [
+        // v1
+        [
+            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+            "CREATE TABLE rule_groups (id TEXT PRIMARY KEY, sort_order INTEGER NOT NULL, json BLOB NOT NULL)",
+            "CREATE TABLE rules (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, sort_order INTEGER NOT NULL, enabled INTEGER NOT NULL, json BLOB NOT NULL)",
+            "CREATE INDEX rules_group ON rules(group_id)",
+            "CREATE TABLE app_groups (id TEXT PRIMARY KEY, json BLOB NOT NULL)",
+            "CREATE TABLE profiles (id TEXT PRIMARY KEY, sort_order INTEGER NOT NULL, json BLOB NOT NULL)",
+            "CREATE TABLE blocklists (id TEXT PRIMARY KEY, sort_order INTEGER NOT NULL, enabled INTEGER NOT NULL, json BLOB NOT NULL)",
+            "CREATE TABLE blocklist_entries (list_id TEXT NOT NULL REFERENCES blocklists(id) ON DELETE CASCADE, value TEXT NOT NULL, PRIMARY KEY (list_id, value)) WITHOUT ROWID",
+            "CREATE TABLE connections (id TEXT PRIMARY KEY, app_id TEXT NOT NULL, host TEXT NOT NULL, country_code TEXT, action TEXT NOT NULL, connection_count INTEGER NOT NULL, bytes_in INTEGER NOT NULL, bytes_out INTEGER NOT NULL, last_seen REAL NOT NULL, json BLOB NOT NULL)",
+            "CREATE INDEX connections_last_seen ON connections(last_seen)",
+            "CREATE TABLE traffic_buckets (resolution INTEGER NOT NULL, bucket_start INTEGER NOT NULL, app_id TEXT NOT NULL, bytes_in INTEGER NOT NULL, bytes_out INTEGER NOT NULL, connections INTEGER NOT NULL, denied INTEGER NOT NULL, PRIMARY KEY (resolution, bucket_start, app_id)) WITHOUT ROWID",
+            "CREATE TABLE apps (id TEXT PRIMARY KEY, json BLOB NOT NULL)",
+        ],
+    ]
+
+    public static var latestSchemaVersion: Int { migrations.count }
+
+    private let db: SQLiteDatabase
+    private let encoder: JSONEncoder = {
+        let e = JSONEncoder(); e.dateEncodingStrategy = .secondsSince1970; e.outputFormatting = [.sortedKeys]; return e
+    }()
+    private let decoder: JSONDecoder = {
+        let d = JSONDecoder(); d.dateDecodingStrategy = .secondsSince1970; return d
+    }()
+
+    public init(location: Location) throws {
+        switch location {
+        case .memory:
+            db = try SQLiteDatabase(path: ":memory:")
+        case .file(let url):
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            db = try SQLiteDatabase(path: url.path)
+            try db.execute("PRAGMA journal_mode = WAL")
+            try db.execute("PRAGMA synchronous = NORMAL")
+        }
+        try db.execute("PRAGMA foreign_keys = ON")
+        try Self.migrate(db)
+    }
+
+    /// `~/Library/Application Support/Egron/egron.sqlite`.
+    public static func defaultURL() -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support")
+        return base.appendingPathComponent("Egron", isDirectory: true).appendingPathComponent("egron.sqlite")
+    }
+
+    private static func migrate(_ db: SQLiteDatabase) throws {
+        let current = try db.userVersion
+        guard current < migrations.count else { return }
+        for version in current..<migrations.count {
+            try db.transaction {
+                for stmt in migrations[version] { try db.execute(stmt) }
+                try db.setUserVersion(version + 1)
+            }
+        }
+    }
+
+    public var schemaVersion: Int { (try? db.userVersion) ?? 0 }
+
+    // MARK: Settings
+
+    public func setting(_ key: String) throws -> String? {
+        try db.query("SELECT value FROM settings WHERE key = ?", [.text(key)]) { $0.text(0) }.first
+    }
+
+    public func setSetting(_ key: String, _ value: String) throws {
+        try db.run("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                   [.text(key), .text(value)])
+    }
+
+    public func loadAppSettings() throws -> AppSettings {
+        guard let s = try setting(StoreKey.appSettings), let d = s.data(using: .utf8),
+              let v = try? decoder.decode(AppSettings.self, from: d) else { return AppSettings() }
+        return v
+    }
+
+    public func saveAppSettings(_ settings: AppSettings) throws {
+        try setSetting(StoreKey.appSettings, String(decoding: try encoder.encode(settings), as: UTF8.self))
+    }
+
+    // MARK: Load
+
+    public func loadSnapshot(connectionsSince: Date = .distantPast) throws -> StoreSnapshot {
+        var s = StoreSnapshot()
+        s.groups = try db.query("SELECT json FROM rule_groups ORDER BY sort_order, rowid", []) { try decoder.decode(RuleGroup.self, from: $0.data(0)) }
+        s.rules = try db.query("SELECT json FROM rules ORDER BY group_id, sort_order, rowid", []) { try decoder.decode(Rule.self, from: $0.data(0)) }
+        s.appGroups = try db.query("SELECT json FROM app_groups ORDER BY rowid", []) { try decoder.decode(AppGroup.self, from: $0.data(0)) }
+        s.profiles = try db.query("SELECT json FROM profiles ORDER BY sort_order, rowid", []) { try decoder.decode(Profile.self, from: $0.data(0)) }
+        var lists = try db.query("SELECT json FROM blocklists ORDER BY sort_order, rowid", []) { try decoder.decode(Blocklist.self, from: $0.data(0)) }
+        for i in lists.indices {
+            let id = lists[i].id.uuidString
+            lists[i].entries = try db.query("SELECT value FROM blocklist_entries WHERE list_id = ? ORDER BY value", [.text(id)]) { BlocklistEntry($0.text(0)) }.compactMap { $0 }
+        }
+        s.blocklists = lists
+        s.connections = try db.query("SELECT json FROM connections WHERE last_seen >= ? ORDER BY last_seen DESC", [.date(connectionsSince)]) {
+            try decoder.decode(Connection.self, from: $0.data(0))
+        }
+        s.trafficRows = try db.query("SELECT resolution, bucket_start, app_id, bytes_in, bytes_out, connections, denied FROM traffic_buckets", []) { r in
+            TrafficLedger.Row(resolution: TrafficResolution(rawValue: Int(r.int(0))) ?? .minute, bucketStart: Int(r.int(1)), appID: r.text(2),
+                              cell: .init(bytesIn: UInt64(max(0, r.int(3))), bytesOut: UInt64(max(0, r.int(4))), connections: Int(r.int(5)), denied: Int(r.int(6))))
+        }
+        return s
+    }
+
+    /// Applications referenced by traffic rows (for "top applications" after a restart).
+    public func loadApps() throws -> [AppIdentity] {
+        try db.query("SELECT json FROM apps", []) { try decoder.decode(AppIdentity.self, from: $0.data(0)) }
+    }
+
+    public func saveApps(_ apps: [AppIdentity]) throws {
+        try db.transaction {
+            for a in apps {
+                try db.run("INSERT INTO apps (id, json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json",
+                           [.text(a.id), .blob(try encoder.encode(a))])
+            }
+        }
+    }
+
+    // MARK: Rules & groups
+
+    public func save(rules: [Rule]) throws {
+        try db.transaction {
+            for r in rules {
+                try db.run("INSERT INTO rules (id, group_id, sort_order, enabled, json) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET group_id = excluded.group_id, sort_order = excluded.sort_order, enabled = excluded.enabled, json = excluded.json",
+                           [.text(r.id.uuidString), .text(r.groupID.uuidString), .int(r.sortOrder), .bool(r.isEnabled), .blob(try encoder.encode(r))])
+            }
+        }
+    }
+
+    public func deleteRules(ids: [UUID]) throws {
+        try db.transaction { for id in ids { try db.run("DELETE FROM rules WHERE id = ?", [.text(id.uuidString)]) } }
+    }
+
+    public func save(groups: [RuleGroup]) throws {
+        try db.transaction {
+            for g in groups {
+                try db.run("INSERT INTO rule_groups (id, sort_order, json) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET sort_order = excluded.sort_order, json = excluded.json",
+                           [.text(g.id.uuidString), .int(g.sortOrder), .blob(try encoder.encode(g))])
+            }
+        }
+    }
+
+    /// Deletes a group and its rules.
+    public func deleteGroup(id: UUID) throws {
+        try db.transaction {
+            try db.run("DELETE FROM rules WHERE group_id = ?", [.text(id.uuidString)])
+            try db.run("DELETE FROM rule_groups WHERE id = ?", [.text(id.uuidString)])
+        }
+    }
+
+    public func save(appGroups: [AppGroup]) throws {
+        try db.transaction {
+            for g in appGroups {
+                try db.run("INSERT INTO app_groups (id, json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json",
+                           [.text(g.id.uuidString), .blob(try encoder.encode(g))])
+            }
+        }
+    }
+
+    public func deleteAppGroup(id: UUID) throws { try db.run("DELETE FROM app_groups WHERE id = ?", [.text(id.uuidString)]) }
+
+    // MARK: Profiles
+
+    public func save(profiles: [Profile]) throws {
+        try db.transaction {
+            for p in profiles {
+                try db.run("INSERT INTO profiles (id, sort_order, json) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET sort_order = excluded.sort_order, json = excluded.json",
+                           [.text(p.id.uuidString), .int(p.sortOrder), .blob(try encoder.encode(p))])
+            }
+        }
+    }
+
+    public func deleteProfile(id: UUID) throws { try db.run("DELETE FROM profiles WHERE id = ?", [.text(id.uuidString)]) }
+
+    // MARK: Blocklists
+
+    /// Saves list metadata and replaces its entries.
+    public func save(blocklist list: Blocklist, replacingEntries: Bool = true) throws {
+        var meta = list
+        meta.entries = []
+        let json = try encoder.encode(meta)
+        try db.transaction {
+            try db.run("INSERT INTO blocklists (id, sort_order, enabled, json) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET sort_order = excluded.sort_order, enabled = excluded.enabled, json = excluded.json",
+                       [.text(list.id.uuidString), .int(list.sortOrder), .bool(list.isEnabled), .blob(json)])
+            if replacingEntries {
+                try db.run("DELETE FROM blocklist_entries WHERE list_id = ?", [.text(list.id.uuidString)])
+                for e in list.entries {
+                    try db.run("INSERT OR IGNORE INTO blocklist_entries (list_id, value) VALUES (?, ?)", [.text(list.id.uuidString), .text(e.value)])
+                }
+            }
+        }
+    }
+
+    public func deleteBlocklist(id: UUID) throws { try db.run("DELETE FROM blocklists WHERE id = ?", [.text(id.uuidString)]) }
+
+    // MARK: Connections & traffic
+
+    public func save(connections: [Connection]) throws {
+        try db.transaction {
+            for c in connections {
+                try db.run("INSERT INTO connections (id, app_id, host, country_code, action, connection_count, bytes_in, bytes_out, last_seen, json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET action = excluded.action, connection_count = excluded.connection_count, bytes_in = excluded.bytes_in, bytes_out = excluded.bytes_out, last_seen = excluded.last_seen, country_code = excluded.country_code, json = excluded.json",
+                           [.text(c.id), .text(c.app.id), .text(c.endpoint.displayHost), .optionalText(c.endpoint.geo?.countryCode),
+                            .text(c.verdict.action.rawValue), .int(c.connectionCount), .int(Int64(clamping: c.bytesReceived)),
+                            .int(Int64(clamping: c.bytesSent)), .date(c.lastSeen), .blob(try encoder.encode(c))])
+            }
+        }
+    }
+
+    public func connectionCount() throws -> Int {
+        Int(try db.query("SELECT COUNT(*) FROM connections", []) { $0.int(0) }.first ?? 0)
+    }
+
+    public func save(trafficRows rows: [TrafficLedger.Row]) throws {
+        try db.transaction {
+            for r in rows {
+                try db.run("INSERT INTO traffic_buckets (resolution, bucket_start, app_id, bytes_in, bytes_out, connections, denied) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(resolution, bucket_start, app_id) DO UPDATE SET bytes_in = excluded.bytes_in, bytes_out = excluded.bytes_out, connections = excluded.connections, denied = excluded.denied",
+                           [.int(r.resolution.rawValue), .int(r.bucketStart), .text(r.appID), .int(Int64(clamping: r.cell.bytesIn)),
+                            .int(Int64(clamping: r.cell.bytesOut)), .int(r.cell.connections), .int(r.cell.denied)])
+            }
+        }
+    }
+
+    /// Removes connection history and traffic aggregates. Rules, profiles and blocklists are untouched.
+    public func clearHistory() throws {
+        try db.transaction {
+            try db.run("DELETE FROM connections")
+            try db.run("DELETE FROM traffic_buckets")
+        }
+    }
+
+    /// Deletes history older than the retention window.
+    public func pruneHistory(now: Date, connectionRetentionDays: Int, ledgerCutoffs: [TrafficResolution: Int]) throws {
+        let cutoff = now.addingTimeInterval(-Double(max(1, connectionRetentionDays)) * 86_400)
+        try db.transaction {
+            try db.run("DELETE FROM connections WHERE last_seen < ?", [.date(cutoff)])
+            for (res, start) in ledgerCutoffs {
+                try db.run("DELETE FROM traffic_buckets WHERE resolution = ? AND bucket_start < ?", [.int(res.rawValue), .int(start)])
+            }
+        }
+    }
+
+    // MARK: Whole-database operations
+
+    /// Replaces rules/groups wholesale (used by "import rules, replace existing").
+    public func replaceRules(groups: [RuleGroup], rules: [Rule]) throws {
+        try db.transaction {
+            try db.run("DELETE FROM rules")
+            try db.run("DELETE FROM rule_groups")
+        }
+        try save(groups: groups)
+        try save(rules: rules)
+    }
+}

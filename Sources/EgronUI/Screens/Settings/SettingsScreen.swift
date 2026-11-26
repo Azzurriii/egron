@@ -1,0 +1,306 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+import EgronCore
+
+/// Preferences. The same view is the sidebar's Settings route and the app's `Settings` scene (⌘,).
+/// Every control here reads and writes real state through `AppModel`.
+struct SettingsScreen: View {
+    @Environment(AppModel.self) private var model
+
+    @State private var isSettingsScene = false
+    @State private var notice: SettingsNotice?
+    @State private var confirmClearHistory = false
+    @State private var pendingImport: Data?
+
+    var body: some View {
+        Form {
+            filterSection
+            generalSection
+            alertsSection
+            monitoringSection
+            locationsSection
+            historySection
+            rulesSection
+            aboutSection
+        }
+        .formStyle(.grouped)
+        .background(SettingsWindowProbe(isSettingsScene: $isSettingsScene))
+        .navigationTitle(Route.settings.title)
+        .toolbar {
+            if !isSettingsScene {
+                ScreenTitleItem(Route.settings.title)
+            }
+        }
+        .onAppear { model.syncLoginItem() }
+        .alert(notice?.title ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }), presenting: notice) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { Text($0.message) }
+        .confirmationDialog("Clear all history?", isPresented: $confirmClearHistory, titleVisibility: .visible) {
+            Button("Clear History", role: .destructive) { model.clearHistory() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes the recorded connections and traffic statistics, and resets the match counts of your rules. Rules, profiles and blocklists are kept. This can’t be undone.")
+        }
+        .confirmationDialog("Import rules", isPresented: Binding(get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } }), titleVisibility: .visible) {
+            Button("Merge with My Rules") { runImport(.merge) }
+            Button("Replace All Rules", role: .destructive) { runImport(.replace) }
+            Button("Cancel", role: .cancel) { pendingImport = nil }
+        } message: {
+            Text("Merge adds the rules and groups that are not there yet and keeps everything else. Replace deletes your current rules and groups first. This can’t be undone.")
+        }
+    }
+
+    // MARK: Filter status
+
+    private var filterSection: some View {
+        Section("Filter Status") {
+            LabeledContent {
+                Text(model.statusSubtitle).foregroundStyle(.secondary)
+            } label: {
+                HStack(spacing: Theme.Spacing.s) {
+                    LiveDot(isLive: model.status.isLive, color: model.status.isFiltering ? Theme.allowed : Theme.attention)
+                    Text(model.status.text)
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    // MARK: General
+
+    private var generalSection: some View {
+        Section {
+            Picker("When no rule matches", selection: Binding(get: { model.mode }, set: { model.setMode($0) })) {
+                ForEach(OperatingMode.allCases) { Text($0.title).tag($0) }
+            }
+            Toggle("Filter connections", isOn: Binding(get: { model.filterEnabled }, set: { model.setFilterEnabled($0) }))
+            Toggle("Switch profiles automatically", isOn: setting(\.switchProfilesAutomatically))
+            Toggle("Show menu bar icon", isOn: setting(\.showMenuBarIcon))
+            Toggle("Open Egron at login", isOn: setting(\.launchAtLogin))
+            if model.loginItemStatus == .requiresApproval {
+                LabeledContent("Approval needed") {
+                    Button("Open Login Items…") { model.openLoginItemSettings() }
+                }
+            }
+        } header: {
+            Text("General")
+        } footer: {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text(model.mode.summary)
+                Text("Turning the filter off allows everything. The status above shows what the filter is really doing. Profiles switch when the network changes; you can also pick one yourself on the Profiles screen.")
+            }
+        }
+    }
+
+    // MARK: Alerts
+
+    private var alertsSection: some View {
+        Section {
+            Toggle("Show an alert for new connections", isOn: setting(\.showAlerts))
+            Toggle("Play a sound when an alert appears", isOn: setting(\.playAlertSound)).disabled(!model.settings.showAlerts)
+            Picker("Allow and Deny apply to", selection: setting(\.defaultAlertScope)) {
+                ForEach(AlertDecision.ServerScope.allCases, id: \.self) { Text(Self.title($0)).tag($0) }
+            }
+            Picker("Allow and Deny are remembered", selection: rememberBinding) {
+                ForEach([AlertDecision.Remember.untilQuit, .forever], id: \.self) { Text($0.title).tag($0) }
+            }
+        } header: {
+            Text("Alerts")
+        } footer: {
+            Text("Alerts appear only in Alert mode, for connections that no rule decides. Allow and Deny in an alert use the scope and duration above; “More Options…” lets you change them for one connection. With alerts off, a connection nobody answers is blocked by the filter after a timeout.")
+        }
+    }
+
+    private static func title(_ scope: AlertDecision.ServerScope) -> String {
+        switch scope { case .host: "This server"; case .domain: "The whole domain"; case .any: "Any server" }
+    }
+
+    /// Alerts never remember “Once” through the quick buttons, so it is not offered; a stored `.once` reads as Forever.
+    private var rememberBinding: Binding<AlertDecision.Remember> {
+        Binding(get: { model.settings.defaultAlertRemember == .once ? .forever : model.settings.defaultAlertRemember },
+                set: { value in model.updateSettings { $0.defaultAlertRemember = value } })
+    }
+
+    // MARK: History & privacy
+
+    private var historySection: some View {
+        Section {
+            Picker("Keep connection history for", selection: setting(\.historyRetentionDays)) {
+                ForEach(retentionOptions, id: \.self) { Text(Self.retentionTitle($0)).tag($0) }
+            }
+            LabeledContent("Clear recorded connections and traffic") {
+                Button("Clear History…", role: .destructive) { confirmClearHistory = true }
+            }
+            LabeledContent("Data folder") {
+                Button("Reveal in Finder") { revealDataFolder() }
+            }
+        } header: {
+            Text("History & Privacy")
+        } footer: {
+            Text("Egron has no telemetry, no accounts and no cloud. Your rules, profiles and history stay on this Mac, in ~/Library/Application Support/Egron.")
+        }
+    }
+
+    // MARK: Monitoring
+
+    private var monitoringSection: some View {
+        Section {
+            Toggle("Look up host names for addresses", isOn: setting(\.resolveHostNames))
+        } header: {
+            Text("Monitoring")
+        } footer: {
+            Text("When Egron only observes connections (no filter extension), it sees addresses, not names. With this on, it asks your Mac’s DNS server for the name of each new remote address (a reverse DNS query), so the lists can show names. The DNS server you use can see which addresses those are. Off by default; with the filter active, names come from the connection itself and this setting has no effect.")
+        }
+    }
+
+    // MARK: Locations
+
+    private var locationsSection: some View {
+        Section {
+            Toggle("Show approximate locations", isOn: setting(\.showLocations))
+            LabeledContent("Location database") {
+                Text(model.geoDatabaseDescription ?? "None loaded").foregroundStyle(.secondary)
+            }
+            LabeledContent("City-level database") {
+                Button("Reveal in Finder") { model.revealGeoIPFolder() }
+            }
+        } header: {
+            Text("Locations")
+        } footer: {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text("Locations come from a database on this Mac; no address is sent anywhere to find its location.")
+                Text("For city-level locations, put a city-level .mmdb file in ~/Library/Application Support/Egron/GeoIP. Egron uses it instead of the bundled country database the next time it starts.")
+                Text("IP geolocation by DB-IP (CC BY 4.0)")
+                Text("Map outlines: Natural Earth (public domain)")
+            }
+        }
+    }
+
+    private var retentionOptions: [Int] {
+        let base = [7, 30, 90, 180, 365]
+        let current = model.settings.historyRetentionDays
+        return base.contains(current) ? base : (base + [current]).sorted()
+    }
+
+    private static func retentionTitle(_ days: Int) -> String {
+        switch days {
+        case 365: "1 year"
+        case 180: "6 months"
+        default: "\(days) \(days == 1 ? "day" : "days")"
+        }
+    }
+
+    private func revealDataFolder() {
+        let file = Store.defaultURL()
+        let folder = file.deletingLastPathComponent()
+        if FileManager.default.fileExists(atPath: file.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([file])
+        } else if FileManager.default.fileExists(atPath: folder.path) {
+            NSWorkspace.shared.open(folder)
+        } else {
+            notice = SettingsNotice(title: "Nothing to reveal yet", message: "Egron has not saved any data on this Mac yet.")
+        }
+    }
+
+    // MARK: Rules import / export
+
+    private var rulesSection: some View {
+        Section {
+            LabeledContent("\(model.rules.count) \(model.rules.count == 1 ? "rule" : "rules") in \(model.groups.count) \(model.groups.count == 1 ? "group" : "groups")") {
+                HStack {
+                    Button("Export…") { exportRules() }
+                    Button("Import…") { chooseImportFile() }
+                }
+            }
+        } header: {
+            Text("Rules")
+        } footer: {
+            Text("Rules are exchanged as a JSON file. Rules that last only until an app quits or the Mac restarts are not exported. Importing only reads data; nothing in the file is run.")
+        }
+    }
+
+    private func exportRules() {
+        let panel = NSSavePanel()
+        panel.title = "Export Rules"
+        panel.nameFieldStringValue = "Egron Rules.json"
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try model.exportRulesJSON().write(to: url, options: .atomic)
+        } catch {
+            notice = SettingsNotice(title: "Couldn’t export the rules", message: error.localizedDescription)
+        }
+    }
+
+    private func chooseImportFile() {
+        let panel = NSOpenPanel()
+        panel.title = "Import Rules"
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { pendingImport = try Data(contentsOf: url) }
+        catch { notice = SettingsNotice(title: "Couldn’t read the file", message: error.localizedDescription) }
+    }
+
+    private func runImport(_ mode: RulesImportMode) {
+        guard let data = pendingImport else { return }
+        pendingImport = nil
+        do {
+            let s = try model.importRules(from: data, mode: mode)
+            var text = "Added \(s.addedRules) \(s.addedRules == 1 ? "rule" : "rules")"
+            if s.addedGroups > 0 { text += " and \(s.addedGroups) \(s.addedGroups == 1 ? "group" : "groups")" }
+            text += "."
+            if s.skippedRules > 0 { text += " Skipped \(s.skippedRules) that you already have." }
+            notice = SettingsNotice(title: "Import finished", message: text)
+        } catch {
+            notice = SettingsNotice(title: "Couldn’t import the rules", message: "Nothing was changed. \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: About
+
+    private var aboutSection: some View {
+        Section("About") {
+            HStack(spacing: Theme.Spacing.l) {
+                EgronMarkView(height: 34, style: Theme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Egron").font(.title3.weight(.semibold))
+                    Text("Egress controller for macOS").foregroundStyle(.secondary)
+                    Text(versionText).font(.caption).foregroundStyle(.secondary).tabularNumbers()
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, Theme.Spacing.xs)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var versionText: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String
+        let build = info?["CFBundleVersion"] as? String
+        switch (version, build) {
+        case let (v?, b?) where v != b: return "Version \(v) (\(b))"
+        case let (v?, _): return "Version \(v)"
+        case let (_, b?): return "Build \(b)"
+        default: return "Development build"
+        }
+    }
+
+    // MARK: Bindings
+
+    private func setting<V>(_ keyPath: WritableKeyPath<AppSettings, V>) -> Binding<V> {
+        Binding(get: { model.settings[keyPath: keyPath] }, set: { v in model.updateSettings { $0[keyPath: keyPath] = v } })
+    }
+}
+
+struct SettingsNotice: Identifiable, Hashable {
+    var id = UUID()
+    var title: String
+    var message: String
+}
+
+#Preview("Settings") { SettingsScreen().environment(AppModel.preview).frame(width: 600, height: 560) }

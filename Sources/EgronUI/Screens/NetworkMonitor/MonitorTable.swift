@@ -1,0 +1,224 @@
+import SwiftUI
+import AppKit
+import EgronCore
+
+/// The hierarchical connection list: expandable group rows with server rows underneath.
+struct MonitorTable: View {
+    @Environment(AppModel.self) private var model
+    @Bindable var vm: MonitorViewModel
+    @Binding var showInspector: Bool
+    /// Width of the table; Location is dropped when there is no room for it (inspector open at the minimum window size).
+    @State private var width: CGFloat = 10_000
+
+    var body: some View {
+        Table(of: MonitorRow.self, selection: selection, sortOrder: $vm.sortOrder) {
+            TableColumn(vm.firstColumnTitle, value: \.title) { row in
+                MonitorNameCell(row: row)
+            }
+            .width(min: 160, ideal: 340)
+            TableColumn("Rule", value: \.ruleRank) { row in
+                RuleBadge(row.verdict)
+            }
+            .width(min: 40, ideal: 48, max: 56)
+            if model.settings.showLocations && width >= 650 {
+                TableColumn("Location", value: \.location) { row in
+                    Text(row.location).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .width(min: 80, ideal: 140)
+            }
+            TableColumn("Port", value: \.port) { row in
+                if row.isGroup { Text("") } else {
+                    Text(row.portText).foregroundStyle(.secondary).tabularNumbers().lineLimit(1)
+                        .help(PortServices.display(UInt16(clamping: row.port)))
+                }
+            }
+            .width(min: 56, ideal: 90)
+            TableColumn("Sent", value: \.sent) { row in
+                Text(Formatting.bytes(row.sent)).fontWeight(row.isGroup ? .semibold : .regular).tabularNumbers()
+            }
+            .width(min: 56, ideal: 78)
+            .alignment(.numeric)
+            TableColumn("Received", value: \.received) { row in
+                Text(Formatting.bytes(row.received)).fontWeight(row.isGroup ? .semibold : .regular).tabularNumbers()
+            }
+            .width(min: 64, ideal: 84)
+            .alignment(.numeric)
+            TableColumn("Last", value: \.lastSeen) { row in
+                MonitorLastCell(row: row, now: vm.now)
+            }
+            .width(min: 56, ideal: 84)
+            .alignment(.trailing)
+        } rows: {
+            ForEach(vm.groups) { group in
+                DisclosureTableRow(group, isExpanded: expansion(group.id)) {
+                    ForEach(group.servers) { TableRow($0) }
+                }
+            }
+        }
+        .contextMenu(forSelectionType: String.self) { ids in
+            if let id = ids.first, let row = vm.rowsByID[id] { MonitorRowMenu(vm: vm, row: row) }
+        } primaryAction: { ids in
+            guard let id = ids.first, let row = vm.rowsByID[id] else { return }
+            if row.isGroup { vm.setExpanded(id, !vm.isExpanded(id)) } else { showInspector = true }
+        }
+        .overlay { if let reason = vm.emptyReason { MonitorEmptyView(reason: reason, vm: vm) } }
+        .onWidthChange { width = $0 }
+        .accessibilityLabel("Connections")
+    }
+
+    /// Group rows and server rows share one selection; server selection is the model's `selectedConnectionID`.
+    private var selection: Binding<String?> {
+        Binding(
+            get: { model.selectedConnectionID ?? vm.selectedGroupID },
+            set: { id in
+                if let id, vm.rowsByID[id]?.isGroup == true {
+                    vm.selectedGroupID = id
+                    model.selectedConnectionID = nil
+                } else {
+                    vm.selectedGroupID = nil
+                    model.selectedConnectionID = id
+                }
+            })
+    }
+
+    private func expansion(_ id: String) -> Binding<Bool> {
+        Binding(get: { vm.isExpanded(id) }, set: { vm.setExpanded(id, $0) })
+    }
+}
+
+// MARK: - Cells
+
+private struct MonitorNameCell: View {
+    let row: MonitorRow
+
+    var body: some View {
+        if row.isGroup { group } else { server }
+    }
+
+    private var group: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            groupIcon
+            Text(row.title).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+            Text("\(row.childCount)")
+                .font(.caption).foregroundStyle(.secondary).tabularNumbers()
+                .padding(.horizontal, 6).padding(.vertical, 1)
+                .background(.quaternary, in: Capsule())
+                .accessibilityLabel("\(row.childCount) \(row.childCount == 1 ? "server" : "servers")")
+        }
+    }
+
+    @ViewBuilder private var groupIcon: some View {
+        switch row.grouping {
+        case .apps:
+            if let app = row.app { AppIconTile(app: app, size: 20) }
+        case .domains:
+            Image(systemName: "network").foregroundStyle(.secondary).frame(width: 20, height: 20)
+        case .countries:
+            if let code = row.countryCode, code != "??" { CountryTag(code) }
+            else { Image(systemName: "globe").foregroundStyle(.secondary).frame(width: 20, height: 20) }
+        }
+    }
+
+    private var server: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            if row.subtitle != nil, let app = row.app { AppIconTile(app: app, size: 16) }
+            Text(row.title).lineLimit(1).truncationMode(.middle)
+            if let sub = row.subtitle { Text(sub).foregroundStyle(.secondary).lineLimit(1) }
+            if row.isIncoming {
+                Image(systemName: "arrow.down.left").font(.caption).foregroundStyle(.secondary)
+                    .help("Incoming connection").accessibilityLabel("Incoming")
+            }
+        }
+    }
+}
+
+private struct MonitorLastCell: View {
+    let row: MonitorRow
+    let now: Date
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if row.isLive && !row.isGroup { LiveDot(size: 6) }
+            Text(Formatting.relativeTime(from: row.lastSeen, to: now))
+                .foregroundStyle(row.isGroup ? .primary : .secondary).tabularNumbers()
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(row.isLive ? "Live, last activity \(Formatting.relativeTime(from: row.lastSeen, to: now))" : "Last activity \(Formatting.relativeTime(from: row.lastSeen, to: now))")
+    }
+}
+
+// MARK: - Context menu
+
+private struct MonitorRowMenu: View {
+    @Environment(AppModel.self) private var model
+    let vm: MonitorViewModel
+    let row: MonitorRow
+
+    var body: some View {
+        if let c = row.connection {
+            Button("Allow", systemImage: "checkmark.circle") { model.setDecision(.allow, for: c) }
+                .disabled(!c.isDenied)
+            Button("Deny", systemImage: "minus.circle") { model.setDecision(.deny, for: c) }
+                .disabled(c.isDenied)
+            Divider()
+            Button("Create Rule…", systemImage: "plus.rectangle.on.rectangle") { model.presentNewRuleEditor(for: c) }
+            Button("Show Related", systemImage: "magnifyingglass") { model.showInMonitor(c) }
+            Divider()
+            Button("Copy Address", systemImage: "doc.on.doc") { copy(c.endpoint.ip) }
+            if let host = c.endpoint.host { Button("Copy Host Name") { copy(host) } }
+        } else {
+            Button(vm.isExpanded(row.id) ? "Collapse" : "Expand", systemImage: vm.isExpanded(row.id) ? "chevron.up" : "chevron.down") {
+                vm.setExpanded(row.id, !vm.isExpanded(row.id))
+            }
+            if row.countryCode != "??" {
+                Button("Show Related", systemImage: "magnifyingglass") { model.searchText = row.title }
+            }
+            Button("Copy Name") { copy(row.title) }
+        }
+    }
+
+    private func copy(_ string: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(string, forType: .string)
+    }
+}
+
+// MARK: - Empty states
+
+private struct MonitorEmptyView: View {
+    @Environment(AppModel.self) private var model
+    let reason: MonitorEmptyReason
+    let vm: MonitorViewModel
+
+    var body: some View {
+        switch reason {
+        case .noConnections:
+            ContentUnavailableView {
+                Label("No Connections Yet", systemImage: "waveform.path.ecg")
+            } description: {
+                Text("Connections appear here as apps use the network.")
+                if case .active = model.status {} else { Text(model.status.text) }
+            }
+        case .outOfRange(let range):
+            ContentUnavailableView {
+                Label("No Connections in This Range", systemImage: "clock.arrow.circlepath")
+            } description: {
+                Text("Nothing used the network in the \(range.title.lowercased()).")
+            } actions: {
+                if let wider = TrafficRange.monitorRanges.first(where: { $0.duration > range.duration }) {
+                    Button("Show \(wider.title)") { model.monitorRange = wider }
+                }
+            }
+        case .noSearchResults(let term):
+            ContentUnavailableView.search(text: term)
+        case .filtered:
+            ContentUnavailableView {
+                Label("No Matching Connections", systemImage: "line.3.horizontal.decrease.circle")
+            } description: {
+                Text("No connections match the current filters.")
+            } actions: {
+                Button("Reset Filters") { model.monitorFilter = MonitorFilter() }
+            }
+        }
+    }
+}
