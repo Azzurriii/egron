@@ -17,10 +17,10 @@ enum Fx {
     }
 
     static func rule(_ action: RuleAction, app: AppMatcher = .any, server: ServerMatcher = .any, port: PortMatcher = .any,
-                     transport: TransportMatcher = .any, direction: DirectionMatcher = .outgoing, priority: Int = 0,
+                     transport: TransportMatcher = .any, direction: DirectionMatcher = .outgoing,
                      enabled: Bool = true, created: Date = t0, lifetime: RuleLifetime = .forever, group: RuleGroup = Fx.group) -> Rule {
         Rule(action: action, condition: RuleCondition(app: app, server: server, port: port, transport: transport, direction: direction),
-             priority: priority, isEnabled: enabled, createdAt: created, lifetime: lifetime, groupID: group.id)
+             isEnabled: enabled, createdAt: created, lifetime: lifetime, groupID: group.id)
     }
 
     static func engine(_ rules: [Rule], groups: [RuleGroup]? = nil, blocklists: [Blocklist] = [], appGroups: [AppGroup] = [],

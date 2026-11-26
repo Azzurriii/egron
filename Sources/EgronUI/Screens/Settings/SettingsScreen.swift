@@ -8,7 +8,6 @@ import EgronCore
 struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
 
-    @State private var isSettingsScene = false
     @State private var notice: SettingsNotice?
     @State private var confirmClearHistory = false
     @State private var pendingImport: Data?
@@ -25,13 +24,7 @@ struct SettingsScreen: View {
             aboutSection
         }
         .formStyle(.grouped)
-        .background(SettingsWindowProbe(isSettingsScene: $isSettingsScene))
         .navigationTitle(Route.settings.title)
-        .toolbar {
-            if !isSettingsScene {
-                ScreenTitleItem(Route.settings.title)
-            }
-        }
         .onAppear { model.syncLoginItem() }
         .alert(notice?.title ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }), presenting: notice) { _ in
             Button("OK", role: .cancel) {}

@@ -91,4 +91,93 @@ import EgronCore
             try Self.render(MenuBarPanel().environment(model).padding(), size: CGSize(width: MenuBarMetrics.width + 40, height: MenuBarMetrics.height + 40), appearance: scheme, to: out.appendingPathComponent("data-menubar-\(name).png"))
         }
     }
+
+    /// Layout-loop detector: hosts the real window content with recorded data, switches sections the way the
+    /// sidebar does, and measures how much CPU the main thread burns while it should be settling.
+    ///   EGRON_SNAPSHOT_DB=/path/to/copy.sqlite swift test --filter sectionSwitchSettles
+    @Test func sectionSwitchSettles() async throws {
+        guard let db = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DB"] else { return }
+        _ = NSApplication.shared
+        let model = AppModel(store: try Store(location: .file(URL(fileURLWithPath: db))), evaluator: CachedRuleEvaluator())
+        await model.load()
+        func spin(_ seconds: Double) -> Double {
+            let cpu = clock()
+            let end = Date().addingTimeInterval(seconds)
+            while Date() < end { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
+            return Double(clock() - cpu) / Double(CLOCKS_PER_SEC) / seconds
+        }
+        for width in [1100.0, 1280] {
+            let size = CGSize(width: width, height: 760)
+            let host = NSHostingView(rootView: RootView().environment(model).frame(width: size.width, height: size.height))
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .resizable, .fullSizeContentView],
+                                  backing: .buffered, defer: false)
+            window.contentView = host
+            window.orderFrontRegardless()
+            for (from, to) in [(Route.traffic, Route.networkMonitor), (.networkMonitor, .map), (.map, .rules), (.rules, .applications),
+                               (.applications, .blocklists), (.blocklists, .networkMonitor)] {
+                model.select(from)
+                _ = spin(0.6)
+                model.select(to)
+                _ = spin(1.5)               // building the new screen may legitimately be busy
+                let load = spin(1.5)        // after that it must be idle
+                print("width \(Int(width)) \(from.rawValue) -> \(to.rawValue): main thread load \(String(format: "%.2f", load))")
+                #expect(load < 0.35, "\(from.rawValue) -> \(to.rawValue) at width \(Int(width)) keeps the main thread busy")
+            }
+            window.orderOut(nil)
+        }
+    }
+
+    /// Clicks every sidebar row with real mouse events and checks that the section really changes.
+    ///   EGRON_SNAPSHOT_DB=/path/to/copy.sqlite swift test --filter sidebarRowsRespondToClicks
+    @Test func sidebarRowsRespondToClicks() async throws {
+        guard let db = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DB"] else { return }
+        _ = NSApplication.shared
+        let model = AppModel(store: try Store(location: .file(URL(fileURLWithPath: db))), evaluator: CachedRuleEvaluator())
+        await model.load()
+        func spin(_ seconds: Double) {
+            let end = Date().addingTimeInterval(seconds)
+            while Date() < end { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
+        }
+        let size = CGSize(width: 1280, height: 760)
+        let host = NSHostingView(rootView: RootView().environment(model).frame(width: size.width, height: size.height))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.contentView = host
+        window.makeKeyAndOrderFront(nil)
+        model.select(.traffic)
+        spin(1.5)
+        func tables(in view: NSView) -> [NSTableView] {
+            (view as? NSTableView).map { [$0] } ?? [] + view.subviews.flatMap(tables(in:))
+        }
+        func allTables(_ view: NSView) -> [NSTableView] {
+            var out: [NSTableView] = []
+            if let t = view as? NSTableView { out.append(t) }
+            for sub in view.subviews { out += allTables(sub) }
+            return out
+        }
+        // The sidebar is the left-most table in the window.
+        guard let sidebar = allTables(host).min(by: { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }) else {
+            Issue.record("sidebar table not found"); return
+        }
+        print("sidebar rows:", sidebar.numberOfRows)
+        // Select through the table itself, as a click does: AppKit asks the delegate, changes the selection and
+        // posts the change, which is what SwiftUI's `List(selection:)` listens to.
+        func click(row: Int) {
+            guard sidebar.delegate?.tableView?(sidebar, shouldSelectRow: row) ?? true else { print("row \(row) refuses selection"); return }
+            sidebar.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        }
+        var reached: Set<Route> = [.traffic]
+        for row in 0..<sidebar.numberOfRows {
+            model.select(.traffic); spin(0.5)
+            if model.route != .traffic { model.select(.map); spin(0.5) }
+            let before = model.route
+            click(row: row)
+            spin(1.0)
+            print("click row \(row): \(before.rawValue) -> \(model.route.rawValue)")
+            reached.insert(model.route)
+        }
+        // Every section in the sidebar list must be reachable by selecting its row (Settings is a button below it).
+        #expect(reached.isSuperset(of: [.networkMonitor, .traffic, .map, .rules, .applications, .profiles, .blocklists]))
+        window.orderOut(nil)
+    }
 }

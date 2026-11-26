@@ -28,6 +28,7 @@ struct TrafficScreen: View {
     var body: some View {
         content
             .navigationTitle(Route.traffic.title)
+            .navigationSubtitle("\(range.title), \(appName ?? "all apps"), stored on this Mac")
             .toolbar { toolbar }
             .confirmationDialog("Clear traffic history?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Clear History", role: .destructive) { model.clearHistory() }
@@ -102,7 +103,6 @@ struct TrafficScreen: View {
     // MARK: Toolbar
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ScreenTitleItem(Route.traffic.title, subtitle: "\(range.title), \(appName ?? "all apps"), stored on this Mac")
         ToolbarItem {
             PillSegmented(selection: $range, options: TrafficRange.allCases.map { ($0, $0.label) }, accessibilityLabel: "Time range")
         }

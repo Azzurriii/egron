@@ -12,7 +12,6 @@ struct BlocklistsScreen: View {
     @State private var isDropTargeted = false
     @State private var importsInFlight = 0
     /// Width of the table: Contains, Updated and Source are dropped when there is no room for them.
-    @State private var tableWidth: CGFloat = 10_000
 
     var body: some View {
         @Bindable var model = model
@@ -47,8 +46,8 @@ struct BlocklistsScreen: View {
             Text(removalMessage(id))
         }
         .navigationTitle(Route.blocklists.title)
+        .navigationSubtitle(subtitle)
         .toolbar {
-            ScreenTitleItem(Route.blocklists.title, subtitle: subtitle)
             if importsInFlight > 0 {
                 ToolbarStatusItem { ProgressView().controlSize(.small).help("Importing").accessibilityLabel("Importing") }
             }
@@ -107,19 +106,15 @@ struct BlocklistsScreen: View {
             }
             .width(min: 150, ideal: 260)
 
-            if tableWidth >= 700 {
-                TableColumn("Contains") { list in
-                    Text(BlocklistKindsCache.kinds(for: list)).dimmed(!list.isEnabled)
-                }
-                .width(min: 70, ideal: 110)
+            TableColumn("Contains") { list in
+                Text(BlocklistKindsCache.kinds(for: list)).dimmed(!list.isEnabled)
             }
+            .width(min: 70, ideal: 110)
 
-            if tableWidth >= 540 {
-                TableColumn("Source", value: \Blocklist.sourceTitle) { list in
-                    Label(list.sourceTitle, systemImage: list.sourceSymbol).dimmed(!list.isEnabled)
-                }
-                .width(min: 76, ideal: 100)
+            TableColumn("Source", value: \Blocklist.sourceTitle) { list in
+                Label(list.sourceTitle, systemImage: list.sourceSymbol).dimmed(!list.isEnabled)
             }
+            .width(min: 76, ideal: 100)
 
             TableColumn("Entries", value: \Blocklist.entryCount) { list in
                 Text(Formatting.count(list.entryCount)).tabularNumbers().dimmed(!list.isEnabled)
@@ -127,12 +122,10 @@ struct BlocklistsScreen: View {
             .width(min: 56, ideal: 80)
             .alignment(.numeric)
 
-            if tableWidth >= 700 {
-                TableColumn("Updated", value: \Blocklist.updatedAt) { list in
-                    Text(list.updatedText).tabularNumbers().lineLimit(1).dimmed(!list.isEnabled)
-                }
-                .width(min: 76, ideal: 130)
+            TableColumn("Updated", value: \Blocklist.updatedAt) { list in
+                Text(list.updatedText).tabularNumbers().lineLimit(1).dimmed(!list.isEnabled)
             }
+            .width(min: 76, ideal: 130)
 
             TableColumn("Blocked", value: \Blocklist.blockedToday) { list in
                 Text(list.isEnabled ? Formatting.count(list.blockedToday) : "Off").tabularNumbers().dimmed(!list.isEnabled)
@@ -145,7 +138,6 @@ struct BlocklistsScreen: View {
             }
             .width(min: 76, ideal: 100)
         }
-        .onWidthChange { tableWidth = $0 }
         .contextMenu(forSelectionType: UUID.self) { ids in
             contextMenu(for: ids)
         } primaryAction: { ids in

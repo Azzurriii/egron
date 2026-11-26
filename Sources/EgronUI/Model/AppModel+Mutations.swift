@@ -498,7 +498,11 @@ extension AppModel {
     public func select(_ route: Route) {
         if self.route != route { searchText = "" }
         self.route = route
+        rememberRoute()
     }
+
+    /// Remembers the section on screen so the next launch reopens it.
+    func rememberRoute() { UserDefaults.standard.set(route.rawValue, forKey: AppModel.lastRouteKey) }
 
     /// Shows a section and opens the main window if it is closed. Without `search` this is plain navigation (the
     /// search field is cleared when the section changes); with `search` the field is set to that term. Going to the
@@ -507,6 +511,7 @@ extension AppModel {
         if self.route != route || !search.isEmpty { searchText = search }
         if route == .networkMonitor && !search.isEmpty { monitorFilter = MonitorFilter() }
         self.route = route
+        rememberRoute()
         windowOpener?()
     }
 

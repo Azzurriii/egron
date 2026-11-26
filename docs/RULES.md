@@ -20,8 +20,7 @@ CIDR works for IPv4 and IPv6 (IPv4-mapped IPv6 is normalised to IPv4; v4 never m
    then the number of non-wildcard protocol / direction / interface conditions.
 2. **User rule beats blocklist** at equal specificity (see below).
 3. **Deny beats ask beats allow.**
-4. Higher `priority`.
-5. Newest `createdAt`, then rule id (total order).
+4. Newest `createdAt`, then rule id (total order).
 
 ## 3. Blocklists
 Entries of enabled blocklists (enabled in the active profile) act like deny rules for outgoing connections with any app and any port,

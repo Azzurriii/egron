@@ -15,8 +15,8 @@ struct NetworkMonitorScreen: View {
             MonitorTable(vm: vm, showInspector: $showInspector)
         }
         .navigationTitle(Route.networkMonitor.title)
+        .navigationSubtitle(model.monitorSummary)
         .toolbar {
-            ScreenTitleItem { MonitorTitle() }
             ToolbarItem(placement: .primaryAction) { MonitorGroupingPicker() }
             ToolbarItem(placement: .primaryAction) { MonitorFiltersMenu() }
             ToolbarItem(placement: .primaryAction) { MonitorModeMenu() }
@@ -43,12 +43,6 @@ struct NetworkMonitorScreen: View {
 }
 
 // MARK: - Toolbar items
-
-/// "38 apps, 142 connections, last hour": its own view so the screen does not re-render with the summary.
-private struct MonitorTitle: View {
-    @Environment(AppModel.self) private var model
-    var body: some View { ScreenTitle(Route.networkMonitor.title, subtitle: model.monitorSummary) }
-}
 
 private struct MonitorGroupingPicker: View {
     @Environment(AppModel.self) private var model

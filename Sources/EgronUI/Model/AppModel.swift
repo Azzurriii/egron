@@ -179,6 +179,8 @@ public final class AppModel {
 
     /// The model the app runs: persistent store at `~/Library/Application Support/Egron/egron.sqlite`.
     /// If the database cannot be opened the model falls back to memory and reports it through `lastError`.
+    static let lastRouteKey = "lastRoute"
+
     public static func live(backend: (any FilterBackend)? = nil, evaluator: (any RuleEvaluating)? = nil,
                             geoIP: (any GeoIPResolving)? = nil, alertQueue: (any AlertQueueing)? = nil) -> AppModel {
         var startupError: ModelError?
@@ -191,6 +193,8 @@ public final class AppModel {
             store = (try? Store(location: .memory)) ?? { fatalError("in-memory SQLite unavailable") }()
         }
         let model = AppModel(store: store, backend: backend, evaluator: evaluator, geoIP: geoIP, alertQueue: alertQueue)
+        // Reopen the section that was on screen last time.
+        if let raw = UserDefaults.standard.string(forKey: lastRouteKey), let last = Route(rawValue: raw) { model.route = last }
         model.lastError = startupError
         return model
     }

@@ -29,7 +29,7 @@ Targets: `EgronCore` (no UI, nonisolated, all public types Sendable), `EgronUI` 
 | Alert card (~520pt, panel is transparent) | `Alert/ConnectionAlertView.swift` | `ConnectionAlertView()` |
 | Rule editor sheet | `RuleEditor/RuleEditorSheet.swift` | `RuleEditorSheet(request: RuleEditorRequest)` |
 Every entry point is a zero-argument (except the editor) internal struct reading `@Environment(AppModel.self)`, with a `#Preview` using the empty `AppModel.preview`.
-Screens own their `.toolbar` and `.inspector`. The title goes in the toolbar only through `ScreenTitleItem(title, subtitle:)` (or `ScreenTitleItem { customView }`): the window title is hidden, and the helper turns off the Liquid Glass capsule macOS 26 puts behind custom toolbar items (`sharedBackgroundVisibility(.hidden)`), so the title is plain text on every screen. Non-control toolbar content (a progress indicator) uses `ToolbarStatusItem`.
+Screens own their `.toolbar` and `.inspector`. The title is the native window title: every screen sets `.navigationTitle` and `.navigationSubtitle` (the window uses the unified toolbar style). Never put a title view in a toolbar item: a custom title item made the toolbar relayout continuously and froze the window.
 `RootView` owns the sidebar, `.searchable` (bound to `model.searchText`, only on routes with `Route.searchPrompt`; ⌘F focuses it), the rule-editor `.sheet` and the error alert.
 Shared files (change only for model/shell reasons): `Model/*`, `Theme/*`, `Components/*`, `RootView.swift`, `Sidebar.swift`, `PublicViews.swift`, `Alert/AlertPanelController.swift`, everything in EgronCore, the `Egron` target.
 Need a new shared component or model API? Ask the foundation owner.
@@ -87,7 +87,7 @@ User-visible text (UI, model and Core strings, tooltips, accessibility labels) n
 
 ## Theme and components (EgronUI)
 `Theme.allowed/denied/incoming/outgoing/accent/attention/cardBackground/hairline`, `Theme.color(for: GroupColor)`, `Theme.tileColor(hex)`, `Theme.Spacing.*`, `Theme.Radius.card (14)`; fonts `.egMono .egScreenTitle .egSectionTitle .egStat`; modifiers `.tabularNumbers()`, `.floatingGlass()` (Liquid Glass `glassEffect`, macOS 26 API), `.onWidthChange {}` (tables drop low-priority columns when narrow instead of clipping: see Monitor, Applications, Rules, Blocklists and the Map connections table). `Theme.Spacing.screen` (16) is the padding around screen content; `Theme.Radius.card` 14, `.panel` 16 (menu bar), `.small` 8.
-Components: `AppIconTile` (real icon via NSWorkspace, else letter tile), `RuleBadge(.allowed/.denied/.mixed)`, `LiveDot`, `Card` / `SectionCard`, `KeyValueRow`, `PillSegmented`, `TrafficSparkline` (Swift Charts, in blue / out orange), `EgronMark` (Shape) / `EgronMarkView` / `EgronMark.menuBarImage()`, `EmptyState`, `ScreenTitle` / `ScreenTitleItem` / `ToolbarStatusItem`, `TagLabel`, `CountryTag`.
+Screens own their `.toolbar` and `.inspector`. The title is the native window title: every screen sets `.navigationTitle` and `.navigationSubtitle` (the window uses the unified toolbar style). Never put a title view in a toolbar item: a custom title item made the toolbar relayout continuously and froze the window.
 Use native controls first: `Table`, `List`, `.inspector`, segmented `Picker`, `Toggle`, `Form`, `.searchable`. Never hard-code light-mode colours; never draw fake traffic lights or menu bars.
 
 ## App shell (Sources/Egron/EgronApp.swift)

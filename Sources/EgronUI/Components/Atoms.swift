@@ -106,11 +106,17 @@ public struct LiveDot: View {
     @State private var pulse = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(isLive: Bool = true, color: Color = Theme.allowed, size: CGFloat = 8) { self.isLive = isLive; self.color = color; self.size = size }
+    let pulses: Bool
+
+    /// `pulses: false` draws a steady dot. Use it inside table and list rows: a repeating animation in every
+    /// live row makes the table lay out on every frame and keeps the main thread busy.
+    public init(isLive: Bool = true, color: Color = Theme.allowed, size: CGFloat = 8, pulses: Bool = true) {
+        self.isLive = isLive; self.color = color; self.size = size; self.pulses = pulses
+    }
 
     public var body: some View {
         ZStack {
-            if isLive && !reduceMotion {
+            if isLive && pulses && !reduceMotion {
                 Circle().fill(color.opacity(0.5)).frame(width: size, height: size)
                     .scaleEffect(pulse ? 2.4 : 1).opacity(pulse ? 0 : 0.8)
                     .animation(.easeOut(duration: 1.6).repeatForever(autoreverses: false), value: pulse)

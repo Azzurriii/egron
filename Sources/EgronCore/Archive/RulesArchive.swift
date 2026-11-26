@@ -63,7 +63,6 @@ public enum RuleValidator {
         }
         if case .range(let lo, let hi) = rule.condition.port, lo > hi { issues.append("port range \(lo) to \(hi) is reversed") }
         if case .single(let p) = rule.condition.port, p == 0 { issues.append("port 0 is not valid") }
-        if rule.priority < -1_000_000 || rule.priority > 1_000_000 { issues.append("priority out of range") }
         return issues
     }
 }

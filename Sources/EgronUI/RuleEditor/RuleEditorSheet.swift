@@ -289,14 +289,6 @@ struct RuleEditorSheet: View {
             }
             TextField("Name", text: $draft.name, prompt: Text(namePlaceholder))
             TextField("Notes", text: $draft.notes, axis: .vertical).lineLimit(2...5)
-            LabeledContent("Priority") {
-                HStack {
-                    TextField("Priority", value: $draft.priority, format: .number).labelsHidden()
-                        .multilineTextAlignment(.trailing).frame(width: 80).tabularNumbers()
-                    Stepper("Priority", value: $draft.priority, in: -1_000_000...1_000_000).labelsHidden()
-                }
-            }
-            Text("Priority only breaks ties between equally specific rules with the same action.").font(.caption).foregroundStyle(.secondary)
             Toggle("Enabled", isOn: $draft.isEnabled)
         }
     }

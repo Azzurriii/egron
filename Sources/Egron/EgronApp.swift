@@ -17,7 +17,7 @@ struct EgronApp: App {
                 .onAppear { installWindowOpener() }
         }
         .defaultSize(width: 1280, height: 800)
-        .windowToolbarStyle(.unified(showsTitle: false))
+        .windowToolbarStyle(.unified)
         .commands { EgronCommands(model: model); WindowCommands(model: model) }
 
         MenuBarExtra(isInserted: Binding(get: { model.settings.showMenuBarIcon }, set: { v in if v != model.settings.showMenuBarIcon { model.updateSettings { $0.showMenuBarIcon = v } } })) {

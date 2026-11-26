@@ -22,6 +22,7 @@ struct MapScreen: View {
 
         content(aggregate: aggregate, hasLocations: hasLocations, selected: selected, rows: rows)
             .navigationTitle(Route.map.title)
+            .navigationSubtitle(subtitle(countries: aggregate.countries.count))
             .toolbar { toolbar(aggregate: aggregate) }
             .inspector(isPresented: $showPanel) {
                 MapSidePanel(aggregate: aggregate, selectedRows: rows, selectedCode: selected,
@@ -109,12 +110,14 @@ struct MapScreen: View {
             : "Locations are approximate and come from the local GeoIP database. No addresses leave this Mac."
     }
 
+    private func subtitle(countries n: Int) -> String {
+        "\(range.title), \(n) \(n == 1 ? "country" : "countries"), locations are approximate"
+    }
+
     // MARK: Toolbar
 
     @ToolbarContentBuilder
     private func toolbar(aggregate: MapAggregate) -> some ToolbarContent {
-        let n = aggregate.countries.count
-        ScreenTitleItem(Route.map.title, subtitle: "\(range.title), \(n) \(n == 1 ? "country" : "countries"), locations are approximate")
         ToolbarItemGroup(placement: .primaryAction) {
             PillSegmented(selection: $show, options: MapShow.allCases.map { ($0, $0.title) }, accessibilityLabel: "Show")
 

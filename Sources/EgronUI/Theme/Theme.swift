@@ -76,7 +76,6 @@ public extension Font {
     static let egMono = Font.system(.body, design: .monospaced)
     static let egMonoSmall = Font.system(.callout, design: .monospaced)
     /// Screen titles in the toolbar.
-    static let egScreenTitle = Font.system(.headline, design: .default, weight: .semibold)
     /// Section headings inside inspectors and cards.
     static let egSectionTitle = Font.system(.subheadline, design: .default, weight: .semibold)
     /// Big numbers in stat tiles.

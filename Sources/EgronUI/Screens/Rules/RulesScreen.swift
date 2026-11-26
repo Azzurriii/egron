@@ -99,6 +99,7 @@ struct RulesScreen: View {
                 .inspectorColumnWidth(min: 280, ideal: 300, max: 440)
         }
         .navigationTitle(Route.rules.title)
+        .navigationSubtitle(subtitle(shown: rows.count, total: allRows.count, suggestionCount: suggestions.count))
         .toolbar { toolbarContent(shown: rows.count, total: allRows.count, suggestionCount: suggestions.count) }
         .background { keyboardShortcuts }
         .sheet(isPresented: $showTidyUp) { TidyUpSheet(onReveal: reveal) }
@@ -182,7 +183,6 @@ struct RulesScreen: View {
 
     @ToolbarContentBuilder
     func toolbarContent(shown: Int, total: Int, suggestionCount: Int) -> some ToolbarContent {
-        ScreenTitleItem(screenTitle, subtitle: subtitle(shown: shown, total: total, suggestionCount: suggestionCount))
         ToolbarItem {
             Picker("Show", selection: $actionFilter) {
                 ForEach(ActionFilter.allCases) { Text($0.title).tag($0) }

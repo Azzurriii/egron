@@ -8,7 +8,6 @@ struct MonitorTable: View {
     @Bindable var vm: MonitorViewModel
     @Binding var showInspector: Bool
     /// Width of the table; Location is dropped when there is no room for it (inspector open at the minimum window size).
-    @State private var width: CGFloat = 10_000
 
     var body: some View {
         Table(of: MonitorRow.self, selection: selection, sortOrder: $vm.sortOrder) {
@@ -20,7 +19,7 @@ struct MonitorTable: View {
                 RuleBadge(row.verdict)
             }
             .width(min: 40, ideal: 48, max: 56)
-            if model.settings.showLocations && width >= 650 {
+            if model.settings.showLocations {
                 TableColumn("Location", value: \.location) { row in
                     Text(row.location).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -62,7 +61,6 @@ struct MonitorTable: View {
             if row.isGroup { vm.setExpanded(id, !vm.isExpanded(id)) } else { showInspector = true }
         }
         .overlay { if let reason = vm.emptyReason { MonitorEmptyView(reason: reason, vm: vm) } }
-        .onWidthChange { width = $0 }
         .accessibilityLabel("Connections")
     }
 
@@ -138,7 +136,7 @@ private struct MonitorLastCell: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            if row.isLive && !row.isGroup { LiveDot(size: 6) }
+            if row.isLive && !row.isGroup { LiveDot(size: 6, pulses: false) }
             Text(Formatting.relativeTime(from: row.lastSeen, to: now))
                 .foregroundStyle(row.isGroup ? .primary : .secondary).tabularNumbers()
         }

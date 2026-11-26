@@ -13,7 +13,6 @@ struct ApplicationsScreen: View {
     @State private var showGroups = false
     @State private var decision: AppDecisionRequest?
     /// Width of the table: Signing and Rules are dropped when there is no room (inspector open at the minimum window size).
-    @State private var tableWidth: CGFloat = 10_000
 
     var body: some View {
         let all = model.applications()
@@ -42,8 +41,8 @@ struct ApplicationsScreen: View {
             }
         }
         .navigationTitle(Route.applications.title)
+        .navigationSubtitle(subtitle(total: all.count, shown: rows.count))
         .toolbar {
-            ScreenTitleItem(Route.applications.title, subtitle: subtitle(total: all.count, shown: rows.count))
             ToolbarItem(placement: .principal) {
                 PillSegmented(selection: $filter, options: ApplicationFilter.allCases.map { ($0, $0.title) }, accessibilityLabel: "Filter applications")
             }
@@ -76,25 +75,21 @@ struct ApplicationsScreen: View {
                 HStack(spacing: Theme.Spacing.s) {
                     if let app = apps[row.id] { AppIconTile(app: app, size: 24) }
                     Text(row.name).lineLimit(1)
-                    if row.isLive { LiveDot(size: 6) }
+                    if row.isLive { LiveDot(size: 6, pulses: false) }
                 }
             }
             .width(min: 150, ideal: 220)
 
-            if tableWidth >= 710 {
-                TableColumn("Signing", value: \.signingRank) { row in
-                    SigningLabel(signing: row.signing).font(.callout)
-                }
-                .width(min: 100, ideal: 150)
+            TableColumn("Signing", value: \.signingRank) { row in
+                SigningLabel(signing: row.signing).font(.callout)
             }
+            .width(min: 100, ideal: 150)
 
-            if tableWidth >= 600 {
-                TableColumn("Rules", value: \.ruleCount) { row in
-                    Text(Formatting.count(row.ruleCount)).tabularNumbers().foregroundStyle(row.ruleCount == 0 ? .secondary : .primary)
-                }
-                .width(min: 40, ideal: 54)
-                .alignment(.numeric)
+            TableColumn("Rules", value: \.ruleCount) { row in
+                Text(Formatting.count(row.ruleCount)).tabularNumbers().foregroundStyle(row.ruleCount == 0 ? .secondary : .primary)
             }
+            .width(min: 40, ideal: 54)
+            .alignment(.numeric)
 
             TableColumn("Allowed", value: \.allowed) { row in
                 Text(Formatting.count(row.allowed)).tabularNumbers().foregroundStyle(row.allowed == 0 ? .secondary : Theme.allowed)
@@ -126,7 +121,6 @@ struct ApplicationsScreen: View {
             .width(min: 92, ideal: 100)
             .alignment(.numeric)
         }
-        .onWidthChange { tableWidth = $0 }
         .contextMenu(forSelectionType: String.self) { ids in
             if let id = ids.first, let app = apps[id] {
                 Button("Allow All Connections…", systemImage: "checkmark.circle") { decision = AppDecisionRequest(app: app, action: .allow) }

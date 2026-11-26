@@ -36,7 +36,6 @@ struct RuleDraft {
     var groupID: UUID
     var name: String
     var notes: String
-    var priority: Int
     var isEnabled: Bool
 
     init(rule: Rule, now: Date = Date()) {
@@ -75,7 +74,6 @@ struct RuleDraft {
         groupID = rule.groupID
         name = rule.name
         notes = rule.notes
-        priority = rule.priority
         isEnabled = rule.isEnabled
     }
 
@@ -171,7 +169,6 @@ struct RuleDraft {
         rule.groupID = groupID
         rule.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         rule.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        rule.priority = priority
         rule.isEnabled = isEnabled
         return .success(rule)
     }

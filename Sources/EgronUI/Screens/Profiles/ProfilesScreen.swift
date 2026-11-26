@@ -10,8 +10,8 @@ struct ProfilesScreen: View {
     var body: some View {
         content
             .navigationTitle(Route.profiles.title)
+            .navigationSubtitle(subtitle)
             .toolbar {
-                ScreenTitleItem(Route.profiles.title, subtitle: subtitle)
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button(action: newProfile) { Label("New Profile", systemImage: "plus") }
                         .help("New Profile")

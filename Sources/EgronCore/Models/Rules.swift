@@ -301,8 +301,6 @@ public struct Rule: Sendable, Codable, Hashable, Identifiable {
     public var notes: String
     public var action: RuleAction
     public var condition: RuleCondition
-    /// Higher wins, after specificity and deny-over-allow. Default 0.
-    public var priority: Int
     public var isEnabled: Bool
     public var createdAt: Date
     public var lastMatchedAt: Date?
@@ -315,11 +313,11 @@ public struct Rule: Sendable, Codable, Hashable, Identifiable {
     public var exceptionForBlocklistID: UUID?
 
     public init(id: UUID = UUID(), name: String = "", notes: String = "", action: RuleAction, condition: RuleCondition,
-                priority: Int = 0, isEnabled: Bool = true, createdAt: Date = Date(),
+                isEnabled: Bool = true, createdAt: Date = Date(),
                 lastMatchedAt: Date? = nil, matchCount: Int = 0, lifetime: RuleLifetime = .forever, groupID: UUID,
                 sortOrder: Int = 0, exceptionForBlocklistID: UUID? = nil) {
         self.id = id; self.name = name; self.notes = notes; self.action = action; self.condition = condition
-        self.priority = priority; self.isEnabled = isEnabled; self.createdAt = createdAt
+        self.isEnabled = isEnabled; self.createdAt = createdAt
         self.lastMatchedAt = lastMatchedAt; self.matchCount = matchCount; self.lifetime = lifetime; self.groupID = groupID
         self.sortOrder = sortOrder; self.exceptionForBlocklistID = exceptionForBlocklistID
     }

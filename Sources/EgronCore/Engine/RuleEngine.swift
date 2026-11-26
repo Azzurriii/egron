@@ -19,8 +19,7 @@ import Foundation
 ///    work: an allow rule for the same domain wins, but a broader allow ("Allow Safari → any server") loses to
 ///    a blocklist entry for a specific domain.
 /// 3. **Deny beats ask beats allow.**
-/// 4. Explicit `priority` (higher wins).
-/// 5. Newest `createdAt`, then rule id (so the result is total and stable).
+/// 4. Newest `createdAt`, then rule id (so the result is total and stable).
 ///
 /// If nothing applies the default is: outgoing → the `OperatingMode` (ask / allow / deny); incoming → the active
 /// profile's incoming default (deny if there is no profile).
@@ -148,7 +147,6 @@ public struct RuleEngine: Sendable {
             case .rule(let r): r.action == .deny ? 2 : (r.action == .ask ? 1 : 0)
             }
         }
-        var priority: Int { if case .rule(let r) = kind { r.priority } else { 0 } }
         var created: Date { if case .rule(let r) = kind { r.createdAt } else { .distantPast } }
         var tieID: String { if case .rule(let r) = kind { r.id.uuidString } else { "" } }
 
@@ -156,7 +154,6 @@ public struct RuleEngine: Sendable {
             if spec != o.spec { return spec > o.spec }
             if isUser != o.isUser { return isUser }
             if actionRank != o.actionRank { return actionRank > o.actionRank }
-            if priority != o.priority { return priority > o.priority }
             if created != o.created { return created > o.created }
             return tieID > o.tieID
         }

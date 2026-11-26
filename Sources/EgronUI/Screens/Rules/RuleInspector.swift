@@ -78,7 +78,6 @@ struct RuleInspector: View {
             Section("Scope") {
                 LabeledContent("Expires", value: rule.lifetime == .forever ? "Never" : rule.lifetime.title)
                 if let group { LabeledContent("Profiles", value: model.profileSummary(for: group)) }
-                if rule.priority != 0 { LabeledContent("Priority", value: "\(rule.priority)") }
                 if let id = rule.exceptionForBlocklistID, let list = model.blocklists.first(where: { $0.id == id }) {
                     LabeledContent("Exception for", value: list.name)
                 }

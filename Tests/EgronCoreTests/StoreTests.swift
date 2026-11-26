@@ -131,11 +131,12 @@ import Testing
         #expect(decoded.name == "x" && decoded.blockedToday == 2 && decoded.entries.isEmpty && decoded.status == .on)
         let profile = #"{"id":"\#(id)","name":"P","symbolName":"person","mode":"alert","incomingDefault":"deny","encryptedDNS":{"dnsOverHTTPS":{"provider":"x"}},"wifiNetworks":[],"activatesOnEthernet":false,"isFallback":true,"autoSwitch":true,"enabledGroupIDs":[],"enabledBlocklistIDs":[],"sortOrder":0}"#
         #expect(try d.decode(Profile.self, from: Data(profile.utf8)).isFallback)
-        // Records written before `isBuiltIn` (rules) and `source` (groups) were removed.
-        var ruleObject = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(Fx.rule(.deny, priority: 3))) as? [String: Any])
+        // Records written before `isBuiltIn` and `priority` (rules) and `source` (groups) were removed.
+        var ruleObject = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(Fx.rule(.deny))) as? [String: Any])
         ruleObject["isBuiltIn"] = false
+        ruleObject["priority"] = 5   // the removed precedence field
         let oldRule = try d.decode(Rule.self, from: JSONSerialization.data(withJSONObject: ruleObject))
-        #expect(oldRule.action == .deny && oldRule.priority == 3 && oldRule.isEnabled)
+        #expect(oldRule.action == .deny && oldRule.isEnabled)
         let group = #"{"id":"\#(id)","name":"My Rules","color":"blue","isEnabled":true,"source":{"local":{}},"sortOrder":0}"#
         #expect(try d.decode(RuleGroup.self, from: Data(group.utf8)).name == "My Rules")
     }

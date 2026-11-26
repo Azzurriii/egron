@@ -23,9 +23,12 @@ struct SidebarView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { SidebarFooter() }
     }
 
-    @ViewBuilder private func row(_ route: Route, badge: Int? = nil) -> some View {
-        let label = Label(route.title, systemImage: route.symbolName).tag(route)
-        if let badge { label.badge(badge) } else { label }
+    /// One sidebar row. The tag must be the outermost modifier: a tag placed inside `.badge` (or inside a
+    /// conditional) is not seen by the list, and the row then cannot be selected. A badge of 0 draws nothing.
+    private func row(_ route: Route, badge: Int = 0) -> some View {
+        Label(route.title, systemImage: route.symbolName)
+            .badge(badge)
+            .tag(route)
     }
 }
 

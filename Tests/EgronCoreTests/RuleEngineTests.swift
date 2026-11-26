@@ -57,16 +57,13 @@ import Testing
     }
 
     @Test func denyBeatsAllowAtEqualSpecificity() {
-        let allow = F.rule(.allow, server: .domain("slack.com"), priority: 100, created: F.t0.addingTimeInterval(100))
+        let allow = F.rule(.allow, server: .domain("slack.com"), created: F.t0.addingTimeInterval(100))
         let deny = F.rule(.deny, server: .domain("slack.com"))
         #expect(F.engine([allow, deny]).evaluate(F.req()).action == .deny)
         #expect(F.engine([deny, allow]).evaluate(F.req()).action == .deny)   // order independent
     }
 
-    @Test func priorityThenNewestBreakRemainingTies() {
-        let a = F.rule(.allow, server: .domain("slack.com"), priority: 1)
-        let b = F.rule(.allow, server: .domain("slack.com"), priority: 5)
-        #expect(F.engine([a, b]).evaluate(F.req()).matchedRuleID == b.id)
+    @Test func newestBreaksRemainingTies() {
         let older = F.rule(.allow, server: .domain("slack.com"), created: F.t0)
         let newer = F.rule(.allow, server: .domain("slack.com"), created: F.t0.addingTimeInterval(60))
         #expect(F.engine([older, newer]).evaluate(F.req()).matchedRuleID == newer.id)
