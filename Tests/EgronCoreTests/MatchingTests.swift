@@ -77,6 +77,46 @@ import Testing
         #expect(cache.count <= 16 && cache.name(for: "198.51.100.99", at: t0.addingTimeInterval(110)) == "h99.example")
     }
 
+    @Test func publicSuffixRulesDecideTheRegistrableDomain() {
+        let list = PublicSuffixList(text: """
+        // comment
+        com
+        uk
+        co.uk
+        *.ck
+        !www.ck
+        jp
+        *.kawasaki.jp
+        !city.kawasaki.jp
+        github.io   trailing text is not part of the rule
+        s3.amazonaws.com
+        食狮.com.cn
+        """)
+        #expect(list.count == 11)
+        #expect(list.registrableDomain(of: "a.b.example.com") == "example.com")
+        #expect(list.registrableDomain(of: "www.bbc.co.uk") == "bbc.co.uk" && list.registrableDomain(of: "co.uk") == "co.uk")
+        #expect(list.registrableDomain(of: "a.shop.anything.ck") == "shop.anything.ck")   // wildcard
+        #expect(list.registrableDomain(of: "a.www.ck") == "www.ck")                       // exception
+        #expect(list.registrableDomain(of: "x.city.kawasaki.jp") == "city.kawasaki.jp")
+        #expect(list.registrableDomain(of: "x.y.ward.kawasaki.jp") == "y.ward.kawasaki.jp")
+        #expect(list.registrableDomain(of: "cdn.user.github.io") == "user.github.io")
+        #expect(list.registrableDomain(of: "bucket.s3.amazonaws.com") == "bucket.s3.amazonaws.com")
+        #expect(list.registrableDomain(of: "a.b.unlisted") == "b.unlisted" && list.registrableDomain(of: "localhost") == "localhost")
+        #expect(list.registrableDomain(of: "a.shop.xn--85x722f.com.cn") == "shop.xn--85x722f.com.cn")   // Unicode rule, ASCII host
+    }
+
+    @Test func theBundledPublicSuffixListParses() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/Domains/public_suffix_list.dat")
+        let list = try PublicSuffixList(url: url)
+        #expect(list.count > 9000)
+        #expect(list.registrableDomain(of: "wss-primary.slack.com") == "slack.com")
+        #expect(list.registrableDomain(of: "api.shop.com.tr") == "shop.com.tr")
+        #expect(list.registrableDomain(of: "cdn.user.github.io") == "user.github.io")
+        #expect(list.registrableDomain(of: "d111111abcdef8.cloudfront.net") == "d111111abcdef8.cloudfront.net")
+        #expect(list.registrableDomain(of: "www.city.kawasaki.jp") == "city.kawasaki.jp")
+    }
+
     @Test func aBundleIdentifierAloneDoesNotMatchASignedAppsRule() {
         let slack = AppIdentity(name: "Slack", bundleID: "com.example.chat", path: "/Applications/Chat.app/Contents/MacOS/Chat",
                                 signing: .developer("Example Inc", team: "TEAM123"))

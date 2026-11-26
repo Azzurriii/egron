@@ -11,6 +11,7 @@ enum Composition {
     }
 
     static func make() -> Parts {
+        installPublicSuffixList()
         let worldMap = loadWorldMap()
         let geo = loadGeoIP(worldMap: worldMap)
         let observer = SystemObserverBackend()
@@ -58,6 +59,14 @@ enum Composition {
             let dirs = [root.appendingPathComponent(folder, isDirectory: true), root]
             let items = dirs.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
             return items.filter { $0.pathExtension.lowercased() == ext }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        }
+    }
+
+    /// "Any server in ..." rules and domain grouping use the bundled Public Suffix List (publicsuffix.org). It is
+    /// read from disk only; nothing is downloaded.
+    private static func installPublicSuffixList() {
+        for url in files(in: "Domains", withExtension: "dat", roots: resourceRoots) {
+            if let list = try? PublicSuffixList(url: url), !list.isEmpty { DomainName.install(publicSuffixList: list); return }
         }
     }
 

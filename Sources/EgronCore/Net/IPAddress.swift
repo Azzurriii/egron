@@ -140,10 +140,21 @@ public enum DomainName {
     /// Approximate registrable domain ("wss-primary.slack.com" -> "slack.com"), used for "any server in ..." rules
     /// and for grouping. It errs on the narrow side: country suffixes ("shop.com.tr") and names shared by unrelated
     /// parties ("user.github.io", "bucket.s3.amazonaws.com") keep one more label, and a host that is itself such a
-    /// suffix is returned whole. Built-in lists, not the full Public Suffix List.
+    /// suffix is returned whole.
+    ///
+    /// When the Public Suffix List is installed (`install(publicSuffixList:)`, done by the app at launch) it decides,
+    /// together with the built-in lists below: whichever of the two answers is narrower is used. Without it the
+    /// built-in lists work alone.
     public static func baseDomain(of host: String) -> String {
         let h = normalize(host)
         if IPAddress(h) != nil { return h }
+        let approximate = approximateBaseDomain(of: h)
+        guard let listed = listedBaseDomain(of: h), listed.utf8.count > approximate.utf8.count else { return approximate }
+        return listed
+    }
+
+    /// The built-in approximation: a short list of suffixes, country second levels and shared hosting names.
+    static func approximateBaseDomain(of h: String) -> String {
         let labels = h.split(separator: ".").map(String.init)
         guard labels.count > 2 else { return h }
         // The longest shared name the host ends with decides ("s3.eu-west-1.amazonaws.com" ends with "amazonaws.com").

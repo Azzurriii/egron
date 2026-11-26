@@ -43,9 +43,24 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		E00000000000000000000701 /* Egron */ = {isa = PBXFileSystemSynchronizedRootGroup; name = Egron; path = ../Sources/Egron; sourceTree = "<group>"; };
-		E00000000000000000000702 /* EgronFilter */ = {isa = PBXFileSystemSynchronizedRootGroup; name = EgronFilter; path = ../Extension/EgronFilter; sourceTree = "<group>"; };
-		E00000000000000000000703 /* Resources */ = {isa = PBXFileSystemSynchronizedRootGroup; name = Resources; path = ../Resources; sourceTree = "<group>"; };
+		E00000000000000000000701 /* Egron */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = Egron;
+			path = ../Sources/Egron;
+			sourceTree = "<group>";
+		};
+		E00000000000000000000702 /* EgronFilter */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = EgronFilter;
+			path = ../Extension/EgronFilter;
+			sourceTree = "<group>";
+		};
+		E00000000000000000000703 /* Resources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = Resources;
+			path = ../Resources;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -150,8 +165,12 @@
 				LastSwiftUpdateCheck = 2700;
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
-					E00000000000000000000501 = { CreatedOnToolsVersion = 27.0; };
-					E00000000000000000000502 = { CreatedOnToolsVersion = 27.0; };
+					E00000000000000000000501 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					E00000000000000000000502 = {
+						CreatedOnToolsVersion = 27.0;
+					};
 				};
 			};
 			buildConfigurationList = E00000000000000000000A00 /* Build configuration list for PBXProject "Egron" */;
@@ -264,7 +283,10 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.egron.app;
 				PRODUCT_NAME = Egron;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -278,7 +300,10 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.egron.app;
 				PRODUCT_NAME = Egron;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -291,8 +316,12 @@
 				CODE_SIGN_ENTITLEMENTS = EgronFilter.entitlements;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "EgronFilter-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
 				OTHER_LDFLAGS = "-lbsm";
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = io.egron.app.filter;
 				PRODUCT_MODULE_NAME = EgronFilter;
 				PRODUCT_NAME = "$(PRODUCT_BUNDLE_IDENTIFIER)";
@@ -306,8 +335,12 @@
 				CODE_SIGN_ENTITLEMENTS = EgronFilter.entitlements;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "EgronFilter-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
 				OTHER_LDFLAGS = "-lbsm";
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = io.egron.app.filter;
 				PRODUCT_MODULE_NAME = EgronFilter;
 				PRODUCT_NAME = "$(PRODUCT_BUNDLE_IDENTIFIER)";
