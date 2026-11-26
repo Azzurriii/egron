@@ -17,7 +17,7 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
     /// Set by the provider.
     var onConfiguration: (@Sendable (FilterConfiguration) -> Void)?
     var onEnabled: (@Sendable (Bool) -> Void)?
-    var onResolve: (@Sendable (UUID, Bool) -> Void)?
+    var onResolve: (@Sendable (UUID, Bool, AlertDecision.Origin) -> Void)?
     var isEnabled: (@Sendable () -> Bool)?
 
     var hasClient: Bool { queue.sync { connection != nil } }
@@ -111,8 +111,8 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
         reply(true)
     }
 
-    func resolve(alertID: String, allow: Bool) {
+    func resolve(alertID: String, allow: Bool, origin: String) {
         guard let id = UUID(uuidString: alertID) else { return }
-        onResolve?(id, allow)
+        onResolve?(id, allow, AlertDecision.Origin(rawValue: origin) ?? .user)
     }
 }

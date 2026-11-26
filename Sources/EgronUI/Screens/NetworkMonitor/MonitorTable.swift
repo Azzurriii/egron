@@ -61,6 +61,8 @@ struct MonitorTable: View {
             if row.isGroup { vm.setExpanded(id, !vm.isExpanded(id)) } else { showInspector = true }
         }
         .overlay { if let reason = vm.emptyReason { MonitorEmptyView(reason: reason, vm: vm) } }
+        // Rows stay where they are while the pointer is over the list (see `MonitorViewModel.holdsRowOrder`).
+        .onHover { vm.pointer($0, over: .list) }
         .accessibilityLabel("Connections")
     }
 
@@ -165,6 +167,12 @@ private struct MonitorRowMenu: View {
             Button("Copy Address", systemImage: "doc.on.doc") { copy(c.endpoint.ip) }
             if let host = c.endpoint.host { Button("Copy Host Name") { copy(host) } }
         } else {
+            if let app = row.app {
+                Button("Allow All Connections…", systemImage: "checkmark.circle") { vm.appDecision = AppDecisionRequest(app: app, action: .allow) }
+                Button("Deny All Connections…", systemImage: "minus.circle") { vm.appDecision = AppDecisionRequest(app: app, action: .deny) }
+                Button("New Rule for This App…", systemImage: "plus") { model.presentNewRuleEditor(forApp: app) }
+                Divider()
+            }
             Button(vm.isExpanded(row.id) ? "Collapse" : "Expand", systemImage: vm.isExpanded(row.id) ? "chevron.up" : "chevron.down") {
                 vm.setExpanded(row.id, !vm.isExpanded(row.id))
             }

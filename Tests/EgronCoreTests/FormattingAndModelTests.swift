@@ -66,7 +66,7 @@ import Testing
         #expect(q.condition.server == .any && q.condition.port == .any && q.lifetime == .untilQuit && q.action == .deny)
         #expect(AlertDecision.quick(.allow).summary(for: alert) == "Your choice applies to Slack → any server in slack.com, on port 443, from now on.")
         #expect(alert.detailLine == "Outgoing, TCP port 443 (https)")
-        #expect(alert.dedupeKey == "com.tinyspeck.slackmacgap|wss-primary.slack.com|443")
+        #expect(alert.dedupeKey == "com.tinyspeck.slackmacgap|wss-primary.slack.com|443|outgoing|tcp")
         // The created rule actually takes effect.
         #expect(Fx.engine([r], mode: .silentDeny).evaluate(alert.request).action == .allow)
     }

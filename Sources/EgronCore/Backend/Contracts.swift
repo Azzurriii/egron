@@ -44,7 +44,8 @@ public struct TrafficSampleEvent: Sendable, Hashable {
 /// * `connectionEvents` reports every decided flow (allowed or denied), per-flow byte deltas and closes.
 ///   Flow byte deltas update the flow record only; history and rates come from `trafficSamples`.
 /// * `pendingAlerts` yields a `PendingAlert` when, in Alert mode, no rule decides a connection. The connection is
-///   held until `resolve(alert:decision:)`.
+///   held until `resolve(alert:decision:)`. When the backend releases it on its own, it says so with
+///   `ConnectionEvent.alertWithdrawn`.
 /// * The backend never persists anything; the model owns the `Store`.
 public protocol FilterBackend: Sendable {
     var id: String { get }
@@ -72,12 +73,15 @@ public protocol AlertQueueing: AnyObject {
     var alerts: [PendingAlert] { get }
     /// Index of the alert being shown (clamped to `alerts`).
     var currentIndex: Int { get }
-    /// Adds an alert; an alert with the same `dedupeKey` (app + host + port) as a queued one is folded into it
+    /// Adds an alert; an alert with the same `dedupeKey` (app, host, port, direction, protocol) as a queued one is folded into it
     /// (increase `attemptCount`, remember the folded alert for `resolve`).
     func enqueue(_ alert: PendingAlert)
     /// Removes `alert` from the queue and returns every alert answered by that decision: `alert` itself plus any
     /// duplicates folded into it. The model resolves each of them at the backend.
     func resolve(_ alert: PendingAlert) -> [PendingAlert]
+    /// The backend decided the held connection of the alert with this id itself (a rule now covers it, or nobody
+    /// answered in time): only that one connection stops waiting. Alerts folded into it keep waiting.
+    func withdraw(id: UUID)
     func showNext()
     func showPrevious()
 }

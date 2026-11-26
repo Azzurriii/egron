@@ -27,6 +27,8 @@ private struct AlertCard: View {
     @State private var remember: AlertDecision.Remember
     @State private var showDetails = false
     @State private var isResolving = false
+    /// Set while "Allow All" / "Deny All" waits for its confirmation in the footer.
+    @State private var confirmingAll: RuleAction?
     /// ⏎ and ⌘D answer the alert only once it has been on screen for a moment, so a key the user was pressing
     /// for another app when the panel appeared cannot answer it by accident.
     @State private var keyboardArmed = false
@@ -116,8 +118,26 @@ private struct AlertCard: View {
                         .help("Next alert").accessibilityLabel("Next alert")
                 }
                 .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.small)
+                answerAllMenu
             }
         }
+    }
+
+    /// Answers every queued alert at once with this card's Server, Port and Remember choices, each for its own
+    /// app and server.
+    private var answerAllMenu: some View {
+        let count = model.pendingAlerts.count
+        return Menu {
+            Button("Allow All \(count)…", systemImage: "checkmark") { confirmingAll = .allow }
+            Button("Deny All \(count)…", systemImage: "nosign") { confirmingAll = .deny }
+        } label: {
+            Text("All")
+        }
+        .menuStyle(.button).buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.small)
+        .fixedSize()
+        .disabled(isResolving)
+        .help("Answer all \(count) alerts with the Server, Port and Remember choices below")
+        .accessibilityLabel("Answer all alerts")
     }
 
     // MARK: Subject
@@ -136,14 +156,16 @@ private struct AlertCard: View {
                         .accessibilityHidden(true)
                 }
             VStack(alignment: .leading, spacing: 4) {
+                // Every line keeps its space even when empty or short, so the card is the same height for every
+                // alert in the queue and the panel does not jump while stepping through it.
                 Text(title)
                     .font(.title3.weight(.bold))
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(alert.detailLine).font(.callout).foregroundStyle(.secondary)
-                if alert.attemptCount > 1 {
-                    Text("Tried \(alert.attemptCount) times").font(.caption).foregroundStyle(.secondary).tabularNumbers()
-                }
+                    .lineLimit(2, reservesSpace: true)
+                    .truncationMode(.middle)
+                Text(alert.detailLine).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(alert.attemptCount > 1 ? "Tried \(alert.attemptCount) times" : " ")
+                    .font(.caption).foregroundStyle(.secondary).tabularNumbers()
+                    .accessibilityHidden(alert.attemptCount <= 1)
             }
             Spacer(minLength: 0)
         }
@@ -154,15 +176,18 @@ private struct AlertCard: View {
     private var detailsCard: some View {
         VStack(alignment: .leading, spacing: 6) {
             VStack(spacing: 0) {
-                DetailRow("Address") { Text(alert.endpoint.ip).textSelection(.enabled).tabularNumbers() }
-                if let location {
+                DetailRow("Address") { Text(alert.endpoint.ip).textSelection(.enabled).tabularNumbers().lineLimit(1) }
+                if model.settings.showLocations {
                     Divider()
-                    DetailRow("Location") { Text("\(location) \(Text("(approx.)").foregroundStyle(.secondary))") }
+                    DetailRow("Location") {
+                        if let location { Text("\(location) \(Text("(approx.)").foregroundStyle(.secondary))").lineLimit(1) }
+                        else { Text("Unknown").foregroundStyle(.secondary) }
+                    }
                 }
                 Divider()
-                DetailRow("Interface") { Text(alert.interface.displayName) }
+                DetailRow("Interface") { Text(alert.interface.displayName).lineLimit(1) }
                 Divider()
-                DetailRow("Signed by") { signingLabel }
+                DetailRow("Signed by") { signingLabel.lineLimit(1) }
                 if showDetails {
                     Divider()
                     DetailRow("Path") { Text(alert.app.path).font(.egMonoSmall).textSelection(.enabled) }
@@ -217,7 +242,8 @@ private struct AlertCard: View {
             }
             Text(decision.summary(for: alert))
                 .font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(2, reservesSpace: true)
+                .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -226,7 +252,35 @@ private struct AlertCard: View {
 
     // MARK: Footer
 
-    private var footer: some View {
+    @ViewBuilder private var footer: some View {
+        if let action = confirmingAll { confirmAllFooter(action) } else { answerFooter }
+    }
+
+    /// Replaces the Allow / Deny buttons while "Allow All" / "Deny All" is being confirmed: the answer covers apps
+    /// and servers that are not on this card, so it names them first.
+    private func confirmAllFooter(_ action: RuleAction) -> some View {
+        let alerts = model.pendingAlerts
+        var seen = Set<String>()
+        let apps = alerts.map(\.app).filter { seen.insert($0.id).inserted }.map(\.name)
+        let named = apps.prefix(2).joined(separator: ", ") + (apps.count > 2 ? " and \(apps.count - 2) more" : "")
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(action == .allow ? "Allow all \(alerts.count) alerts?" : "Deny all \(alerts.count) alerts?")
+                    .font(.callout.weight(.semibold))
+                Text("\(named), each with the choices above").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button("Cancel") { confirmingAll = nil }
+                .buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.large)
+                .keyboardShortcut(.cancelAction)
+            Button(action == .allow ? "Allow All" : "Deny All") { resolveAll(action) }
+                .buttonStyle(.glassProminent).buttonBorderShape(.capsule).controlSize(.large)
+                .tint(action == .deny ? Theme.denied : nil)
+        }
+        .disabled(isResolving)
+    }
+
+    private var answerFooter: some View {
         HStack(spacing: 8) {
             Button("More Options…") {
                 // The alert stays pending until the rule is saved in the editor.
@@ -264,6 +318,16 @@ private struct AlertCard: View {
         let chosen = decision(action)
         Task {
             await model.resolveAlert(alert, decision: chosen)
+            isResolving = false
+        }
+    }
+
+    private func resolveAll(_ action: RuleAction) {
+        guard !isResolving else { return }
+        isResolving = true
+        let chosen = decision(action)
+        Task {
+            await model.resolveAllAlerts(decision: chosen)
             isResolving = false
         }
     }

@@ -23,7 +23,8 @@ public final class AppModel {
     public internal(set) var appGroups: [AppGroup] = [] { didSet { analysisRevision &+= 1 } }
     public internal(set) var profiles: [Profile] = []
     public internal(set) var blocklists: [Blocklist] = []
-    /// Flow records, newest activity first. Refreshed about once a second while the app runs.
+    /// Flow records, newest activity first (`lastSeen` descending, then `id`). Brought up to date about once a second
+    /// while the app runs, and only when a flow changed.
     public internal(set) var connections: [Connection] = []
     /// Connections waiting for an answer, oldest first, de-duplicated by the injected `AlertQueueing`.
     /// Empty when no queue is injected.
@@ -65,8 +66,9 @@ public final class AppModel {
     /// Bucketed history. Prefer `trafficSeries(for:)` / `trafficReport(...)`, which refresh observers once a second
     /// (the ledger itself changes on every sample and is not observed).
     @ObservationIgnored public internal(set) var ledger = TrafficLedger() { didSet { dataVersion &+= 1 } }
-    /// Bumped once a second. Reading a traffic query in a view body subscribes the view to this, so charts and
-    /// reports refresh about once a second without any polling in the view.
+    /// Bumped by the once-a-second tick when traffic or flows changed, or when the 10-second history bucket rolled
+    /// over (the charts' windows slide with the clock). Reading a traffic query in a view body subscribes the view
+    /// to this, so charts and reports refresh without any polling in the view, and an idle second redraws nothing.
     public internal(set) var trafficRevision = 0
     /// Whether macOS lets Egron read the Wi-Fi network name (it needs Location access; see `requestWiFiNameAccess()`).
     public internal(set) var wifiNameAccess: WiFiNameAccess = .notDetermined
@@ -119,7 +121,8 @@ public final class AppModel {
     @ObservationIgnored var dirtyFlowIDs: Set<String> = []
     @ObservationIgnored var dirtyRuleIDs: Set<UUID> = []
     @ObservationIgnored var dirtyBlocklistIDs: Set<UUID> = []
-    @ObservationIgnored var flowsNeedRefresh = false
+    /// Flows changed since `connections` was last brought up to date (see `refreshConnections()`).
+    @ObservationIgnored var flowChanges = FlowChanges()
     /// Bumped whenever rules, groups or app groups change; keys the Tidy Up / explanation caches.
     @ObservationIgnored var analysisRevision = 0
     @ObservationIgnored var analysisCache = AnalysisCache()
@@ -128,6 +131,8 @@ public final class AppModel {
     @ObservationIgnored var trafficCache = TrafficCache()
     @ObservationIgnored var reevaluation: Task<Void, Never>?
     @ObservationIgnored var verdictsStale = false
+    /// True once the user has been told the alert queue is full, until it has room again.
+    @ObservationIgnored var overflowNoticed = false
     /// Plays the "new alert" sound; replaced in tests.
     @ObservationIgnored var alertSound: @MainActor () -> Void = { NSSound.beep() }
     /// Reads and changes the system's login-item registration; replaced in tests.
@@ -145,6 +150,9 @@ public final class AppModel {
     @ObservationIgnored var accumulatedOut: Double = 0
     @ObservationIgnored var accumulatedByApp: [String: Double] = [:]
     @ObservationIgnored var lastTick = Date()
+    /// `dataVersion` and the 10-second history bucket the last tick published to the traffic views.
+    @ObservationIgnored var tickedDataVersion = -1
+    @ObservationIgnored var tickedBucket = -1
     @ObservationIgnored var started = false
     @ObservationIgnored var tasks: [Task<Void, Never>] = []
     @ObservationIgnored var persistence: AsyncStream<PersistOp>.Continuation
@@ -234,7 +242,7 @@ extension AppModel {
     }
 
     /// Sidebar badge and header count: flow rows (app + server) active in `monitorRange`.
-    public var connectionCount: Int { connectionsInRange(monitorRange).count }
+    public var connectionCount: Int { connectionsSince(Date().addingTimeInterval(-monitorRange.duration)).count }
     public var ruleCount: Int { rules.count }
 
     /// The alert the panel shows, or `nil` when the queue is empty.

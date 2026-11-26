@@ -9,9 +9,20 @@ extension AppModel {
     /// Flows whose last activity is inside `range`, matching `searchText` (app, host, address, port, protocol and,
     /// when `settings.showLocations` is on, city and country). Pass `applySearch: false` to ignore the search field.
     public func connectionsInRange(_ range: TrafficRange, applySearch: Bool = false, now: Date = Date()) -> [Connection] {
-        let since = now.addingTimeInterval(-range.duration)
-        let base = connections.filter { $0.lastSeen >= since }
-        return applySearch ? base.filter(matchesSearch) : base
+        let base = connectionsSince(now.addingTimeInterval(-range.duration))
+        return applySearch ? base.filter(matchesSearch) : Array(base)
+    }
+
+    /// The flows with activity at or after `date`: the head of `connections`, which is ordered by last activity, so
+    /// it is found by binary search instead of testing every stored flow.
+    public func connectionsSince(_ date: Date) -> ArraySlice<Connection> {
+        let list = connections
+        var low = 0, high = list.count
+        while low < high {
+            let mid = (low + high) / 2
+            if list[mid].lastSeen >= date { low = mid + 1 } else { high = mid }
+        }
+        return list[..<low]
     }
 
     /// Flows in the monitor range, filtered by the search text.
@@ -68,11 +79,16 @@ extension AppModel {
         return denied == 0 ? .allowed : (denied == cs.count ? .denied : .mixed)
     }
 
-    public func connection(id: String?) -> Connection? { id.flatMap { flows[$0] } }
+    /// The stored flow with this id. Reading it in a view body subscribes the view to `connections`, so it follows
+    /// the flow's updates (the flow table itself is not observed).
+    public func connection(id: String?) -> Connection? {
+        _ = connections
+        return id.flatMap { flows[$0] }
+    }
 
     /// "Header" line for the monitor: "38 apps, 142 connections, last hour".
     public var monitorSummary: String {
-        let list = connectionsInRange(monitorRange)
+        let list = connectionsSince(Date().addingTimeInterval(-monitorRange.duration))
         let apps = Set(list.map(\.app.id)).count
         return "\(apps) \(apps == 1 ? "app" : "apps"), \(list.count) \(list.count == 1 ? "connection" : "connections"), \(monitorRange.title.lowercased())"
     }
@@ -237,7 +253,7 @@ extension AppModel {
     // MARK: Traffic
 
     /// Cached, continuous series for a range (oldest first). Optionally for one app. Reading it in a view body
-    /// refreshes the view about once a second.
+    /// refreshes the view when `trafficRevision` changes (at most once a second, and not while nothing happens).
     public func trafficSeries(for range: TrafficRange, appID: String? = nil, now: Date = Date()) -> [TrafficSample] {
         _ = trafficRevision
         return ledger.series(range, appID: appID, now: now)
@@ -245,7 +261,7 @@ extension AppModel {
 
     /// Everything the Traffic screen shows, from the ledger and the flow table. Computed once per (range,
     /// application) and data change (at most once a second), so views may call it from `body`; reading it
-    /// subscribes the view to the once-a-second `trafficRevision`.
+    /// subscribes the view to `trafficRevision`.
     public func trafficReport(range: TrafficRange, appID: String? = nil) -> TrafficReport {
         _ = trafficRevision
         refreshTrafficCache()
@@ -278,7 +294,7 @@ extension AppModel {
         let since = now.addingTimeInterval(-range.duration)
         let showLocations = settings.showLocations
         var dests: [String: DestinationStat] = [:]
-        for c in connections where c.lastSeen >= since && (appID == nil || c.app.id == appID) {
+        for c in connectionsSince(since) where appID == nil || c.app.id == appID {
             let host = c.endpoint.displayHost
             var d = dests[host] ?? DestinationStat(host: host, countryCode: showLocations ? (c.endpoint.geo?.countryCode ?? "??") : "??", connections: 0, denied: false)
             d.connections += c.connectionCount

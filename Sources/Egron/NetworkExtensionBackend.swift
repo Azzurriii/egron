@@ -106,7 +106,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     }
 
     func resolve(alert: PendingAlert, decision: AlertDecision) async {
-        queue.async { self.proxy()?.resolve(alertID: alert.id.uuidString, allow: decision.action == .allow) }
+        queue.async { self.proxy()?.resolve(alertID: alert.id.uuidString, allow: decision.action == .allow, origin: decision.origin.rawValue) }
     }
 
     // MARK: System extension activation
@@ -233,6 +233,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
             case .closed(let id, let at): events.yield(.closed(id: id, at: at))
             case .sample(let app, let bytesIn, let bytesOut, let at): traffic.yield(TrafficSampleEvent(app: app, at: at, bytesIn: bytesIn, bytesOut: bytesOut))
             case .alert(let alert): alerts.yield(alert)
+            case .alertClosed(let id): events.yield(.alertWithdrawn(id: id))
             }
         }
     }

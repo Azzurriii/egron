@@ -417,6 +417,32 @@ extension AppModel {
         for a in answered { await backend.resolve(alert: a, decision: decision) }
     }
 
+    /// "Allow All" / "Deny All": answers every queued alert with the same choice. Each alert gets the rule `decision`
+    /// implies for its own app, server and port; alerts that imply the same rule share one, and an identical rule
+    /// that already exists is not added again. The rules are saved and pushed to the backend in one step.
+    public func resolveAllAlerts(decision: AlertDecision) async {
+        let queued = pendingAlerts
+        guard !queued.isEmpty else { return }
+        var answered: [PendingAlert] = []
+        var made: [Rule] = []
+        for alert in queued {
+            answered += alertQueue?.resolve(alert) ?? [alert]
+            guard let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id) else { continue }
+            let same: (Rule) -> Bool = { $0.action == rule.action && $0.condition == rule.condition && $0.lifetime == rule.lifetime }
+            guard !made.contains(where: same), !rules.contains(where: same), validate(rule).isEmpty else { continue }
+            made.append(rule)
+        }
+        if !made.isEmpty {
+            var next = rules.filter { $0.groupID == made[0].groupID }.map(\.sortOrder).max() ?? -1
+            for i in made.indices { next += 1; made[i].sortOrder = next }
+            rules.append(contentsOf: made)
+            persist(.rules(made))
+            pushConfiguration()
+        }
+        guard let backend else { return }
+        for a in answered { await backend.resolve(alert: a, decision: decision) }
+    }
+
     /// "Allow" / "Deny" with the default scope from settings (domain, this port, remembered as configured, never "once").
     public func quickResolve(_ alert: PendingAlert, _ action: RuleAction) async {
         var d = AlertDecision(action: action, serverScope: settings.defaultAlertScope, portScope: .one, remember: settings.defaultAlertRemember)
@@ -559,7 +585,11 @@ extension AppModel {
             dataVersion &+= 1
             if !updated.showLocations && monitorGrouping == .countries { monitorGrouping = .apps }
         }
+        let alertsSwitchedOff = settings.showAlerts && !updated.showAlerts
         settings = updated
+        if alertsSwitchedOff, let queue = alertQueue {
+            releaseUnasked(queue.alerts.flatMap { queue.resolve($0) })
+        }
         persist(.appSettings(settings))
         onSettingsChanged?(settings)
     }
@@ -615,7 +645,7 @@ extension AppModel {
 
     /// Deletes connection history and traffic aggregates. Rules, profiles and blocklists are kept.
     public func clearHistory() {
-        flows.removeAll(); dirtyFlowIDs.removeAll(); connections = []
+        flows.removeAll(); dirtyFlowIDs.removeAll(); flowChanges = FlowChanges(); connections = []
         ledger.removeAll()
         for i in blocklists.indices { blocklists[i].blockedToday = 0; dirtyBlocklistIDs.insert(blocklists[i].id) }
         for i in rules.indices { rules[i].matchCount = 0; rules[i].lastMatchedAt = nil; dirtyRuleIDs.insert(rules[i].id) }

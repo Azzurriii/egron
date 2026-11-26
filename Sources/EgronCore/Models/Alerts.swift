@@ -18,8 +18,11 @@ public struct PendingAlert: Sendable, Codable, Hashable, Identifiable {
         self.interface = interface; self.pid = pid; self.attemptCount = attemptCount
     }
 
-    /// Alerts with the same key are folded into one.
-    public var dedupeKey: String { "\(app.id)|\(endpoint.displayHost)|\(endpoint.port)" }
+    /// Alerts with the same key are folded into one and answered together, so the key holds everything the answer
+    /// is about: the application, the server, the port, the direction and the protocol on the wire.
+    public var dedupeKey: String {
+        "\(app.id)|\(endpoint.displayHost)|\(endpoint.port)|\(direction.rawValue)|\(endpoint.transport.wireProtocol.rawValue)"
+    }
 
     /// "Outgoing, TCP port 443 (https), via Slack Helper"
     public var detailLine: String {
@@ -40,14 +43,26 @@ public struct AlertDecision: Sendable, Codable, Hashable {
         public var title: String { switch self { case .once: "Once"; case .untilQuit: "Until Quit"; case .forever: "Forever" } }
     }
 
+    /// Who decided. Only `.user` is an answer; the others are Egron releasing a connection nobody could be asked
+    /// about, and the record of that connection says so.
+    public enum Origin: String, Sendable, Codable, Hashable {
+        case user
+        /// Alerts are switched off in Settings.
+        case alertsOff
+        /// The alert queue was full.
+        case queueFull
+    }
+
     /// `.allow` or `.deny`.
     public var action: RuleAction
     public var serverScope: ServerScope
     public var portScope: PortScope
     public var remember: Remember
+    public var origin: Origin
 
-    public init(action: RuleAction, serverScope: ServerScope = .domain, portScope: PortScope = .one, remember: Remember = .forever) {
-        self.action = action; self.serverScope = serverScope; self.portScope = portScope; self.remember = remember
+    public init(action: RuleAction, serverScope: ServerScope = .domain, portScope: PortScope = .one, remember: Remember = .forever,
+                origin: Origin = .user) {
+        self.action = action; self.serverScope = serverScope; self.portScope = portScope; self.remember = remember; self.origin = origin
     }
 
     /// The alert's default scope: domain, this port, forever.

@@ -8,6 +8,7 @@ struct NetworkMonitorScreen: View {
     @AppStorage("egron.monitor.showInspector") private var showInspector = true
 
     var body: some View {
+        @Bindable var vm = vm
         VStack(spacing: 0) {
             MonitorTrafficStrip()
                 .padding([.horizontal, .top], Theme.Spacing.screen)
@@ -29,7 +30,26 @@ struct NetworkMonitorScreen: View {
         }
         .inspector(isPresented: $showInspector) {
             MonitorInspector(vm: vm)
+                // Acting on a row from the inspector must not move the rows: it is part of the hold region.
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onHover { vm.pointer($0, over: .inspector) }
+                // Hiding the inspector under the pointer ends no hover: let go of the rows explicitly.
+                .onDisappear { vm.pointer(false, over: .inspector) }
                 .inspectorColumnWidth(min: 280, ideal: 300, max: 380)
+        }
+        .confirmationDialog(vm.appDecision.map { DecisionText.title($0) } ?? "",
+                            isPresented: Binding(get: { vm.appDecision != nil }, set: { if !$0 { vm.appDecision = nil } }),
+                            titleVisibility: .visible, presenting: vm.appDecision) { request in
+            Button(DecisionText.button(request), role: request.action == .deny ? .destructive : nil) {
+                model.setAppWideDecision(request.action, for: request.app)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { request in
+            Text(DecisionText.message(request, model: model))
+        }
+        .onChange(of: showInspector) { _, shown in
+            if !shown { vm.pointer(false, over: .inspector) }
         }
         .onAppear { vm.start(model: model) }
         .onDisappear { vm.stop() }

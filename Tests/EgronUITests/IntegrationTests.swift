@@ -324,6 +324,72 @@ private final class Counter: @unchecked Sendable {
         #expect(backend.resolved.count == 2 && backend.resolved.allSatisfy { $0.decision.action == .deny })
     }
 
+    @Test func answeringAllAlertsCreatesOneRulePerDistinctTargetAndReleasesEveryConnection() async throws {
+        let backend = RecordingBackend()
+        let queue = AlertQueue()
+        let m = try evaluatingModel(backend: backend, alertQueue: queue)
+        let a = PendingAlert(app: T.slack, endpoint: Endpoint(host: "a.chat.example", ip: "203.0.113.1", port: 443, transport: .tcp))
+        let b = PendingAlert(app: T.slack, endpoint: Endpoint(host: "b.chat.example", ip: "203.0.113.2", port: 443, transport: .tcp))
+        let aAgain = PendingAlert(app: T.slack, endpoint: Endpoint(host: "a.chat.example", ip: "203.0.113.1", port: 443, transport: .tcp))
+        let c = PendingAlert(app: T.browser, endpoint: Endpoint(host: "other.example", ip: "203.0.113.9", port: 443, transport: .tcp))
+        for x in [a, b, aAgain, c] { m.enqueueAlert(x) }
+        #expect(m.pendingAlerts.count == 3)
+
+        await m.resolveAllAlerts(decision: AlertDecision(action: .allow, serverScope: .domain))
+        #expect(m.pendingAlerts.isEmpty)
+        // a and b share chat.example for Slack: one rule. The browser gets its own.
+        #expect(m.rules.count == 2 && m.rules.allSatisfy { $0.action == .allow })
+        #expect(Set(m.rules.map(\.sortOrder)).count == 2)
+        // Every held connection is released, the folded duplicate included.
+        #expect(Set(backend.resolved.map(\.alert.id)) == Set([a, b, aAgain, c].map(\.id)))
+
+        // Answering the same targets again does not add identical rules.
+        for x in [PendingAlert(app: T.slack, endpoint: a.endpoint), PendingAlert(app: T.browser, endpoint: c.endpoint)] { m.enqueueAlert(x) }
+        await m.resolveAllAlerts(decision: AlertDecision(action: .allow, serverScope: .domain))
+        #expect(m.rules.count == 2 && m.pendingAlerts.isEmpty)
+    }
+
+    @Test func withAlertsOffHeldConnectionsAreLetThroughInsteadOfWaiting() async throws {
+        let backend = RecordingBackend()
+        let queue = AlertQueue()
+        let m = try evaluatingModel(backend: backend, alertQueue: queue)
+        let a = PendingAlert(app: T.slack, endpoint: Endpoint(host: "a.chat.example", ip: "203.0.113.1", port: 443, transport: .tcp))
+        let b = PendingAlert(app: T.browser, endpoint: Endpoint(host: "b.site.example", ip: "203.0.113.2", port: 443, transport: .tcp))
+        m.enqueueAlert(a)
+        #expect(m.pendingAlerts.count == 1)
+
+        // Switching alerts off answers what is waiting, and nothing queues afterwards.
+        m.updateSettings { $0.showAlerts = false }
+        m.enqueueAlert(b)
+        #expect(m.pendingAlerts.isEmpty && m.rules.isEmpty)
+        for _ in 0..<200 where backend.resolved.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(Set(backend.resolved.map(\.alert.id)) == [a.id, b.id])
+        #expect(backend.resolved.allSatisfy { $0.decision.action == .allow && $0.decision.remember == .once && $0.decision.origin == .alertsOff })
+    }
+
+    @Test func aFullAlertQueueDeniesOnceAndSaysSoOnce() async throws {
+        let backend = RecordingBackend()
+        let queue = AlertQueue(capacity: 2)
+        let m = try evaluatingModel(backend: backend, alertQueue: queue)
+        queue.onOverflow = { [weak m] in m?.alertQueueOverflowed($0) }
+        func alert(_ n: Int) -> PendingAlert {
+            PendingAlert(app: T.slack, endpoint: Endpoint(host: "h\(n).example", ip: "203.0.113.\(n)", port: 443, transport: .tcp))
+        }
+        let waiting = [alert(1), alert(2)], extra = [alert(3), alert(4)]
+        for a in waiting + extra { m.enqueueAlert(a) }
+        #expect(m.pendingAlerts.count == 2 && m.lastError?.title == "Too many alerts are waiting")
+        let first = m.lastError?.id
+        m.lastError = nil
+        m.enqueueAlert(alert(5))
+        #expect(m.lastError == nil)   // told once while the queue stays full
+        for _ in 0..<200 where backend.resolved.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(backend.resolved.count == 3 && backend.resolved.allSatisfy { $0.decision.action == .deny && $0.decision.origin == .queueFull })
+        // Room again, then full again: a new notice.
+        await m.resolveAlert(waiting[0], decision: AlertDecision(action: .allow, remember: .once))
+        m.enqueueAlert(alert(6)); m.enqueueAlert(alert(7))
+        #expect(m.lastError != nil && m.lastError?.id != first)
+    }
+
     @Test func anAskRuleFromTheEditorDoesNotAnswerTheAlert() throws {
         let queue = AlertQueue()
         let m = try evaluatingModel(alertQueue: queue)

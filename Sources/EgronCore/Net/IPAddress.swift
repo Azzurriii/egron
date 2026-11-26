@@ -119,15 +119,42 @@ public enum DomainName {
         "com.br", "com.cn", "com.hk", "com.sg", "com.tw", "co.in", "co.kr", "co.za", "com.mx", "com.vn",
     ]
 
-    /// Approximate registrable domain ("wss-primary.slack.com" -> "slack.com").
-    /// Uses a tiny built-in list of two-label public suffixes, not the full Public Suffix List.
+    /// Second-level labels that country registries use as public suffixes ("co.id", "com.tr", "ac.th").
+    private static let countrySecondLevels: Set<String> = [
+        "co", "com", "net", "org", "gov", "edu", "ac", "mil", "or", "ne", "go", "gob", "nom", "sch", "info", "biz", "web", "int", "ltd", "plc", "me",
+    ]
+
+    /// Names under which unrelated parties get their own subdomain (hosting, storage, CDNs, tunnels). A rule for
+    /// one of these names would cover everybody's sites, so the registrable domain is one label below it.
+    private static let sharedSuffixes: Set<String> = [
+        "github.io", "githubusercontent.com", "gitlab.io", "pages.dev", "workers.dev", "r2.dev", "web.app", "firebaseapp.com",
+        "appspot.com", "run.app", "cloudfunctions.net", "netlify.app", "vercel.app", "herokuapp.com", "onrender.com", "fly.dev",
+        "amazonaws.com", "cloudfront.net", "elasticbeanstalk.com", "awsapprunner.com", "azurewebsites.net", "azureedge.net",
+        "windows.net", "cloudapp.net", "azure.com", "trafficmanager.net", "digitaloceanspaces.com", "ondigitalocean.app",
+        "backblazeb2.com", "wasabisys.com", "blogspot.com", "wordpress.com", "tumblr.com", "wixsite.com", "weebly.com",
+        "myshopify.com", "glitch.me", "repl.co", "replit.dev", "ngrok.io", "ngrok.app", "ngrok-free.app", "trycloudflare.com",
+        "duckdns.org", "dyndns.org", "no-ip.org", "ddns.net", "hopto.org", "akamaihd.net", "akamaized.net", "fastly.net",
+        "edgesuite.net", "edgekey.net", "b-cdn.net", "supabase.co", "translate.goog", "googleusercontent.com",
+    ]
+
+    /// Approximate registrable domain ("wss-primary.slack.com" -> "slack.com"), used for "any server in ..." rules
+    /// and for grouping. It errs on the narrow side: country suffixes ("shop.com.tr") and names shared by unrelated
+    /// parties ("user.github.io", "bucket.s3.amazonaws.com") keep one more label, and a host that is itself such a
+    /// suffix is returned whole. Built-in lists, not the full Public Suffix List.
     public static func baseDomain(of host: String) -> String {
         let h = normalize(host)
         if IPAddress(h) != nil { return h }
         let labels = h.split(separator: ".").map(String.init)
         guard labels.count > 2 else { return h }
+        // The longest shared name the host ends with decides ("s3.eu-west-1.amazonaws.com" ends with "amazonaws.com").
+        for n in stride(from: min(labels.count, 3), through: 2, by: -1) where sharedSuffixes.contains(labels.suffix(n).joined(separator: ".")) {
+            // Storage and service hosts sit several labels down; one label below the shared name would still be
+            // a provider-wide name ("s3.amazonaws.com"), so the whole host is the narrowest honest answer.
+            return labels.count > n + 1 ? h : labels.suffix(min(labels.count, n + 1)).joined(separator: ".")
+        }
         let lastTwo = labels.suffix(2).joined(separator: ".")
-        let take = twoLabelSuffixes.contains(lastTwo) ? 3 : 2
+        let countrySuffix = labels[labels.count - 1].count == 2 && countrySecondLevels.contains(labels[labels.count - 2])
+        let take = twoLabelSuffixes.contains(lastTwo) || countrySuffix ? 3 : 2
         return labels.suffix(take).joined(separator: ".")
     }
 

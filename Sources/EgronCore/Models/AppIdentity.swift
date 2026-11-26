@@ -103,7 +103,11 @@ public struct AppRef: Sendable, Codable, Hashable {
         switch identifyBy {
         case .signature:
             guard let bundleID, let appBundle = app.bundleID, bundleID == appBundle || bundleID == app.helperBundleID else { return false }
-            if let teamID, let appTeam = app.signing.teamID { return teamID == appTeam }
+            // A bundle identifier is only a claim: anyone can write one into an Info.plist. It counts when the
+            // code signature behind it validates, and, when the rule names a team, is that team's. An unsigned,
+            // ad-hoc or differently signed copy of the identifier never matches.
+            guard app.signing.isVerified else { return false }
+            if let teamID { return teamID == app.signing.teamID }
             return true
         case .path:
             guard let path else { return false }

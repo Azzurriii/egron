@@ -7,7 +7,7 @@ struct MonitorTrafficStrip: View {
 
     var body: some View {
         @Bindable var model = model
-        // The model refreshes this series about once a second for any view that reads it.
+        // The model refreshes this series for any view that reads it, at most once a second and only on a change.
         let samples = model.trafficSeries(for: model.monitorRange)
         let hasTraffic = samples.contains { $0.bytesIn > 0 || $0.bytesOut > 0 }
         Card(padding: Theme.Spacing.m) {

@@ -18,6 +18,82 @@ import Testing
         #expect(DomainName.baseDomain(of: "slack.com") == "slack.com")
         #expect(DomainName.baseDomain(of: "www.bbc.co.uk") == "bbc.co.uk")
         #expect(DomainName.baseDomain(of: "203.0.113.5") == "203.0.113.5")
+        // Country suffixes outside the short list.
+        #expect(DomainName.baseDomain(of: "api.shop.com.tr") == "shop.com.tr")
+        #expect(DomainName.baseDomain(of: "www.bank.co.id") == "bank.co.id")
+        #expect(DomainName.baseDomain(of: "api.example.co") == "example.co")
+        // Names shared by unrelated parties never become "any server in" the provider.
+        #expect(DomainName.baseDomain(of: "user.github.io") == "user.github.io")
+        #expect(DomainName.baseDomain(of: "cdn.user.github.io") == "cdn.user.github.io")
+        #expect(DomainName.baseDomain(of: "evil-bucket.s3.amazonaws.com") == "evil-bucket.s3.amazonaws.com")
+        #expect(DomainName.baseDomain(of: "d111111abcdef8.cloudfront.net") == "d111111abcdef8.cloudfront.net")
+        #expect(DomainName.baseDomain(of: "github.io") == "github.io")
+    }
+
+    /// A DNS response the way a resolver sends it: one question, answers that point back at it by compression.
+    private func dnsResponse(_ name: String, flags: [UInt8] = [0x81, 0x80], records: [(type: UInt8, data: [UInt8])]) -> Data {
+        var m: [UInt8] = [0x12, 0x34] + flags + [0, 1, 0, UInt8(records.count), 0, 0, 0, 0]
+        for label in name.split(separator: ".") { m.append(UInt8(label.utf8.count)); m += Array(label.utf8) }
+        m += [0, 0, 1, 0, 1]
+        for r in records {
+            m += [0xc0, 0x0c, 0, r.type, 0, 1, 0, 0, 0, 60, 0, UInt8(r.data.count)] + r.data
+        }
+        return Data(m)
+    }
+
+    @Test func dnsAnswersGiveTheAddressesOfTheNameAskedFor() throws {
+        let cname: [UInt8] = [3] + Array("cdn".utf8) + [0xc0, 0x0c]   // cdn.<question name>
+        let v6: [UInt8] = [0x20, 0x01, 0x0d, 0xb8] + [UInt8](repeating: 0, count: 11) + [1]
+        let data = dnsResponse("Tracker.Example", records: [(5, cname), (1, [203, 0, 113, 7]), (28, v6), (16, [1, 65])])
+        let answer = try #require(DNSMessage.answers(in: data))
+        #expect(answer.name == "tracker.example" && answer.addresses == ["203.0.113.7", "2001:db8::1"])
+
+        // Not answers: a query, an error, no addresses, truncated or hostile input.
+        #expect(DNSMessage.answers(in: dnsResponse("a.example", flags: [0x01, 0x00], records: [(1, [1, 2, 3, 4])])) == nil)
+        #expect(DNSMessage.answers(in: dnsResponse("a.example", flags: [0x81, 0x83], records: [(1, [1, 2, 3, 4])])) == nil)
+        #expect(DNSMessage.answers(in: dnsResponse("a.example", records: [(5, cname)])) == nil)
+        #expect(DNSMessage.answers(in: data.prefix(20)) == nil && DNSMessage.answers(in: Data()) == nil)
+        #expect(DNSMessage.answers(in: data.prefix(data.count - 3))?.addresses == ["203.0.113.7", "2001:db8::1"])   // a cut-off last record is ignored
+        var loop = [UInt8](dnsResponse("a.example", records: [(1, [1, 2, 3, 4])]))
+        loop[12] = 0xc0; loop[13] = 0x0c   // a name that points at itself
+        #expect(DNSMessage.answers(in: Data(loop)) == nil)
+        for seed in 0..<200 {   // never crashes on garbage
+            var bytes = [UInt8](data)
+            for i in stride(from: seed % 7, to: bytes.count, by: 5) { bytes[i] = UInt8(truncatingIfNeeded: seed &* 31 &+ i) }
+            _ = DNSMessage.answers(in: Data(bytes))
+        }
+    }
+
+    @Test func resolvedNamesAreRememberedForAWhileAndBounded() {
+        var cache = HostNameCache(capacity: 16, lifetime: 100)
+        let t0 = Date(timeIntervalSince1970: 1_000)
+        cache.record(name: "a.example", addresses: ["203.0.113.1", "203.0.113.2"], at: t0)
+        #expect(cache.name(for: "203.0.113.2", at: t0.addingTimeInterval(99)) == "a.example")
+        #expect(cache.name(for: "203.0.113.2", at: t0.addingTimeInterval(101)) == nil && cache.name(for: "198.51.100.1", at: t0) == nil)
+        // The most recent lookup for an address wins.
+        cache.record(name: "b.example", addresses: ["203.0.113.1"], at: t0.addingTimeInterval(5))
+        #expect(cache.name(for: "203.0.113.1", at: t0.addingTimeInterval(6)) == "b.example")
+        for i in 0..<100 { cache.record(name: "h\(i).example", addresses: ["198.51.100.\(i)"], at: t0.addingTimeInterval(10 + Double(i))) }
+        #expect(cache.count <= 16 && cache.name(for: "198.51.100.99", at: t0.addingTimeInterval(110)) == "h99.example")
+    }
+
+    @Test func aBundleIdentifierAloneDoesNotMatchASignedAppsRule() {
+        let slack = AppIdentity(name: "Slack", bundleID: "com.example.chat", path: "/Applications/Chat.app/Contents/MacOS/Chat",
+                                signing: .developer("Example Inc", team: "TEAM123"))
+        let rule = slack.ref()
+        #expect(rule.identifyBy == .signature && rule.matches(slack))
+        var copy = slack
+        copy.path = "/tmp/Chat.app/Contents/MacOS/Chat"
+        for signing in [CodeSigning(kind: .unsigned), .adHoc, CodeSigning(kind: .unsigned, signerName: "Example Inc", teamID: "TEAM123"),
+                        .developer("Somebody Else", team: "OTHER99"), .apple] {
+            copy.signing = signing
+            #expect(!rule.matches(copy), "\(signing)")
+        }
+        // A rule without a team (an app picked from disk) still needs a signature that validates.
+        let teamless = AppRef(name: "Slack", bundleID: "com.example.chat")
+        #expect(teamless.matches(slack))
+        copy.signing = CodeSigning(kind: .unsigned)
+        #expect(!teamless.matches(copy))
     }
 
     @Test func cidrV4() throws {

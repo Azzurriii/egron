@@ -68,4 +68,7 @@ public enum ConnectionEvent: Sendable {
     case closed(id: String, at: Date)
     /// The application quit. `untilQuit` rules for it are removed.
     case appTerminated(appID: String, at: Date)
+    /// The backend stopped holding the connection of a pending alert without the user's answer: a rule decides it
+    /// now, or it was not answered in time. The alert must leave the queue.
+    case alertWithdrawn(id: UUID)
 }

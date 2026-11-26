@@ -18,9 +18,18 @@ nonisolated struct AppCandidate: Identifiable, Hashable, Sendable {
     var id: String { bundleID ?? path ?? name }
 
     /// Signature identification needs a bundle identifier; tools without one are identified by path.
+    ///
+    /// An app picked from the running or installed list is known by its Info.plist only. Its code signature is read
+    /// here, when it is chosen, so the rule is pinned to the team that signed it (a bundle identifier alone could be
+    /// claimed by another developer's app); one whose signature does not validate is identified by path.
     func ref(identifyBy: IdentifyBy? = nil) -> AppRef {
-        AppRef(name: name, tileHex: tileHex, bundleID: bundleID, teamID: teamID, path: path,
-               identifyBy: bundleID == nil ? .path : (identifyBy ?? defaultIdentifyBy))
+        var team = teamID
+        var by = bundleID == nil ? IdentifyBy.path : (identifyBy ?? defaultIdentifyBy)
+        if source != .seen, bundleID != nil, let path {
+            let signing = AppCatalog.resolver.identity(executablePath: path).signing
+            if signing.isVerified { team = team ?? signing.teamID } else { by = .path }
+        }
+        return AppRef(name: name, tileHex: tileHex, bundleID: bundleID, teamID: team, path: path, identifyBy: by)
     }
 
     init(name: String, bundleID: String?, path: String?, source: Source, teamID: String? = nil,
@@ -42,6 +51,9 @@ nonisolated struct AppCandidate: Identifiable, Hashable, Sendable {
 }
 
 enum AppCatalog {
+    /// Reads code signatures of picked applications (cached per executable).
+    nonisolated static let resolver = AppIdentityResolver()
+
     /// Apps with a Dock presence that are running right now.
     static func running() -> [AppCandidate] {
         NSWorkspace.shared.runningApplications

@@ -13,7 +13,10 @@ import os
 /// * A connection no rule decides in Alert mode is **allowed** when no app is connected to ask (the menu bar app
 ///   normally is). Holding it forever would break networking for the whole Mac.
 /// * A held connection that is not answered within `alertTimeout` is denied.
-/// * Byte counts come from the system's flow reports; the extension never reads connection contents.
+/// * Byte counts come from the system's flow reports. The only payload the extension reads is DNS answers
+///   (plain UDP port 53): the names and addresses in them tell it which name a connection to a bare address is
+///   for, so host rules and blocklists also cover processes that resolve names themselves. Lookups made over
+///   encrypted DNS are not visible, and those connections are matched by address only.
 final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private let log = Logger(subsystem: FilterIPC.extensionBundleID, category: "filter")
     private let resolver = AppIdentityResolver()
@@ -28,7 +31,9 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private var tracked: [UUID: Connection] = [:]
     /// Last byte totals reported per flow (reports carry running totals for the flow).
     private var counters: [UUID: (received: UInt64, sent: UInt64)] = [:]
-    private static let alertTimeout: TimeInterval = 120
+    /// Names recently resolved, by address (from DNS answers).
+    private var names = HostNameCache()
+    private static let alertTimeout = FilterIPC.alertTimeout
 
     // MARK: Lifecycle
 
@@ -37,7 +42,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         let server = IPCServer.shared
         server.onConfiguration = { [weak self] config in self?.apply(config) }
         server.onEnabled = { [weak self] on in self?.lock.withLock { self?.enabled = on } }
-        server.onResolve = { [weak self] id, allow in self?.resolve(id, allow: allow) }
+        server.onResolve = { [weak self] id, allow, origin in self?.resolve(id, allow: allow, origin: origin) }
         server.isEnabled = { [weak self] in self?.lock.withLock { self?.enabled ?? true } ?? true }
 
         // Send every flow to handleNewFlow.
@@ -79,6 +84,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         guard isEnabled, currentEngine.configuration.filterEnabled else { return .allow() }
 
         let app = identity(of: flow)
+        let direction: TrafficDirection = flow.direction == .inbound ? .incoming : .outgoing
         let transport: TransportProtocol
         switch socketFlow.socketProtocol {
         case IPPROTO_TCP: transport = .tcp
@@ -86,8 +92,9 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         case IPPROTO_ICMP, IPPROTO_ICMPV6: transport = .icmp
         default: transport = .udp
         }
-        let direction: TrafficDirection = flow.direction == .inbound ? .incoming : .outgoing
+        // The name the process gave when it connected, else the name last resolved to this address.
         let host = socketFlow.remoteHostname.flatMap { $0.isEmpty || IPAddress($0) != nil ? nil : $0 }
+            ?? (direction == .outgoing ? lock.withLock { names.name(for: remote.ip, at: Date()) } : nil)
         let endpoint = Endpoint(host: host, ip: remote.ip, port: remote.port, transport: transport)
         // The interface the flow is bound to, from its local address. Flows that are not bound yet (most new
         // outbound flows) report "unknown", and interface-specific rules do not match them.
@@ -102,7 +109,14 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
                                     pid: Self.pid(of: flow), verdict: verdict)
         switch verdict.action {
         case .allow:
-            return allowAndTrack(flow, connection)
+            let verdict = allowAndTrack(flow, connection)
+            // An allowed DNS lookup: let it through and read the answers that come back.
+            guard socketFlow.socketProtocol == IPPROTO_UDP, remote.port == 53, direction == .outgoing else { return verdict }
+            let inspect = NEFilterNewFlowVerdict.filterDataVerdict(withFilterInbound: true, peekInboundBytes: Int.max,
+                                                                   filterOutbound: false, peekOutboundBytes: 0)
+            inspect.shouldReport = verdict.shouldReport
+            inspect.statisticsReportFrequency = verdict.statisticsReportFrequency
+            return inspect
         case .deny:
             connection.state = .blocked; connection.isLive = false; connection.establishedAt = nil
             IPCServer.shared.send(.opened(connection))
@@ -132,14 +146,35 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         return verdict
     }
 
-    private func resolve(_ alertID: UUID, allow: Bool) {
-        finish(alertID, verdict: Verdict(action: allow ? .allow : .deny, source: .oneTimeDecision,
-                                         reason: allow ? "Allowed by you" : "Denied by you"))
+    /// DNS answers of a lookup that was allowed. Always passes the data on unchanged.
+    override func handleInboundData(from flow: NEFilterFlow, readBytesStartOffset offset: Int, readBytes: Data) -> NEFilterDataVerdict {
+        if let answer = DNSMessage.answers(in: readBytes) {
+            lock.withLock { names.record(name: answer.name, addresses: answer.addresses, at: Date()) }
+        }
+        return NEFilterDataVerdict(passBytes: readBytes.count, peekBytes: Int.max)
+    }
+
+    private func resolve(_ alertID: UUID, allow: Bool, origin: AlertDecision.Origin) {
+        let mode = lock.withLock { engine.configuration.mode }
+        let verdict: Verdict
+        switch origin {
+        case .user:
+            verdict = Verdict(action: allow ? .allow : .deny, source: .oneTimeDecision, reason: allow ? "Allowed by you" : "Denied by you")
+        case .alertsOff:
+            verdict = Verdict(action: allow ? .allow : .deny, source: .modeDefault(mode),
+                              reason: "No rule matched. \(allow ? "Allowed" : "Denied") because alerts are switched off")
+        case .queueFull:
+            verdict = Verdict(action: allow ? .allow : .deny, source: .modeDefault(mode),
+                              reason: "No rule matched. \(allow ? "Allowed" : "Denied") because too many alerts were waiting")
+        }
+        finish(alertID, verdict: verdict)
     }
 
     /// Releases a held flow with the given verdict. Safe to call more than once.
     private func finish(_ alertID: UUID, verdict: Verdict) {
         guard var item = lock.withLock({ held.removeValue(forKey: alertID) }) else { return }
+        // The app keeps the alert on screen until it hears that the connection is no longer waiting.
+        IPCServer.shared.send(.alertClosed(id: alertID))
         item.connection.verdict = verdict
         if verdict.action == .deny {
             item.connection.state = .blocked; item.connection.isLive = false; item.connection.establishedAt = nil

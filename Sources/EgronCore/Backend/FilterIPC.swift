@@ -9,6 +9,9 @@ public enum FilterIPC {
     public static let appBundleID = "io.egron.app"
     public static let extensionBundleID = "io.egron.app.filter"
     /// Mach service names of system extensions must be prefixed with an app group of the extension.
+    /// How long the extension holds a connection for an answer before it denies it.
+    public static let alertTimeout: TimeInterval = 120
+
     public static func machServiceName(teamID: String) -> String { "\(teamID).\(appBundleID).filter" }
 
     /// Something the extension tells the app.
@@ -18,6 +21,8 @@ public enum FilterIPC {
         case closed(id: String, at: Date)
         case sample(app: AppIdentity, bytesIn: UInt64, bytesOut: UInt64, at: Date)
         case alert(PendingAlert)
+        /// The held connection of this alert was released (answered, decided by a new rule, or timed out).
+        case alertClosed(id: UUID)
     }
 
     public static func encode<T: Encodable>(_ value: T) -> Data? { try? JSONEncoder().encode(value) }
@@ -32,8 +37,9 @@ public enum FilterIPC {
     /// so rules keep applying when the app is not running.
     func apply(configuration: Data, reply: @escaping @Sendable (Bool) -> Void)
     func setEnabled(_ enabled: Bool, reply: @escaping @Sendable (Bool) -> Void)
-    /// Answers a held connection. `alertID` is `PendingAlert.id.uuidString`.
-    func resolve(alertID: String, allow: Bool)
+    /// Answers a held connection. `alertID` is `PendingAlert.id.uuidString`; `origin` is `AlertDecision.Origin`'s
+    /// raw value (who decided: the user, or Egron because nobody could be asked).
+    func resolve(alertID: String, allow: Bool, origin: String)
 }
 
 /// Implemented by the app, called by the extension.

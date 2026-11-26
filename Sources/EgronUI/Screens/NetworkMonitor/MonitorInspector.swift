@@ -8,10 +8,12 @@ struct MonitorInspector: View {
     let vm: MonitorViewModel
 
     var body: some View {
-        if let id = model.selectedConnectionID, let c = vm.connectionsByID[id] {
+        // A server that is on screen comes from the rows (so the inspector follows their updates); one that is
+        // filtered out or out of range is read from the model.
+        if let id = model.selectedConnectionID, let c = vm.rowsByID[id]?.connection ?? model.connection(id: id) {
             ConnectionInspector(vm: vm, connection: c)
         } else if let id = vm.selectedGroupID, let g = vm.rowsByID[id], g.isGroup {
-            GroupInspector(group: g)
+            GroupInspector(vm: vm, group: g)
         } else {
             ContentUnavailableView("No Selection", systemImage: "sidebar.trailing",
                                    description: Text("Select a server to see its rule, traffic and process."))
@@ -106,6 +108,7 @@ private struct ConnectionInspector: View {
 
 private struct GroupInspector: View {
     @Environment(AppModel.self) private var model
+    let vm: MonitorViewModel
     let group: MonitorRow
 
     var body: some View {
@@ -120,7 +123,18 @@ private struct GroupInspector: View {
                             .font(.caption).foregroundStyle(.secondary).tabularNumbers()
                     }
                 }
-                if group.countryCode != "??" {
+                if let app = group.app {
+                    // The same app-wide rule the Applications screen makes, asked for with the same confirmation.
+                    HStack(spacing: Theme.Spacing.s) {
+                        Button("Allow All…") { vm.appDecision = AppDecisionRequest(app: app, action: .allow) }.frame(maxWidth: .infinity)
+                        Button("Deny All…") { vm.appDecision = AppDecisionRequest(app: app, action: .deny) }.frame(maxWidth: .infinity)
+                    }
+                    .help("Allow or deny every connection of \(app.name) with one rule")
+                    HStack(spacing: Theme.Spacing.s) {
+                        Button("New Rule…") { model.presentNewRuleEditor(forApp: app) }.frame(maxWidth: .infinity)
+                        Button("Show Related") { model.searchText = group.title }.frame(maxWidth: .infinity)
+                    }
+                } else if group.countryCode != "??" {
                     Button("Show Related") { model.searchText = group.title }.frame(maxWidth: .infinity)
                 }
                 SectionCard("Summary") {

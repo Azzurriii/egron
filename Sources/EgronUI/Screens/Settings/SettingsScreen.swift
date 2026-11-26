@@ -91,6 +91,10 @@ struct SettingsScreen: View {
     private var alertsSection: some View {
         Section {
             Toggle("Show an alert for new connections", isOn: setting(\.showAlerts))
+            if !model.settings.showAlerts {
+                Text("With alerts off, Alert Mode lets connections without a rule through instead of asking.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Toggle("Play a sound when an alert appears", isOn: setting(\.playAlertSound)).disabled(!model.settings.showAlerts)
             Picker("Allow and Deny apply to", selection: setting(\.defaultAlertScope)) {
                 ForEach(AlertDecision.ServerScope.allCases, id: \.self) { Text(Self.title($0)).tag($0) }

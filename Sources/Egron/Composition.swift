@@ -18,10 +18,8 @@ enum Composition {
         // The filter extension when it is installed and approved; read-only observation until then.
         let backend = FailoverBackend(primary: NetworkExtensionBackend(), fallback: observer)
         let model = AppModel.live(backend: backend, evaluator: CachedRuleEvaluator(), geoIP: geo, alertQueue: queue)
-        // A full alert queue cannot ask about more connections: release the held connection as denied, once.
-        queue.onOverflow = { alert in
-            Task { await backend.resolve(alert: alert, decision: AlertDecision(action: .deny, remember: .once)) }
-        }
+        // A full alert queue cannot ask about more connections: the model denies the held one, once, and says so.
+        queue.onOverflow = { [weak model] alert in model?.alertQueueOverflowed(alert) }
         model.worldMap = worldMap
         if let geo {
             let month = geo.buildDate.formatted(.dateTime.month(.wide).year())
