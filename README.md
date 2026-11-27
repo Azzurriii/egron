@@ -1,47 +1,73 @@
-# Egron
+<p align="center">
+  <img src=".github/assets/logo.png" width="128" height="128" alt="Egron">
+</p>
 
-Egress controller for macOS: a native, local-first network monitor and application firewall. No backend, no
-telemetry, no account. Everything is stored in `~/Library/Application Support/Egron/`.
+<h1 align="center">Egron</h1>
 
-## Layout
+<p align="center">
+  See every connection your Mac makes, and decide which ones go out.<br>
+  A native network monitor and application firewall for macOS.
+</p>
 
-| Path | What |
-|---|---|
-| `App/Egron.xcodeproj` | The Xcode project: builds and signs the app and embeds the filter extension |
-| `Sources/EgronCore` | Models, rule engine, SQLite store, GeoIP (MMDB reader), offline world map, shared backend code |
-| `Sources/EgronUI` | SwiftUI app model, screens, menu bar panel, connection alert, rule editor |
-| `Sources/Egron` | App entry point, composition, Network Extension backend with failover |
-| `Extension/EgronFilter` | Content-filter system extension (`NEFilterDataProvider`) |
-| `Resources/` | App icon, DB-IP Country Lite (CC BY 4.0), Natural Earth 110m country outlines (public domain), Public Suffix List (publicsuffix.org, MPL 2.0, unmodified) |
-| `Tests/` | Unit and integration tests (`swift test`, or the package schemes in Xcode) |
-| `docs/` | `ARCHITECTURE.md`, `RULES.md` (rule precedence) |
+<p align="center">
+  <a href="https://getegron.com">Website</a>&nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/Azzurriii/egron/releases">Download</a>&nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/Azzurriii/egron/issues">Issues</a>
+</p>
 
-## Build and run
+<p align="center">
+  <a href="https://github.com/Azzurriii/egron/releases"><img src="https://img.shields.io/github/v/release/Azzurriii/egron" alt="Release"></a>
+  <a href="https://www.gnu.org/licenses/agpl-3.0"><img src="https://img.shields.io/badge/License-AGPL_v3-blue.svg" alt="License: AGPL v3"></a>
+  <img src="https://img.shields.io/badge/macOS-26%2B-black" alt="macOS 26+">
+</p>
 
-Open `App/Egron.xcodeproj` in Xcode and run the **Egron App** scheme.
+---
 
-Signing is set to Automatic. Choose your team for both targets (**Egron** and **EgronFilter**) under
-Signing & Capabilities. The team needs the Network Extension capability (content filter) and System Extension.
+## About
 
-## Monitoring and filtering
+Every app on your Mac talks to the network: updates, analytics, sync, ads, things you never asked for. Egron shows you all of it as it happens, and lets you allow or block each connection with rules you can read.
 
-Egron always shows real activity and always says which of two states it is in.
+Egron is written in Swift and SwiftUI and filters traffic with Apple's Network Extension framework. Your rules and history stay on your Mac. There is no account and no server.
 
-**Monitoring only.** Until the filter extension is installed and approved, Egron observes connections through
-the system's `nettop` tool. It cannot block, and it sees addresses instead of host names (reverse DNS is an
-opt-in setting).
+## Features
 
-**Filter active.** macOS only loads system extensions from `/Applications`, so copy the built `Egron.app`
-there (Product > Show Build Folder in Finder) and open it. On first launch macOS asks you to allow the
-extension in System Settings > General > Login Items & Extensions > Network Extensions, and then to add the
-filter. After both approvals the status reads "Filter active" and rules are enforced, also while the app is
-closed.
+- **Network Monitor.** Live list of every connection, grouped by app or server, with traffic, state and the rule that decided it.
+- **Alerts.** In Alert mode, a connection no rule covers waits for your answer. Allow or deny it once, until the app quits, or forever.
+- **Rules.** Match by app, app group, host, domain, IP range, port, protocol, direction and interface. Precedence is deterministic: the most specific rule wins, and you can always see why. See [docs/RULES.md](docs/RULES.md).
+- **Tidy Up.** Finds rules that are redundant, never match, or point at apps that are gone.
+- **Blocklists.** Import plain text lists of domains, addresses and ranges, and add exceptions for the entries you need.
+- **Profiles.** Turn rule groups and blocklists on per profile, and switch profiles automatically by Wi-Fi network.
+- **Map and Traffic.** Where your connections go, by country, and how much each app sends and receives over time.
+- **Menu bar.** Current traffic and recent connections without opening the main window.
 
-## Behaviour worth knowing
+## Install
 
-* Rule precedence is deterministic and documented in `docs/RULES.md`.
-* In Alert mode a connection no rule decides is held until you answer. Unanswered alerts are denied after two
-  minutes. If the app is not running to ask, such connections are allowed.
-* The status never says "Filter active" unless the extension is installed, enabled and connected.
-* Locations are approximate, from the bundled country-level database. Put a city-level `.mmdb`
-  (DB-IP City Lite, GeoLite2 City) in `~/Library/Application Support/Egron/GeoIP/` to get cities.
+1. Download the latest `Egron-<version>.dmg` from [Releases](https://github.com/Azzurriii/egron/releases).
+2. Drag Egron into Applications. macOS only runs the filter extension from `/Applications`.
+3. Open Egron and allow the extension in System Settings > General > Login Items & Extensions > Network Extensions, then allow the content filter.
+
+Egron needs macOS 26 or later.
+
+Until the extension is approved, Egron runs in monitor only mode: it shows connections but cannot block them. The status always says which mode it is in.
+
+## Why Egron
+
+Mac firewalls today are either polished and closed source, or open source and minimal. Egron aims for both: a full rule engine, profiles, blocklists and a live monitor in a native app whose source you can read. For software that sees all of your traffic, being able to check what it does is the point.
+
+## Build and contribute
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for building from source, the project layout and how to send changes. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the pieces fit together.
+
+## Support development
+
+Egron is built by one developer. The most useful things you can do right now are to use it, [report bugs](https://github.com/Azzurriii/egron/issues), and star the repository.
+
+## Credits
+
+- IP geolocation by [DB-IP](https://db-ip.com) (CC BY 4.0).
+- Map outlines from [Natural Earth](https://www.naturalearthdata.com) (public domain).
+- [Public Suffix List](https://publicsuffix.org) (MPL 2.0, unmodified).
+
+## License
+
+Egron is licensed under the [GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)](LICENSE). The Egron name and icon are covered separately by [TRADEMARKS.md](TRADEMARKS.md).
