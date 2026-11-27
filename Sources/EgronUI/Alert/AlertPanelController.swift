@@ -14,6 +14,9 @@ public final class AlertPanelController {
     private let model: AppModel
     private var panel: AlertPanel?
     private var observation: Task<Void, Never>?
+    /// Set when an alert is due before its card has been measured (the first show): the panel then shows as soon
+    /// as the card reports its size.
+    private var showWhenSized = false
 
     public init(model: AppModel) { self.model = model }
 
@@ -35,11 +38,19 @@ public final class AlertPanelController {
     }
 
     private func update(count: Int, enabled: Bool) {
-        guard count > 0, enabled else { panel?.orderOut(nil); return }
+        guard count > 0, enabled else { showWhenSized = false; panel?.orderOut(nil); return }
         let p = panel ?? makePanel()
         guard !p.isVisible else { return }
-        p.orderFrontRegardless()
+        let size = p.contentViewController?.view.fittingSize ?? .zero
+        if size.width >= 1, size.height >= 1 { show(p, size: size) } else { showWhenSized = true }
+    }
+
+    /// Sizes and places the panel before it is on screen, so its first display is already at the final frame.
+    private func show(_ p: AlertPanel, size: CGSize) {
+        showWhenSized = false
+        p.setContentSize(size)
         position(p)
+        p.orderFrontRegardless()
         if Self.takesKeyboard(appIsActive: NSApp.isActive, typingInOwnTextField: isTypingInOwnTextField) { p.makeKey() }
     }
 
@@ -57,8 +68,14 @@ public final class AlertPanelController {
     }
 
     private func makePanel() -> AlertPanel {
-        let host = NSHostingController(rootView: ConnectionAlertView().environment(model))
-        host.sizingOptions = [.preferredContentSize]
+        // The hosting controller does not size the window. When it did, a change between "no alert" (zero size)
+        // and a card resized the window from inside a display pass, which displayed and resized again, back and
+        // forth, until the stack overflowed. The card reports its size and the panel follows on the next turn.
+        let view = ConnectionAlertView(onCardSize: { [weak self] size in
+            DispatchQueue.main.async { self?.fit(to: size) }
+        })
+        let host = NSHostingController(rootView: view.environment(model))
+        host.sizingOptions = []
         // The non-activating style must be given at creation for the window server to honour it.
         let p = AlertPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
                            backing: .buffered, defer: true)
@@ -79,16 +96,28 @@ public final class AlertPanelController {
     }
 
     private func position(_ p: AlertPanel) {
-        if let moved = p.userMovedOrigin { p.setFrameOrigin(moved); return }
+        if let moved = p.userMovedTopLeft { p.setFrameTopLeftPoint(moved); return }
         // The connection is held until the alert is answered, so the alert is placed like a question, not like a
         // notification: centred on the screen the pointer is on, in its upper part (where system alerts sit).
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main ?? NSScreen.screens.first else { return }
-        // On the first show the panel may not have taken its content's size yet.
-        if p.frame.width < 1 || p.frame.height < 1, let fitting = p.contentViewController?.view.fittingSize, fitting.width >= 1 {
-            p.setContentSize(fitting)
-        }
         p.setFrameTopLeftPoint(Self.alertTopLeft(size: p.frame.size, in: screen.visibleFrame))
+    }
+
+    /// Follows the card's size. While shown, the panel keeps its top edge, so "Show details" grows it downward. An
+    /// empty size (no alert left) is ignored: the panel is about to hide and keeps its last frame.
+    private func fit(to size: CGSize) {
+        guard let p = panel, size.width >= 1, size.height >= 1 else { return }
+        guard p.isVisible else {
+            if showWhenSized { show(p, size: size) }
+            return
+        }
+        let content = p.contentRect(forFrameRect: p.frame)
+        guard abs(content.width - size.width) >= 0.5 || abs(content.height - size.height) >= 0.5 else { return }
+        let top = p.frame.maxY
+        var frame = p.frameRect(forContentRect: NSRect(origin: content.origin, size: size))
+        frame.origin.y = top - frame.height
+        p.setFrame(frame, display: true)
     }
 
     /// Top-left corner for a panel of `size` in a screen's visible frame: horizontally centred, with three tenths of
@@ -100,35 +129,17 @@ public final class AlertPanelController {
     }
 }
 
-/// Borderless panel that can become key (so buttons and ⏎/⌘D work) without activating the app.
-///
-/// When its SwiftUI content changes height, the hosting view resizes the window keeping the bottom edge. The panel
-/// keeps its top edge instead, inside that same `setFrame` call. Moving the window again from a resize notification
-/// starts a new layout pass from inside the hosting view's own resize, which recursed until the stack overflowed.
+/// Borderless panel that can become key (so buttons and ⏎/⌘D work) without activating the app. Remembers where the
+/// user dragged it, by its top-left corner, so later alerts open there whatever their height.
 final class AlertPanel: NSPanel {
     var isMoving = false
-    var userMovedOrigin: NSPoint?
+    var userMovedTopLeft: NSPoint?
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
-    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
-        super.setFrame(topAnchored(frameRect), display: flag)
-    }
-
-    override func setFrame(_ frameRect: NSRect, display displayFlag: Bool, animate animateFlag: Bool) {
-        super.setFrame(topAnchored(frameRect), display: displayFlag, animate: animateFlag)
-    }
-
-    /// A content resize (same origin, new height) keeps the current top edge. Moves are passed through unchanged.
-    private func topAnchored(_ r: NSRect) -> NSRect {
-        guard frame.height > 0, r.origin == frame.origin, r.height != frame.height else { return r }
-        var anchored = r
-        anchored.origin.y = frame.maxY - r.height
-        return anchored
-    }
     override func mouseDragged(with event: NSEvent) { isMoving = true; super.mouseDragged(with: event) }
     override func mouseUp(with event: NSEvent) {
-        if isMoving { userMovedOrigin = frame.origin; isMoving = false }
+        if isMoving { userMovedTopLeft = NSPoint(x: frame.minX, y: frame.maxY); isMoving = false }
         super.mouseUp(with: event)
     }
 }

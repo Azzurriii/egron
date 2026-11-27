@@ -7,12 +7,18 @@ import EgronCore
 /// hides the panel then). Works whether or not the main window exists: everything goes through `AppModel`.
 struct ConnectionAlertView: View {
     @Environment(AppModel.self) private var model
+    /// Called with the card's own size whenever it changes. The panel sizes itself from this, outside of layout.
+    var onCardSize: (CGSize) -> Void = { _ in }
 
     var body: some View {
         if let alert = model.currentAlert {
             // `.id` gives every alert fresh scope controls and a collapsed details section.
             AlertCard(alert: alert, settings: model.settings)
                 .id(alert.id)
+                // Always its ideal height, whatever the window's current height, so the measured size is the one
+                // the panel should take.
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { onCardSize($0) }
         }
     }
 }
