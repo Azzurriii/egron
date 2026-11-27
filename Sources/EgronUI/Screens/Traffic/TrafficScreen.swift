@@ -28,7 +28,7 @@ struct TrafficScreen: View {
     var body: some View {
         content
             .navigationTitle(Route.traffic.title)
-            .navigationSubtitle("\(range.title), \(appName ?? "all apps"), stored on this Mac")
+            .navigationSubtitle("\(range.title), \(appName ?? "all apps")")
             .toolbar { toolbar }
             .confirmationDialog("Clear traffic history?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Clear History", role: .destructive) { model.clearHistory() }
@@ -69,7 +69,7 @@ struct TrafficScreen: View {
 
     private var emptyMessage: String {
         var text = appName.map { "No traffic from \($0) in the \(range.title.lowercased())." }
-            ?? "There is no traffic history for the \(range.title.lowercased()). Traffic is recorded on this Mac as apps use the network."
+            ?? "There is no traffic history for the \(range.title.lowercased()). Traffic is recorded as apps use the network."
         if case .unavailable = model.status { text += " \(model.statusText)." }
         return text
     }

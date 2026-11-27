@@ -28,7 +28,7 @@ struct BlocklistCheckCard: View {
                 HStack {
                     Text("Check an address").font(.egSectionTitle)
                     Spacer()
-                    Text("Searches the lists on this Mac only").font(.caption).foregroundStyle(.secondary)
+                    Text("Searches your enabled lists").font(.caption).foregroundStyle(.secondary)
                 }
                 HStack(spacing: Theme.Spacing.s) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)

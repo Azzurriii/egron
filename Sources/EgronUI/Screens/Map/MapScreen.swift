@@ -2,7 +2,7 @@ import SwiftUI
 import EgronCore
 
 /// Where connections go: an offline world map (outlines from `model.worldMap`), pins sized by connection count,
-/// optional arcs from this Mac, and a side panel with the selected country and all countries.
+/// optional arcs from "You", and a side panel with the selected country and all countries.
 struct MapScreen: View {
     @Environment(AppModel.self) private var model
     @AppStorage("map.range") private var range: TrafficRange = .h24
@@ -40,7 +40,7 @@ struct MapScreen: View {
             ContentUnavailableView {
                 Label("Locations are turned off", systemImage: "location.slash")
             } description: {
-                Text("Egron isn’t showing where connections go. Turn locations on to see them on the map; they come from a database on this Mac and nothing is sent anywhere.")
+                Text("Egron isn’t showing where connections go. Turn locations on to see them on the map.")
             } actions: {
                 Button("Turn On Locations") { model.updateSettings { $0.showLocations = true } }
             }
@@ -106,8 +106,8 @@ struct MapScreen: View {
 
     private func footnote(countryLevel: Bool) -> String {
         countryLevel
-            ? "Locations are approximate and country-level: they come from the local GeoIP database and no addresses leave this Mac."
-            : "Locations are approximate and come from the local GeoIP database. No addresses leave this Mac."
+            ? "Locations are approximate and country-level, from the local GeoIP database."
+            : "Locations are approximate, from the local GeoIP database."
     }
 
     private func subtitle(countries n: Int) -> String {

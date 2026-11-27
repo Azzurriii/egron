@@ -135,7 +135,7 @@ struct SettingsScreen: View {
         } header: {
             Text("History & Privacy")
         } footer: {
-            Text("Egron has no telemetry, no accounts and no cloud. Your rules, profiles and history stay on this Mac, in ~/Library/Application Support/Egron.")
+            Text("Rules, profiles and history are stored in ~/Library/Application Support/Egron.")
         }
     }
 
@@ -166,7 +166,6 @@ struct SettingsScreen: View {
             Text("Locations")
         } footer: {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                Text("Locations come from a database on this Mac; no address is sent anywhere to find its location.")
                 Text("For city-level locations, put a city-level .mmdb file in ~/Library/Application Support/Egron/GeoIP. Egron uses it instead of the bundled country database the next time it starts.")
                 Text("IP geolocation by DB-IP (CC BY 4.0)")
                 Text("Map outlines: Natural Earth (public domain)")

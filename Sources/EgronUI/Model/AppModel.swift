@@ -43,7 +43,7 @@ public final class AppModel {
     public internal(set) var activeProfileID: UUID?
     /// The network the Mac is on, for automatic profile switching.
     public internal(set) var network = NetworkContext()
-    /// Approximate location of this Mac for the map ("Your Mac"). `nil` when unknown.
+    /// Approximate location of this Mac for the map ("You"). `nil` when unknown.
     public internal(set) var homeLocation: GeoLocation?
     /// Offline country outlines and label points for the Map screen (Natural Earth, bundled). Empty until the app
     /// shell loads it; screens must show an empty state when `worldMap.isEmpty`.
@@ -52,7 +52,7 @@ public final class AppModel {
     @ObservationIgnored public var onSettingsChanged: ((AppSettings) -> Void)?
     /// Description of the GeoIP database in use ("DBIP-Country-Lite, November 2026"), or `nil` when none is loaded.
     public var geoDatabaseDescription: String?
-    /// Sets where "Your Mac" is drawn on the map. The app shell derives it from the system region; nothing is looked up online.
+    /// Sets where "You" is drawn on the map. The app shell derives it from the system region; nothing is looked up online.
     public func setHomeLocation(_ location: GeoLocation?) { homeLocation = location }
     public internal(set) var settings = AppSettings()
 

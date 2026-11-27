@@ -26,7 +26,7 @@ enum Composition {
             let month = geo.buildDate.formatted(.dateTime.month(.wide).year())
             model.geoDatabaseDescription = "\(geo.databaseType), \(month)"
         }
-        // "Your Mac" on the map: the label point of the system region's country. Nothing is looked up online.
+        // "You" on the map: the label point of the system region's country. Nothing is looked up online.
         if let region = Locale.current.region?.identifier, let country = worldMap.country(code: region) {
             model.setHomeLocation(GeoLocation(country: country.name, countryCode: country.code,
                                               latitude: country.labelPoint.latitude, longitude: country.labelPoint.longitude))

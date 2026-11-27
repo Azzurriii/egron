@@ -1,7 +1,7 @@
 import SwiftUI
 import EgronCore
 
-/// The world map: land from `WorldMap`, tinted countries, pins, optional arcs from "Your Mac".
+/// The world map: land from `WorldMap`, tinted countries, pins, optional arcs from "You" (this Mac).
 ///
 /// The projected land paths are built once per world map (`MapGeometryCache`); zooming and panning only change the
 /// transform the canvas applies, so nothing is re-projected per frame. Pan, zoom and hover state lives here, so
@@ -9,7 +9,7 @@ import EgronCore
 struct MapCanvasView: View {
     let geometry: MapGeometry
     let aggregate: MapAggregate
-    /// Base-space position of "Your Mac", or nil when unknown (no marker, no arcs).
+    /// Base-space position of "You" (this Mac), or nil when unknown (no marker, no arcs).
     let home: CGPoint?
     let showLines: Bool
     let selectedCode: String?
@@ -103,7 +103,7 @@ struct MapCanvasView: View {
                 world.stroke(g.path, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 1.6 / scale, lineJoin: .round))
             }
 
-            // Arcs from "Your Mac" to every pin, the selected country's emphasised.
+            // Arcs from "You" to every pin, the selected country's emphasised.
             let homeScreen = home.map { vp.toScreen($0, in: canvasSize) }
             if showLines, let homeScreen {
                 for emphasised in [false, true] {
@@ -142,12 +142,12 @@ struct MapCanvasView: View {
                 }
             }
 
-            // "Your Mac".
+            // "You" (this Mac).
             if let homeScreen, CGRect(origin: .zero, size: canvasSize).insetBy(dx: -60, dy: -30).contains(homeScreen) {
                 let dot = CGRect(x: homeScreen.x - 6, y: homeScreen.y - 6, width: 12, height: 12)
                 context.fill(Path(ellipseIn: dot), with: .color(.primary))
                 context.stroke(Path(ellipseIn: dot), with: .color(Color(nsColor: .windowBackgroundColor)), lineWidth: 2.5)
-                let label = context.resolve(Text("Your Mac").font(.system(size: 11, weight: .bold)).foregroundStyle(Color(nsColor: .windowBackgroundColor)))
+                let label = context.resolve(Text("You").font(.system(size: 11, weight: .bold)).foregroundStyle(Color(nsColor: .windowBackgroundColor)))
                 let measured = label.measure(in: CGSize(width: 200, height: 40))
                 let pill = CGRect(x: homeScreen.x + 10, y: homeScreen.y - measured.height / 2 - 2, width: measured.width + 12, height: measured.height + 4)
                 context.fill(Path(roundedRect: pill, cornerRadius: 6), with: .color(.primary))

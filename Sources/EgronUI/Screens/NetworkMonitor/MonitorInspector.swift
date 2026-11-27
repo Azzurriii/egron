@@ -234,7 +234,7 @@ private struct ProcessCard: View {
 
 private struct LocationFootnote: View {
     var body: some View {
-        Text("Location is approximate, from the local GeoIP database. No addresses leave this Mac.")
+        Text("Location is approximate, from the local GeoIP database.")
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

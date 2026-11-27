@@ -119,7 +119,7 @@ struct CountriesCard: View {
     private let limit = 8
 
     var body: some View {
-        SectionCard("Where Your Mac Connects") {
+        SectionCard("Where You Connect") {
             Text(countries.count == 1 ? "1 country" : "\(countries.count) countries").font(.caption).foregroundStyle(.secondary).tabularNumbers()
         } content: {
             if countries.isEmpty {

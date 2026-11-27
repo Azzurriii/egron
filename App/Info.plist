@@ -14,7 +14,7 @@
 	<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
-	<key>NSHumanReadableCopyright</key><string>Egron. Local-first: no telemetry, no backend.</string>
+	<key>NSHumanReadableCopyright</key><string>Egron</string>
 	<key>NSLocationUsageDescription</key><string>Egron reads the name of the Wi-Fi network you are on to switch profiles automatically. macOS only provides network names to apps with Location access. Egron never reads or stores your location.</string>
 	<key>NSLocationWhenInUseUsageDescription</key><string>Egron reads the name of the Wi-Fi network you are on to switch profiles automatically. macOS only provides network names to apps with Location access. Egron never reads or stores your location.</string>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
