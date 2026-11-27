@@ -58,7 +58,6 @@ private struct ConnectionInspector: View {
                 }
                 TrafficCard(received: c.bytesReceived, sent: c.bytesSent)
                 ProcessCard(app: c.app, pid: c.pid)
-                if model.settings.showLocations { LocationFootnote() }
             }
             .padding(Theme.Spacing.l)
         }
@@ -151,7 +150,6 @@ private struct GroupInspector: View {
                 }
                 TrafficCard(received: group.received, sent: group.sent)
                 if let app = group.app { ProcessCard(app: app, pid: nil) }
-                if model.settings.showLocations { LocationFootnote() }
             }
             .padding(Theme.Spacing.l)
         }
@@ -229,12 +227,5 @@ private struct ProcessCard: View {
                 if let pid { KeyValueRow("Process ID", "\(pid)") }
             }
         })
-    }
-}
-
-private struct LocationFootnote: View {
-    var body: some View {
-        Text("Location is approximate, from the local GeoIP database.")
-            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -25,11 +25,7 @@ struct BlocklistCheckCard: View {
     private var card: some View {
         Card {
             VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                HStack {
-                    Text("Check an address").font(.egSectionTitle)
-                    Spacer()
-                    Text("Searches your enabled lists").font(.caption).foregroundStyle(.secondary)
-                }
+                Text("Check an address").font(.egSectionTitle)
                 HStack(spacing: Theme.Spacing.s) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
                     TextField("Domain or IP address", text: $query)

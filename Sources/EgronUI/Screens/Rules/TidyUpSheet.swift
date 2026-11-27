@@ -25,8 +25,6 @@ struct TidyUpSheet: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 Text("Tidy Up").font(.title2.weight(.semibold))
-                Text("Egron never changes your rules on its own. Review each suggestion, then choose what to do.")
-                    .font(.callout).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.Spacing.l)

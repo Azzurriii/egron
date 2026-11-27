@@ -17,8 +17,6 @@ struct ApplicationGroupsSheet: View {
             }
             Divider()
             HStack {
-                Text("A rule can target a whole group instead of a single application.")
-                    .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }

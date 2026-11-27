@@ -154,8 +154,6 @@ struct CountriesCard: View {
                     if countries.count > limit {
                         Text("and \(countries.count - limit) more").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    Text("Approximate, from the local GeoIP database.").font(.caption).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, Theme.Spacing.xs)
                 }
             }
         }

@@ -119,7 +119,6 @@ struct BlocklistInspector: View {
                         .help("Show this rule in Rules")
                     }
                 }
-                Text("Exceptions are rules, so they also appear in Rules.").font(.caption).foregroundStyle(.secondary)
             }
         }
     }

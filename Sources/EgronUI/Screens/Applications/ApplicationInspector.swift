@@ -99,7 +99,7 @@ struct ApplicationInspector: View {
         SectionCard("Rules") {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 if rules.isEmpty {
-                    Text("No rules apply specifically to \(app.name). Connections follow your other rules and the operating mode.")
+                    Text("No rules apply specifically to \(app.name).")
                         .font(.callout).foregroundStyle(.secondary)
                 } else {
                     VStack(spacing: Theme.Spacing.s) {
@@ -153,7 +153,7 @@ struct ApplicationInspector: View {
             Button("Manage…") { showGroups = true }.controlSize(.small)
         }) {
             if model.appGroups.isEmpty {
-                Text("Groups let one rule cover several applications. You have not created any yet.")
+                Text("No application groups yet.")
                     .font(.callout).foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {

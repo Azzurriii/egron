@@ -43,8 +43,6 @@ struct RuleEditorSheet: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             Text(request.title).font(.title2.weight(.semibold))
-            Text("Rules are checked from most specific to least specific. Deny wins a tie, then Ask, then Allow.")
-                .font(.callout).foregroundStyle(.secondary)
             if let context = request.context { Label(context, systemImage: "network").font(.callout).foregroundStyle(.secondary) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -91,7 +89,7 @@ struct RuleEditorSheet: View {
 
             switch draft.appKind {
             case .any:
-                Text("The rule applies to every application on this Mac.").font(.caption).foregroundStyle(.secondary)
+                EmptyView()
             case .app:
                 LabeledContent("App") {
                     Button { showAppPicker = true } label: { appButtonLabel }
@@ -285,7 +283,6 @@ struct RuleEditorSheet: View {
             
             if let group = model.group(id: draft.groupID) {
                 LabeledContent("Profiles", value: model.profileSummary(for: group))
-                Text("Which profiles use a group is set on the Profiles screen.").font(.caption).foregroundStyle(.secondary)
             }
             TextField("Name", text: $draft.name, prompt: Text(namePlaceholder))
             TextField("Notes", text: $draft.notes, axis: .vertical).lineLimit(2...5)

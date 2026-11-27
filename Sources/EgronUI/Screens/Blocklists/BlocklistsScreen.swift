@@ -168,7 +168,7 @@ struct BlocklistsScreen: View {
         ContentUnavailableView {
             Label("No Blocklists", systemImage: "shield.lefthalf.filled")
         } description: {
-            Text("Import a text file with one domain, address or range per line, or drop a file here. Egron reads it as data only and never downloads lists.")
+            Text("Import a text file with one domain, address or range per line, or drop a file here.")
         } actions: {
             Button("Import List…") { importFiles(BlocklistFiles.chooseFiles()) }
                 .buttonStyle(.borderedProminent).controlSize(.large)
@@ -196,7 +196,7 @@ struct BlocklistsScreen: View {
             for url in urls {
                 guard url.isFileURL else {
                     model.lastError = ModelError(title: "Couldn’t import “\(url.absoluteString)”",
-                                                 message: "Only files on this Mac can be imported. Egron doesn’t download lists.")
+                                                 message: "Only files on this Mac can be imported.")
                     continue
                 }
                 let scoped = url.startAccessingSecurityScopedResource()

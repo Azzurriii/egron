@@ -187,7 +187,7 @@ struct ProfileDetailView: View {
     @ViewBuilder private var wifiAccessRow: some View {
         if model.wifiNameAccess != .authorised {
             VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                Text("macOS only tells apps the Wi-Fi network name if they have Location access. Egron reads only the network name, never your location.")
+                Text("macOS only tells apps the Wi-Fi network name if they have Location access.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if model.wifiNameAccess == .notDetermined {
                     Button("Allow Wi-Fi Name Access…") { model.requestWiFiNameAccess() }
@@ -286,7 +286,7 @@ struct ProfileDetailView: View {
         } header: {
             Text("Blocklists")
         } footer: {
-            Text("An imported file is read as data only: one domain, address or range per line. It is switched on for this profile.")
+            Text("One domain, address or range per line.")
         }
     }
 

@@ -81,7 +81,7 @@ struct SettingsScreen: View {
         } footer: {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 Text(model.mode.summary)
-                Text("Turning the filter off allows everything. The status above shows what the filter is really doing. Profiles switch when the network changes; you can also pick one yourself on the Profiles screen.")
+                Text("Turning the filter off allows everything.")
             }
         }
     }
@@ -105,7 +105,7 @@ struct SettingsScreen: View {
         } header: {
             Text("Alerts")
         } footer: {
-            Text("Alerts appear only in Alert mode, for connections that no rule decides. Allow and Deny in an alert use the scope and duration above; “More Options…” lets you change them for one connection. With alerts off, a connection nobody answers is blocked by the filter after a timeout.")
+            Text("Alerts appear only in Alert mode, for connections that no rule decides. “More Options…” in an alert changes the scope and duration for that connection.")
         }
     }
 
@@ -147,7 +147,7 @@ struct SettingsScreen: View {
         } header: {
             Text("Monitoring")
         } footer: {
-            Text("When Egron only observes connections (no filter extension), it sees addresses, not names. With this on, it asks your Mac’s DNS server for the name of each new remote address (a reverse DNS query), so the lists can show names. The DNS server you use can see which addresses those are. Off by default; with the filter active, names come from the connection itself and this setting has no effect.")
+            Text("Only used without the filter extension, which sees names directly. Egron asks your DNS server for the name of each new address, so that server can see which addresses you connect to.")
         }
     }
 
@@ -212,7 +212,7 @@ struct SettingsScreen: View {
         } header: {
             Text("Rules")
         } footer: {
-            Text("Rules are exchanged as a JSON file. Rules that last only until an app quits or the Mac restarts are not exported. Importing only reads data; nothing in the file is run.")
+            Text("Rules that last only until an app quits or the Mac restarts are not exported.")
         }
     }
 

@@ -78,36 +78,25 @@ struct MapScreen: View {
                     }
                 }
             Divider()
-            footer(aggregate: aggregate, hasHome: home != nil)
+            footer(hasHome: home != nil)
         }
         .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
     }
 
-    /// Legend and the honesty note about where locations come from.
-    private func footer(aggregate: MapAggregate, hasHome: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: Theme.Spacing.l) {
-                if hasHome && showLines {
-                    LegendLine(label: "Allowed", colour: Theme.accent, dash: [])
-                    LegendLine(label: "Denied", colour: Theme.denied, dash: [4, 3])
-                }
-                Label("Dot size shows connections", systemImage: "circle.fill").labelStyle(LegendLabelStyle())
-                Spacer(minLength: 0)
+    /// Legend under the map.
+    private func footer(hasHome: Bool) -> some View {
+        HStack(spacing: Theme.Spacing.l) {
+            if hasHome && showLines {
+                LegendLine(label: "Allowed", colour: Theme.accent, dash: [])
+                LegendLine(label: "Denied", colour: Theme.denied, dash: [4, 3])
             }
-            Text(footnote(countryLevel: aggregate.isCountryLevel))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Label("Dot size shows connections", systemImage: "circle.fill").labelStyle(LegendLabelStyle())
+            Spacer(minLength: 0)
         }
         .font(.caption)
         .padding(.horizontal, Theme.Spacing.m).padding(.vertical, Theme.Spacing.s)
-    }
-
-    private func footnote(countryLevel: Bool) -> String {
-        countryLevel
-            ? "Locations are approximate and country-level, from the local GeoIP database."
-            : "Locations are approximate, from the local GeoIP database."
     }
 
     private func subtitle(countries n: Int) -> String {
