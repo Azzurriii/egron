@@ -386,7 +386,7 @@ struct MenuBarFooter: View {
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
-            .buttonStyle(.glass)
+            .glassButton()
             .buttonBorderShape(.circle)
             .fixedSize()
             .help("Settings and quit")
@@ -403,7 +403,7 @@ struct MenuBarFooter: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.glass)
+        .glassButton()
         .buttonBorderShape(.capsule)
     }
 }

@@ -87,7 +87,26 @@ public extension View {
     func tabularNumbers() -> some View { monospacedDigit() }
 
     /// Floating Liquid Glass surface (alerts, floating bars). Use sparingly; lists and cards stay opaque.
+    /// Before macOS 26 it is the system's regular material with a hairline edge.
+    @ViewBuilder
     func floatingGlass(cornerRadius: CGFloat = Theme.Radius.floating) -> some View {
-        glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if #available(macOS 26, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
+        }
+    }
+
+    /// Liquid Glass button style on macOS 26, bordered before it. `prominent` is the filled style for the main action.
+    @ViewBuilder
+    func glassButton(prominent: Bool = false) -> some View {
+        if #available(macOS 26, *) {
+            if prominent { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
+        } else {
+            if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
+        }
     }
 }

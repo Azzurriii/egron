@@ -1,6 +1,6 @@
 # Egron architecture (brief for screen agents)
 
-Swift package, macOS 26+, Swift 6 language mode, no third-party dependencies (system SQLite3, SwiftUI, Swift Charts).
+Swift package, macOS 15+ (Liquid Glass on macOS 26 behind `#available`), Swift 6 language mode, no third-party dependencies (system SQLite3, SwiftUI, Swift Charts).
 Targets: `EgronCore` (no UI, nonisolated, all public types Sendable), `EgronUI` (default isolation **MainActor**), `Egron` (executable, `@main`).
 
 ## Build / run
@@ -87,7 +87,7 @@ User-visible text (UI, model and Core strings, tooltips, accessibility labels) n
 `MenuBarMetrics` (MenuBar/MenuBarPanel.swift) defines one width and one height, derived from per-section constants. Every section is always present and has a fixed-height frame: Recently Denied and Most Active Now have exactly 3 row slots (empty slots stay empty; with no items a one-line secondary message is centred in the same area), the profile row is always there (disabled when no profile exists), wrapping text reserves its lines (`lineLimit(n, reservesSpace: true)`), and the honest status ("Protection is off", monitoring only, unavailable) is the header's two-line status line, so it never adds a row. Rates use tabular digits in fixed-width columns. No `if` in the panel may add or remove height; `MenuBarLayoutTests` checks the size against status, mode and data.
 
 ## Theme and components (EgronUI)
-`Theme.allowed/denied/incoming/outgoing/accent/attention/cardBackground/hairline`, `Theme.color(for: GroupColor)`, `Theme.tileColor(hex)`, `Theme.Spacing.*`, `Theme.Radius.card (14)`; fonts `.egMono .egScreenTitle .egSectionTitle .egStat`; modifiers `.tabularNumbers()`, `.floatingGlass()` (Liquid Glass `glassEffect`, macOS 26 API), `.onWidthChange {}` (tables drop low-priority columns when narrow instead of clipping: see Monitor, Applications, Rules, Blocklists and the Map connections table). `Theme.Spacing.screen` (16) is the padding around screen content; `Theme.Radius.card` 14, `.panel` 16 (menu bar), `.small` 8.
+`Theme.allowed/denied/incoming/outgoing/accent/attention/cardBackground/hairline`, `Theme.color(for: GroupColor)`, `Theme.tileColor(hex)`, `Theme.Spacing.*`, `Theme.Radius.card (14)`; fonts `.egMono .egScreenTitle .egSectionTitle .egStat`; modifiers `.tabularNumbers()`, `.floatingGlass()` (Liquid Glass `glassEffect` on macOS 26, regular material before), `.glassButton(prominent:)` (glass button styles on macOS 26, bordered before; use it instead of `.buttonStyle(.glass)`), `.onWidthChange {}` (tables drop low-priority columns when narrow instead of clipping: see Monitor, Applications, Rules, Blocklists and the Map connections table). `Theme.Spacing.screen` (16) is the padding around screen content; `Theme.Radius.card` 14, `.panel` 16 (menu bar), `.small` 8.
 Screens own their `.toolbar` and `.inspector`. The title is the native window title: every screen sets `.navigationTitle` and `.navigationSubtitle` (the window uses the unified toolbar style). Never put a title view in a toolbar item: a custom title item made the toolbar relayout continuously and froze the window.
 Use native controls first: `Table`, `List`, `.inspector`, segmented `Picker`, `Toggle`, `Form`, `.searchable`. Never hard-code light-mode colours; never draw fake traffic lights or menu bars.
 

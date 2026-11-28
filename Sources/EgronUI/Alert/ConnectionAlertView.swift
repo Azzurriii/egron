@@ -123,7 +123,7 @@ private struct AlertCard: View {
                     Button { model.showNextAlert() } label: { Image(systemName: "chevron.right") }
                         .help("Next alert").accessibilityLabel("Next alert")
                 }
-                .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.small)
+                .glassButton().buttonBorderShape(.circle).controlSize(.small)
                 answerAllMenu
             }
         }
@@ -139,7 +139,7 @@ private struct AlertCard: View {
         } label: {
             Text("All")
         }
-        .menuStyle(.button).buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.small)
+        .menuStyle(.button).glassButton().buttonBorderShape(.capsule).controlSize(.small)
         .fixedSize()
         .disabled(isResolving)
         .help("Answer all \(count) alerts with the Server, Port and Remember choices below")
@@ -277,10 +277,10 @@ private struct AlertCard: View {
             }
             Spacer(minLength: 8)
             Button("Cancel") { confirmingAll = nil }
-                .buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.large)
+                .glassButton().buttonBorderShape(.capsule).controlSize(.large)
                 .keyboardShortcut(.cancelAction)
             Button(action == .allow ? "Allow All" : "Deny All") { resolveAll(action) }
-                .buttonStyle(.glassProminent).buttonBorderShape(.capsule).controlSize(.large)
+                .glassButton(prominent: true).buttonBorderShape(.capsule).controlSize(.large)
                 .tint(action == .deny ? Theme.denied : nil)
         }
         .disabled(isResolving)
@@ -300,14 +300,14 @@ private struct AlertCard: View {
             Button { resolve(.deny) } label: {
                 Label("Deny", systemImage: "nosign").frame(minWidth: 76)
             }
-            .buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.large)
+            .glassButton().buttonBorderShape(.capsule).controlSize(.large)
             .foregroundStyle(Theme.denied)
             .keyboardShortcut(keyboardArmed ? KeyboardShortcut("d", modifiers: .command) : nil)
             .help("Deny (⌘D)")
             Button { resolve(.allow) } label: {
                 Label("Allow", systemImage: "checkmark").frame(minWidth: 76)
             }
-            .buttonStyle(.glassProminent).buttonBorderShape(.capsule).controlSize(.large)
+            .glassButton(prominent: true).buttonBorderShape(.capsule).controlSize(.large)
             .keyboardShortcut(keyboardArmed ? KeyboardShortcut.defaultAction : nil)
             .help("Allow (Return)")
         }

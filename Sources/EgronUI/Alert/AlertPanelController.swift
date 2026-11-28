@@ -13,7 +13,7 @@ import EgronCore
 public final class AlertPanelController {
     private let model: AppModel
     private var panel: AlertPanel?
-    private var observation: Task<Void, Never>?
+    private var observing = false
     /// Set when an alert is due before its card has been measured (the first show): the panel then shows as soon
     /// as the card reports its size.
     private var showWhenSized = false
@@ -22,19 +22,25 @@ public final class AlertPanelController {
 
     /// Starts observing the queue. Call once at launch.
     public func start() {
-        guard observation == nil else { return }
-        observation = Task { [weak self] in
-            guard let model = self?.model else { return }
-            let changes = Observations { (model.pendingAlerts.count, model.settings.showAlerts) }
-            for await (count, enabled) in changes {
-                self?.update(count: count, enabled: enabled)
-            }
-        }
+        guard !observing else { return }
+        observing = true
+        track()
     }
 
     public func stop() {
-        observation?.cancel(); observation = nil
+        observing = false
         panel?.orderOut(nil)
+    }
+
+    /// Reads the queue size and the alerts setting, acts on them, and re-arms when either changes.
+    private func track() {
+        guard observing else { return }
+        let (count, enabled) = withObservationTracking {
+            (model.pendingAlerts.count, model.settings.showAlerts)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.track() }
+        }
+        update(count: count, enabled: enabled)
     }
 
     private func update(count: Int, enabled: Bool) {

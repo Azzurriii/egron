@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://github.com/Azzurriii/egron/releases"><img src="https://img.shields.io/github/v/release/Azzurriii/egron" alt="Release"></a>
   <a href="https://www.gnu.org/licenses/agpl-3.0"><img src="https://img.shields.io/badge/License-AGPL_v3-blue.svg" alt="License: AGPL v3"></a>
-  <img src="https://img.shields.io/badge/macOS-26%2B-black" alt="macOS 26+">
+  <img src="https://img.shields.io/badge/macOS-15%2B-black" alt="macOS 15+">
 </p>
 
 ---
@@ -46,7 +46,7 @@ Egron is written in Swift and SwiftUI and filters traffic with Apple's Network E
 2. Drag Egron into Applications. macOS only runs the filter extension from `/Applications`.
 3. Open Egron and allow the extension in System Settings > General > Login Items & Extensions > Network Extensions, then allow the content filter.
 
-Egron needs macOS 26 or later.
+Egron needs macOS 15 Sequoia or later. On macOS 26 it uses Liquid Glass; on macOS 15 it uses the standard controls.
 
 Until the extension is approved, Egron runs in monitor only mode: it shows connections but cannot block them. The status always says which mode it is in.
 

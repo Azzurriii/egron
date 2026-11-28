@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Egron",
-    platforms: [.macOS(.v26)],
+    platforms: [.macOS(.v15)],
     products: [
         .library(name: "EgronCore", targets: ["EgronCore"]),
         .library(name: "EgronUI", targets: ["EgronUI"]),

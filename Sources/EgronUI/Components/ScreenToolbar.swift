@@ -9,8 +9,12 @@ public struct ToolbarStatusItem<Content: View>: ToolbarContent {
     let content: Content
     public init(@ViewBuilder content: () -> Content) { self.content = content() }
     public var body: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) { content }
-            .sharedBackgroundVisibility(.hidden)
+        if #available(macOS 26, *) {
+            ToolbarItem(placement: .primaryAction) { content }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .primaryAction) { content }
+        }
     }
 }
 
