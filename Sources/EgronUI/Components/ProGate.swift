@@ -37,7 +37,7 @@ public struct ProUpgradeSheet: View {
                 ForEach(ProFeature.allCases.filter { $0 != feature }) { item in
                     Label(item.title, systemImage: "checkmark").labelStyle(ProFeatureLabelStyle())
                 }
-                Text("Monitoring, alerts, rules and blocking stay free.").font(.callout).foregroundStyle(.secondary)
+                Text("Monitoring, alerts, rules, rule groups, Tidy Up and traffic history stay free.").font(.callout).foregroundStyle(.secondary)
             }
             Divider()
             LicenseKeyForm(onActivated: { dismiss() })

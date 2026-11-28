@@ -27,7 +27,6 @@ struct TrafficScreen: View {
             .navigationTitle(Route.traffic.title)
             .navigationSubtitle("\(range.title), \(appName ?? "all apps")")
             .toolbar { toolbar }
-            .onChange(of: model.isPro, initial: true) { if !model.isRangeAvailable(range) { range = .h24 } }
             .confirmationDialog("Clear traffic history?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Clear History", role: .destructive) { model.clearHistory() }
                 Button("Cancel", role: .cancel) {}
@@ -61,7 +60,7 @@ struct TrafficScreen: View {
             Text(emptyMessage)
         } actions: {
             if appID != nil { Button("Show All Apps") { appID = nil } }
-            if range != .m12 { Button("Show Last 12 Months") { if model.requirePro(.longHistory) { range = .m12 } } }
+            if range != .m12 { Button("Show Last 12 Months") { range = .m12 } }
         }
     }
 
@@ -101,10 +100,7 @@ struct TrafficScreen: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem {
-            HStack(spacing: Theme.Spacing.s) {
-                PillSegmented(selection: rangeSelection, options: TrafficRange.allCases.map { ($0, $0.label) }, accessibilityLabel: "Time range")
-                ProBadge()
-            }
+            PillSegmented(selection: $range, options: TrafficRange.allCases.map { ($0, $0.label) }, accessibilityLabel: "Time range")
         }
         ToolbarItem {
             Menu {
@@ -142,12 +138,6 @@ struct TrafficScreen: View {
 
     // MARK: - Data
 
-    /// The range picker's selection: a locked range keeps the current one and shows the Egron Pro sheet.
-    private var rangeSelection: Binding<TrafficRange> {
-        Binding(get: { range }, set: { new in
-            if model.isRangeAvailable(new) { range = new } else { model.requirePro(.longHistory) }
-        })
-    }
 
     private func export(_ kind: TrafficExportKind) {
         guard model.requirePro(.trafficExport) else { return }

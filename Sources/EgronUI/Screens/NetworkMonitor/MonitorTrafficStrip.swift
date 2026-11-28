@@ -5,9 +5,7 @@ struct MonitorTrafficStrip: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let rangeSelection = Binding(get: { model.monitorRange }, set: { (new: TrafficRange) in
-            if model.isRangeAvailable(new) { model.monitorRange = new } else { model.requirePro(.longHistory) }
-        })
+        @Bindable var model = model
         // The model refreshes this series for any view that reads it, at most once a second and only on a change.
         let samples = model.trafficSeries(for: model.monitorRange)
         let hasTraffic = samples.contains { $0.bytesIn > 0 || $0.bytesOut > 0 }
@@ -17,14 +15,13 @@ struct MonitorTrafficStrip: View {
                     RateLegend(title: "In", rate: model.liveInRate, color: Theme.incoming)
                     RateLegend(title: "Out", rate: model.liveOutRate, color: Theme.outgoing)
                     Spacer()
-                    Picker("Time range", selection: rangeSelection) {
+                    Picker("Time range", selection: $model.monitorRange) {
                         ForEach(TrafficRange.monitorRanges) { Text($0.label).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .fixedSize()
                     .accessibilityLabel("Time range")
-                    ProBadge()
                 }
                 if hasTraffic {
                     TrafficSparkline(samples: samples, height: 64)

@@ -60,14 +60,14 @@ final class MemoryLicenseVault: LicenseVault, @unchecked Sendable {
     @Test func sourceBuildsHaveEverything() {
         let m = AppModel.preview
         #expect(m.license == .notRequired && m.isPro && !m.licensingEnabled)
-        #expect(m.requirePro(.blocklists) && m.proPrompt == nil && m.isRangeAvailable(.m12))
+        #expect(m.requirePro(.blocklists) && m.proPrompt == nil)
     }
 
     @Test func unlicensedLocksProFeaturesOnly() {
         let m = model(MemoryLicenseVault(), ScriptedLicenseService())
         #expect(m.license == .unlicensed && !m.isPro && m.licensingEnabled)
         #expect(!m.requirePro(.profiles) && m.proPrompt == .profiles)
-        #expect(m.isRangeAvailable(.h24) && m.isRangeAvailable(.m5) && !m.isRangeAvailable(.d7) && !m.isRangeAvailable(.m12))
+        #expect(m.requirePro(.blocklists) == false && m.proPrompt == .blocklists)
     }
 
     @Test func storedLicenseUnlocksAtOnceWithoutNetwork() {
@@ -76,11 +76,11 @@ final class MemoryLicenseVault: LicenseVault, @unchecked Sendable {
         #expect(m.isPro && m.license.record?.activationID == "act-1" && service.calls.isEmpty)
     }
 
-    @Test func longRangesFallBackWithoutPro() {
-        let m = AppModel.preview
-        m.monitorRange = .d30
-        m.enableLicensing(service: ScriptedLicenseService(), vault: MemoryLicenseVault())
-        #expect(m.monitorRange == .h24)
+    @Test func freeFeaturesNeedNoLicense() {
+        let m = model(MemoryLicenseVault(), ScriptedLicenseService())
+        m.monitorRange = .m12
+        #expect(m.monitorRange == .m12 && !ProFeature.allCases.map(\.rawValue).contains { ["longHistory", "ruleGroups", "tidyUp"].contains($0) })
+        #expect(m.proPrompt == nil)
     }
 
     @Test func activationStoresTheLicense() async throws {

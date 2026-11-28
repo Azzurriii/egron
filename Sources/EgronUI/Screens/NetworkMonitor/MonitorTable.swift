@@ -209,9 +209,7 @@ private struct MonitorEmptyView: View {
                 Text("Nothing used the network in the \(range.title.lowercased()).")
             } actions: {
                 if let wider = TrafficRange.monitorRanges.first(where: { $0.duration > range.duration }) {
-                    Button("Show \(wider.title)") {
-                        if model.isRangeAvailable(wider) { model.monitorRange = wider } else { model.requirePro(.longHistory) }
-                    }
+                    Button("Show \(wider.title)") { model.monitorRange = wider }
                 }
             }
         case .noSearchResults(let term):

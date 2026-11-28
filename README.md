@@ -60,9 +60,9 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) for building from source, the project la
 
 ## Free and Pro
 
-Protection is free: the Network Monitor, alerts, rules and blocking, the map, the menu bar and the last 24 hours of traffic.
+Protection is free: the Network Monitor, alerts, rules and blocking, rule groups, Tidy Up, the map, the menu bar and 12 months of traffic history.
 
-Egron Pro is a one-time purchase (up to 5 Macs, no subscription, no account) that adds profiles with switching by network, blocklists, traffic history beyond 24 hours and traffic export, extra rule groups, application groups, Tidy Up, and rules import and export. You get a license key by email; paste it in Settings. Losing or removing a license never changes what Egron enforces: existing profiles, blocklists and groups keep working.
+Egron Pro is a one-time purchase (up to 5 Macs, no subscription, no account) that adds profiles with switching by network, blocklists, traffic export, application groups, and rules import and export. You get a license key by email; paste it in Settings. Losing or removing a license never changes what Egron enforces: existing profiles, blocklists and application groups keep working.
 
 Building from source unlocks everything. Buying a license gets you the signed, notarized app with updates, and funds development.
 

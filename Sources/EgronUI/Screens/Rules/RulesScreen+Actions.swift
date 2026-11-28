@@ -98,7 +98,6 @@ extension RulesScreen {
     }
 
     func beginGroupPrompt(_ prompt: GroupPrompt) {
-        if case .new = prompt, !model.requirePro(.ruleGroups) { return }
         if case .rename(let g) = prompt { groupNameDraft = g.name } else { groupNameDraft = "" }
         groupPrompt = prompt
     }

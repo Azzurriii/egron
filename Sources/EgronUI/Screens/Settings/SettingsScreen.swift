@@ -99,7 +99,7 @@ struct SettingsScreen: View {
             if model.license.record != nil {
                 Text("Deactivating frees this Mac’s slot so you can use the key on another Mac. Egron contacts Polar (api.polar.sh) only to activate and check the license.")
             } else {
-                Text("Monitoring, alerts, rules and blocking are free. Egron Pro adds profiles, blocklists, long traffic history, rule and application groups, Tidy Up and rules import and export. One purchase, up to 5 Macs.")
+                Text("Monitoring, alerts, rules and blocking, rule groups, Tidy Up and 12 months of traffic history are free. Egron Pro adds profiles, blocklists, traffic export, application groups and rules import and export. One purchase, up to 5 Macs.")
             }
         }
     }

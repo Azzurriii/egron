@@ -13,7 +13,7 @@ public enum LicenseState: Hashable, Sendable {
 
 /// What Egron Pro adds. Protection is free; losing a license never changes what is enforced, only creating new items.
 public enum ProFeature: String, Identifiable, Hashable, Sendable, CaseIterable {
-    case profiles, networkSwitching, blocklists, longHistory, trafficExport, ruleGroups, appGroups, tidyUp, rulesTransfer
+    case profiles, networkSwitching, blocklists, trafficExport, appGroups, rulesTransfer
 
     public var id: String { rawValue }
 
@@ -22,11 +22,8 @@ public enum ProFeature: String, Identifiable, Hashable, Sendable, CaseIterable {
         case .profiles: "More Profiles"
         case .networkSwitching: "Switching by Network"
         case .blocklists: "Blocklists"
-        case .longHistory: "Long Traffic History"
         case .trafficExport: "Traffic Export"
-        case .ruleGroups: "More Rule Groups"
         case .appGroups: "Application Groups"
-        case .tidyUp: "Tidy Up"
         case .rulesTransfer: "Rules Import and Export"
         }
     }
@@ -36,11 +33,8 @@ public enum ProFeature: String, Identifiable, Hashable, Sendable, CaseIterable {
         case .profiles: "Keep separate sets of rules and blocklists, like Home, Work and Travel."
         case .networkSwitching: "Switch profiles automatically when you join a Wi-Fi network or plug in Ethernet."
         case .blocklists: "Import lists of ad, tracker and malware domains, with exceptions for what you need."
-        case .longHistory: "See traffic for the last 7 days, 30 days and 12 months. Egron already records it, so it appears as soon as you upgrade."
         case .trafficExport: "Export traffic reports as CSV."
-        case .ruleGroups: "Organise rules into groups you can turn on per profile."
         case .appGroups: "Write one rule for a whole set of applications."
-        case .tidyUp: "Find rules that are redundant, never match, or point at apps that are gone."
         case .rulesTransfer: "Back up your rules or move them to another Mac."
         }
     }
@@ -67,10 +61,6 @@ extension AppModel {
         return false
     }
 
-    /// Whether a traffic range is available: the last 24 hours are free, longer ranges are Pro.
-    public func isRangeAvailable(_ range: TrafficRange) -> Bool {
-        isPro || range.duration <= TrafficRange.h24.duration
-    }
 
     // MARK: - Setup
 
@@ -78,7 +68,6 @@ extension AppModel {
         licenseService = service
         licenseVault = vault
         license = vault.load().map(LicenseState.licensed) ?? .unlicensed
-        clampLockedRanges()
     }
 
     /// Re-checks the license in the background: soon after launch, then every few hours while Egron runs.
@@ -120,7 +109,6 @@ extension AppModel {
         guard licenseService != nil else { return }
         try licenseVault?.remove()
         license = .unlicensed
-        clampLockedRanges()
     }
 
     /// Only a definite "not valid" answer removes the license; network failures and rate limits change nothing.
@@ -137,7 +125,6 @@ extension AppModel {
             guard license.record?.activationID == record.activationID else { return }
             try? vault.remove()
             license = .unlicensed
-            clampLockedRanges()
             lastError = ModelError(title: "Egron Pro license removed",
                                    message: "Polar reports that the license on this Mac is no longer valid (it was refunded, revoked, or this Mac was removed from it). Your profiles, blocklists and rules keep working; creating new ones needs a license.")
         } catch {
@@ -145,11 +132,6 @@ extension AppModel {
         }
     }
 
-    // MARK: - Helpers
-
-    func clampLockedRanges() {
-        if !isRangeAvailable(monitorRange) { monitorRange = .h24 }
-    }
 
     static func deviceName() -> String {
         let name = SCDynamicStoreCopyComputerName(nil, nil) as String?

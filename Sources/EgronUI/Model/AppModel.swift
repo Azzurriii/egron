@@ -62,8 +62,7 @@ public final class AppModel {
     public var selectedProfileID: UUID?
     public var selectedBlocklistID: UUID?
     public var selectedCountryCode: String?
-    /// Range of the Network Monitor strip and list. Without Egron Pro, ranges over 24 hours fall back to 24 hours.
-    public var monitorRange: TrafficRange = .h1 { didSet { if !isRangeAvailable(monitorRange) { monitorRange = .h24 } } }
+    public var monitorRange: TrafficRange = .h1
     public var monitorFilter = MonitorFilter()
     public var monitorGrouping: ConnectionGrouping = .apps
     public var monitorExpanded: Set<String> = []

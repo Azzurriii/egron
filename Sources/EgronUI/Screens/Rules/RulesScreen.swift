@@ -147,7 +147,7 @@ struct RulesScreen: View {
     }
 
     func openTidyUp() {
-        if model.requirePro(.tidyUp) { showTidyUp = true }
+        showTidyUp = true
     }
 
     @ViewBuilder
