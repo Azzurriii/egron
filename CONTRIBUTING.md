@@ -14,14 +14,6 @@ macOS only loads system extensions from `/Applications`. Copy the built `Egron.a
 
 Without the extension, Egron observes connections through the system's `nettop` tool. It cannot block in that mode, and it sees addresses instead of host names (reverse DNS lookup is an opt-in setting).
 
-### Release build
-
-`scripts/release.sh` archives the app, exports it with Developer ID, notarizes it and builds `build/Egron-<version>.dmg`. Run `scripts/release.sh --no-notarize` for a build that only runs on your own Mac. Notarization reads credentials from a keychain profile:
-
-```bash
-xcrun notarytool store-credentials egron-notary --apple-id <apple-id> --team-id <team-id>
-```
-
 ## Layout
 
 | Path | What |
@@ -33,7 +25,6 @@ xcrun notarytool store-credentials egron-notary --apple-id <apple-id> --team-id 
 | `Extension/EgronFilter` | Content filter system extension (`NEFilterDataProvider`) |
 | `Resources/` | App icon, DB-IP Country Lite (CC BY 4.0), Natural Earth 110m country outlines (public domain), Public Suffix List (MPL 2.0, unmodified) |
 | `Tests/` | Unit and integration tests |
-| `scripts/` | Release script and DMG layout |
 | `docs/` | `ARCHITECTURE.md`, `RULES.md` (rule precedence) |
 
 ## Behavior worth knowing
