@@ -52,7 +52,7 @@ struct BlocklistsScreen: View {
                 ToolbarStatusItem { ProgressView().controlSize(.small).help("Importing").accessibilityLabel("Importing") }
             }
             ToolbarItemGroup(placement: .primaryAction) {
-                Button("Import List…", systemImage: "square.and.arrow.down") { importFiles(BlocklistFiles.chooseFiles()) }
+                Button("Import List…", systemImage: "square.and.arrow.down") { chooseAndImport() }
                     .keyboardShortcut("o")
                     .help("Import a text file of domains, addresses or ranges")
                 Button("Inspector", systemImage: "sidebar.right") { showsInspector.toggle() }
@@ -170,7 +170,7 @@ struct BlocklistsScreen: View {
         } description: {
             Text("Import a text file with one domain, address or range per line, or drop a file here.")
         } actions: {
-            Button("Import List…") { importFiles(BlocklistFiles.chooseFiles()) }
+            Button("Import List…") { chooseAndImport() }
                 .buttonStyle(.borderedProminent).controlSize(.large)
         }
     }
@@ -188,8 +188,13 @@ struct BlocklistsScreen: View {
 
     // MARK: Import
 
+    private func chooseAndImport() {
+        guard model.requirePro(.blocklists) else { return }
+        importFiles(BlocklistFiles.chooseFiles())
+    }
+
     private func importFiles(_ urls: [URL]) {
-        guard !urls.isEmpty else { return }
+        guard !urls.isEmpty, model.requirePro(.blocklists) else { return }
         importsInFlight += 1
         Task {
             defer { importsInFlight -= 1 }

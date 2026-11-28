@@ -65,8 +65,11 @@ struct BlocklistCheckCard: View {
                  text: "Blocked by “\(listName)”. It matches \(entry).", tint: Theme.denied) {
                 if let list {
                     Button("Show List") { onShowList(list.id) }
-                    Button("Allow Exception…") { model.presentBlocklistException(for: list, query: query) }
-                        .help("Create an allow rule that overrides this list for this address")
+                    Button("Allow Exception…") {
+                        guard model.requirePro(.blocklists) else { return }
+                        model.presentBlocklistException(for: list, query: query)
+                    }
+                    .help("Create an allow rule that overrides this list for this address")
                 }
             }
         case .onDisabledList(let listName):

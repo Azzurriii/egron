@@ -24,6 +24,7 @@ struct MapScreen: View {
             .navigationTitle(Route.map.title)
             .navigationSubtitle(subtitle(countries: aggregate.countries.count))
             .toolbar { toolbar(aggregate: aggregate) }
+            .onChange(of: model.isPro, initial: true) { if !model.isRangeAvailable(range) { range = .h24 } }
             .inspector(isPresented: $showPanel) {
                 MapSidePanel(aggregate: aggregate, selectedRows: rows, selectedCode: selected,
                              selectedFallbackName: selected.flatMap { model.worldMap.country(code: $0)?.name },
@@ -122,11 +123,14 @@ struct MapScreen: View {
             }
             .help("Show connections of one application")
 
-            Picker("Time range", selection: $range) {
+            Picker("Time range", selection: Binding(get: { range }, set: { (new: TrafficRange) in
+                if model.isRangeAvailable(new) { range = new } else { model.requirePro(.longHistory) }
+            })) {
                 ForEach(TrafficRange.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.menu)
             .help("Time range")
+            ProBadge()
 
             Toggle(isOn: $showLines) {
                 Label("Show connection lines", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
@@ -164,7 +168,8 @@ struct MapScreen: View {
     private func showInMonitor(_ c: Connection) {
         let age = Date().timeIntervalSince(c.lastSeen)
         if age > model.monitorRange.duration {
-            model.monitorRange = TrafficRange.allCases.first { $0.duration >= age } ?? .m12
+            let needed = TrafficRange.allCases.first { $0.duration >= age } ?? .m12
+            model.monitorRange = model.isRangeAvailable(needed) ? needed : .h24
         }
         model.showInMonitor(c)
     }

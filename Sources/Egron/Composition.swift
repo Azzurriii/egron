@@ -21,6 +21,10 @@ enum Composition {
         let model = AppModel.live(backend: backend, evaluator: CachedRuleEvaluator(), geoIP: geo, alertQueue: queue)
         // A full alert queue cannot ask about more connections: the model denies the held one, once, and says so.
         queue.onOverflow = { [weak model] alert in model?.alertQueueOverflowed(alert) }
+        // Official releases sell Egron Pro; a copy built from source and signed by anyone else has everything unlocked.
+        if LicenseEdition.isOfficialBuild() {
+            model.enableLicensing(service: PolarLicenseService(), vault: KeychainLicenseVault())
+        }
         model.worldMap = worldMap
         if let geo {
             let month = geo.buildDate.formatted(.dateTime.month(.wide).year())

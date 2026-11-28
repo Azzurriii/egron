@@ -17,6 +17,7 @@ extension AppModel {
                                             onAccess: { [weak self] in self?.wifiNameAccess = $0 })
         }
         onSettingsChanged?(settings)
+        startLicenseChecks()
         tasks.append(Task { [weak self] in
             var tick = 0
             while !Task.isCancelled {

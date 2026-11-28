@@ -54,12 +54,22 @@ struct ApplicationGroupsSheet: View {
             Divider()
             HStack(spacing: Theme.Spacing.xs) {
                 Button { selectedID = model.addAppGroup(name: newGroupName()).id } label: { Image(systemName: "plus") }
-                    .help("New Group").accessibilityLabel("New group")
+                    .disabled(!model.isPro)
+                    .help(model.isPro ? "New Group" : "Application groups need Egron Pro").accessibilityLabel("New group")
                 Button {
                     pendingDelete = model.appGroups.first { $0.id == selectedID }
                 } label: { Image(systemName: "minus") }
                     .help("Delete Group").accessibilityLabel("Delete selected group")
                     .disabled(selectedID == nil)
+                if !model.isPro {
+                    ProBadge()
+                    Button("Learn More…") {
+                        dismiss()
+                        DispatchQueue.main.async { model.proPrompt = .appGroups }
+                    }
+                    .buttonStyle(.link)
+                    .help("Application groups need Egron Pro")
+                }
                 Spacer()
             }
             .buttonStyle(.borderless)

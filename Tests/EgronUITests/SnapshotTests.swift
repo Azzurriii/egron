@@ -181,3 +181,25 @@ import EgronCore
         window.orderOut(nil)
     }
 }
+
+/// Egron Pro surfaces: the upgrade sheet, the Settings section unlicensed and licensed, and the Pro badges on the
+/// Traffic screen. Runs only when `EGRON_SNAPSHOT_DIR` is set.
+@MainActor
+@Suite("Pro snapshots") struct ProSnapshotTests {
+    @Test func renderProSurfaces() throws {
+        guard let dir = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DIR"] else { return }
+        let out = URL(fileURLWithPath: dir)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let free = AppModel.preview
+        free.enableLicensing(service: ScriptedLicenseService(), vault: MemoryLicenseVault())
+        let pro = AppModel.preview
+        pro.enableLicensing(service: ScriptedLicenseService(), vault: MemoryLicenseVault(LicenseModelTests.record()))
+        for (scheme, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+            try SnapshotTests.render(ProUpgradeSheet(feature: .blocklists).environment(free), size: CGSize(width: 460, height: 620), appearance: scheme, to: out.appendingPathComponent("pro-sheet-\(name).png"))
+            try SnapshotTests.render(SettingsScreen().environment(free), size: CGSize(width: 640, height: 700), appearance: scheme, to: out.appendingPathComponent("pro-settings-free-\(name).png"))
+            try SnapshotTests.render(SettingsScreen().environment(pro), size: CGSize(width: 640, height: 700), appearance: scheme, to: out.appendingPathComponent("pro-settings-licensed-\(name).png"))
+            free.route = .traffic
+            try SnapshotTests.render(RootView().environment(free), size: CGSize(width: 1280, height: 800), appearance: scheme, to: out.appendingPathComponent("pro-traffic-free-\(name).png"))
+        }
+    }
+}

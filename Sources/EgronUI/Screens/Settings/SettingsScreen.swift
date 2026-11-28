@@ -11,10 +11,13 @@ struct SettingsScreen: View {
     @State private var notice: SettingsNotice?
     @State private var confirmClearHistory = false
     @State private var pendingImport: Data?
+    @State private var upgrade: ProFeature?
+    @State private var confirmRemoveLicense = false
 
     var body: some View {
         Form {
             filterSection
+            if model.licensingEnabled { licenseSection }
             generalSection
             alertsSection
             monitoringSection
@@ -34,6 +37,13 @@ struct SettingsScreen: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This deletes the recorded connections and traffic statistics, and resets the match counts of your rules. Rules, profiles and blocklists are kept. This can’t be undone.")
+        }
+        .sheet(item: $upgrade) { ProUpgradeSheet(feature: $0) }
+        .confirmationDialog("Couldn’t reach Polar", isPresented: $confirmRemoveLicense, titleVisibility: .visible) {
+            Button("Remove from This Mac", role: .destructive) { removeLicenseLocally() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Egron can remove the license from this Mac now, but its device slot stays in use until you free it in Polar’s customer portal.")
         }
         .confirmationDialog("Import rules", isPresented: Binding(get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } }), titleVisibility: .visible) {
             Button("Merge with My Rules") { runImport(.merge) }
@@ -58,6 +68,61 @@ struct SettingsScreen: View {
             }
             .accessibilityElement(children: .combine)
         }
+    }
+
+    // MARK: Egron Pro
+
+    private var licenseSection: some View {
+        Section {
+            if let record = model.license.record {
+                LabeledContent("Egron Pro") {
+                    Text("Active on this Mac").foregroundStyle(Theme.allowed)
+                }
+                LabeledContent("License key") { Text(record.displayKey).font(.egMonoSmall).foregroundStyle(.secondary).textSelection(.enabled) }
+                if let email = record.customerEmail {
+                    LabeledContent("Licensed to") { Text(email).foregroundStyle(.secondary).textSelection(.enabled) }
+                }
+                LabeledContent("This Mac") { Text(record.deviceLabel).foregroundStyle(.secondary) }
+                LabeledContent("Manage devices and receipts") {
+                    HStack {
+                        Button("Customer Portal…") { NSWorkspace.shared.open(EgronStore.customerPortalURL) }
+                        Button("Deactivate", role: .destructive) { deactivateLicense() }.disabled(model.licenseBusy)
+                    }
+                }
+            } else {
+                LabeledContent("Egron Pro") {
+                    Button("Buy Egron Pro…") { NSWorkspace.shared.open(EgronStore.checkoutURL) }
+                }
+                LicenseKeyForm()
+            }
+        } header: {
+            Text("Egron Pro")
+        } footer: {
+            if model.license.record != nil {
+                Text("Deactivating frees this Mac’s slot so you can use the key on another Mac. Egron contacts Polar (api.polar.sh) only to activate and check the license.")
+            } else {
+                Text("Monitoring, alerts, rules and blocking are free. Egron Pro adds profiles, blocklists, long traffic history, rule and application groups, Tidy Up and rules import and export. One purchase, up to 5 Macs.")
+            }
+        }
+    }
+
+    private func allowed(_ feature: ProFeature) -> Bool {
+        if model.isPro { return true }
+        upgrade = feature
+        return false
+    }
+
+    private func deactivateLicense() {
+        Task {
+            do { try await model.deactivateLicense() }
+            catch let error as LicenseError where error.isTransient { confirmRemoveLicense = true }
+            catch { notice = SettingsNotice(title: "Couldn’t deactivate the license", message: error.localizedDescription) }
+        }
+    }
+
+    private func removeLicenseLocally() {
+        do { try model.removeLicenseFromThisMac() }
+        catch { notice = SettingsNotice(title: "Couldn’t remove the license", message: error.localizedDescription) }
     }
 
     // MARK: General
@@ -205,8 +270,9 @@ struct SettingsScreen: View {
         Section {
             LabeledContent("\(model.rules.count) \(model.rules.count == 1 ? "rule" : "rules") in \(model.groups.count) \(model.groups.count == 1 ? "group" : "groups")") {
                 HStack {
-                    Button("Export…") { exportRules() }
-                    Button("Import…") { chooseImportFile() }
+                    ProBadge()
+                    Button("Export…") { if allowed(.rulesTransfer) { exportRules() } }
+                    Button("Import…") { if allowed(.rulesTransfer) { chooseImportFile() } }
                 }
             }
         } header: {

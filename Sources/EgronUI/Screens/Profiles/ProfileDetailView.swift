@@ -166,9 +166,13 @@ struct ProfileDetailView: View {
                         .disabled(newNetwork.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 Button {
+                    guard model.requirePro(.networkSwitching) else { return }
                     model.addCurrentNetwork(to: p.id)
                 } label: {
-                    Label("Add Current Network", systemImage: "plus")
+                    HStack(spacing: Theme.Spacing.s) {
+                        Label("Add Current Network", systemImage: "plus")
+                        ProBadge()
+                    }
                 }
                 .disabled(ssid == nil || (ssid.map { p.wifiNetworks.contains($0) } ?? false))
                 .help(ssid.map { "Add “\($0)” to this profile" } ?? "Not connected to a Wi-Fi network")
@@ -200,7 +204,7 @@ struct ProfileDetailView: View {
 
     private func addTyped(to p: Profile) {
         let name = newNetwork.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
+        guard !name.isEmpty, model.requirePro(.networkSwitching) else { return }
         newNetwork = ""
         guard !p.wifiNetworks.contains(name) else { return }
         edit { $0.wifiNetworks.append(name) }
@@ -282,7 +286,15 @@ struct ProfileDetailView: View {
                     }
                 }
             }
-            Button { showsImporter = true } label: { Label("Import List File…", systemImage: "plus") }
+            Button {
+                guard model.requirePro(.blocklists) else { return }
+                showsImporter = true
+            } label: {
+                HStack(spacing: Theme.Spacing.s) {
+                    Label("Import List File…", systemImage: "plus")
+                    ProBadge()
+                }
+            }
         } header: {
             Text("Blocklists")
         } footer: {

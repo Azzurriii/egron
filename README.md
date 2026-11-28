@@ -27,7 +27,7 @@
 
 Every app on your Mac talks to the network: updates, analytics, sync, ads, things you never asked for. Egron shows you all of it as it happens, and lets you allow or block each connection with rules you can read.
 
-Egron is written in Swift and SwiftUI and filters traffic with Apple's Network Extension framework. Your rules and history stay on your Mac. There is no account and no server.
+Egron is written in Swift and SwiftUI and filters traffic with Apple's Network Extension framework. Your rules and history stay on your Mac. There is no account and no Egron server; the only connection Egron makes for itself is to Polar (api.polar.sh) to activate and check an Egron Pro license.
 
 ## Features
 
@@ -58,9 +58,17 @@ Mac firewalls today are either polished and closed source, or open source and mi
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for building from source, the project layout and how to send changes. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the pieces fit together.
 
+## Free and Pro
+
+Protection is free: the Network Monitor, alerts, rules and blocking, the map, the menu bar and the last 24 hours of traffic.
+
+Egron Pro is a one-time purchase (up to 5 Macs, no subscription, no account) that adds profiles with switching by network, blocklists, traffic history beyond 24 hours and traffic export, extra rule groups, application groups, Tidy Up, and rules import and export. You get a license key by email; paste it in Settings. Losing or removing a license never changes what Egron enforces: existing profiles, blocklists and groups keep working.
+
+Building from source unlocks everything. Buying a license gets you the signed, notarized app with updates, and funds development.
+
 ## Support development
 
-Egron is built by one developer. The most useful things you can do right now are to use it, [report bugs](https://github.com/Azzurriii/egron/issues), and star the repository.
+Egron is built by one developer. Buying Egron Pro is the most direct support. Using it, [reporting bugs](https://github.com/Azzurriii/egron/issues) and starring the repository help too.
 
 ## Credits
 

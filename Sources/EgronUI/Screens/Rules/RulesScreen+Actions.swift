@@ -105,6 +105,7 @@ extension RulesScreen {
     // MARK: Groups
 
     func beginGroupPrompt(_ prompt: GroupPrompt) {
+        if case .new = prompt, !model.requirePro(.ruleGroups) { return }
         if case .rename(let g) = prompt { groupNameDraft = g.name } else { groupNameDraft = "" }
         groupPrompt = prompt
     }
@@ -132,6 +133,7 @@ extension RulesScreen {
     // MARK: Import and export
 
     func chooseImport() {
+        guard model.requirePro(.rulesTransfer) else { return }
         let panel = NSOpenPanel()
         panel.title = "Import Rules"
         panel.message = "Choose a rules file exported from Egron."
@@ -171,6 +173,7 @@ extension RulesScreen {
     }
 
     func exportRules() {
+        guard model.requirePro(.rulesTransfer) else { return }
         let data: Data
         do { data = try model.exportRulesJSON() }
         catch { model.lastError = ModelError(title: "Can’t export rules", message: error.localizedDescription); return }

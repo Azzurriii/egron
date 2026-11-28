@@ -153,13 +153,17 @@ struct RulesScreen: View {
 
     // MARK: Suggestion banner
 
+    func openTidyUp() {
+        if model.requirePro(.tidyUp) { showTidyUp = true }
+    }
+
     @ViewBuilder
     func suggestionBanner(_ suggestions: [UUID: RuleSuggestionKind]) -> some View {
         if !suggestions.isEmpty {
             HStack(spacing: Theme.Spacing.m) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.attention).accessibilityHidden(true)
                 Text(suggestionSummary(suggestions)).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
-                Button("Review…") { showTidyUp = true }
+                Button("Review…") { openTidyUp() }
             }
             .padding(.horizontal, Theme.Spacing.m).padding(.vertical, Theme.Spacing.s)
             .background(Theme.attention.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
@@ -204,7 +208,7 @@ struct RulesScreen: View {
             .help("Filter and sort rules")
         }
         ToolbarItem {
-            Button { showTidyUp = true } label: {
+            Button { openTidyUp() } label: {
                 HStack(spacing: Theme.Spacing.xs) {
                     Image(systemName: "wand.and.sparkles")
                     Text("Tidy Up")

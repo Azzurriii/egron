@@ -90,7 +90,8 @@ public final class AppModel {
     public var selectedBlocklistID: UUID?
     public var selectedCountryCode: String?
     /// Range of the Network Monitor strip and list.
-    public var monitorRange: TrafficRange = .h1
+    /// Ranges longer than 24 hours need Egron Pro; without it any setter falls back to the last 24 hours.
+    public var monitorRange: TrafficRange = .h1 { didSet { if !isRangeAvailable(monitorRange) { monitorRange = .h24 } } }
     /// Network Monitor filters (rule, activity, direction, protocol). Kept here so they survive leaving the screen;
     /// "Show all" in the menu bar sets the rule filter to denied only (`showDeniedInMonitor()`).
     public var monitorFilter = MonitorFilter()
@@ -102,6 +103,12 @@ public final class AppModel {
     public var ruleEditorRequest: RuleEditorRequest?
     /// Set when an operation failed in a way the user should hear about (`RootView` shows it).
     public var lastError: ModelError?
+    /// Egron Pro license state (see `AppModel+License.swift`). `.notRequired` unless the app shell enabled licensing.
+    public internal(set) var license: LicenseState = .notRequired
+    /// True while a license is being activated, re-checked or deactivated.
+    public internal(set) var licenseBusy = false
+    /// Non-nil while the "Egron Pro" sheet is presented for a locked feature (`RootView` presents it).
+    public var proPrompt: ProFeature?
     /// False until persisted state has been loaded (only `live()` models start unloaded).
     public internal(set) var isLoaded = false
     /// Opens (or fronts) the main window so the menu bar and alerts can show it. Installed by `MenuBarLabel`,
@@ -140,6 +147,9 @@ public final class AppModel {
     static let alertSoundInterval: TimeInterval = 2
     /// Reads and changes the system's login-item registration; replaced in tests.
     @ObservationIgnored var loginItem: any LoginItemControlling = SystemLoginItem()
+    /// Activates and re-checks license keys; `nil` when licensing is not enabled (source builds, tests, previews).
+    @ObservationIgnored var licenseService: (any LicenseService)?
+    @ObservationIgnored var licenseVault: (any LicenseVault)?
     @ObservationIgnored var monitorExpansionSeeded = false
     /// Watches the network for automatic profile switching; tests turn it off.
     @ObservationIgnored var watchesNetwork = true

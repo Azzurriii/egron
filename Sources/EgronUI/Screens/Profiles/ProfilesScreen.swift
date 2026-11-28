@@ -123,6 +123,7 @@ struct ProfilesScreen: View {
     // MARK: Actions
 
     private func newProfile() {
+        guard model.requirePro(.profiles) else { return }
         let existing = Set(model.profiles.map(\.name))
         var name = "New Profile"
         var n = 2
@@ -133,6 +134,7 @@ struct ProfilesScreen: View {
     }
 
     private func duplicate(_ id: UUID) {
+        guard model.requirePro(.profiles) else { return }
         guard let copy = model.duplicateProfile(id) else { return }
         model.selectedProfileID = copy.id
         renameRequest = copy.id
