@@ -1,23 +1,48 @@
 import Foundation
 
-/// Reads the addresses out of a DNS response, so a connection made to a bare address can be matched with the name
-/// that was looked up for it. Only the question name and the A / AAAA answers are read; nothing else is kept.
+/// A successful DNS response: the name asked for and the A / AAAA addresses given for it.
+public struct DNSAnswer: Sendable, Hashable {
+    public var id: UInt16
+    public var name: String
+    public var addresses: [String]
+}
+
+/// A DNS query: its transaction ID and the name asked for.
+public struct DNSQuery: Sendable, Hashable {
+    public var id: UInt16
+    public var name: String
+}
+
+/// Minimal DNS message parsing, enough to link a connection to a bare address with the name looked up for it.
 public enum DNSMessage {
-    /// The name that was asked for and the addresses the response gives for it, or `nil` when `data` is not a
-    /// successful response with at least one address. CNAME chains resolve to the name in the question, which is
-    /// the name the application asked for and the one rules are written against.
-    public static func answers(in data: Data) -> (name: String, addresses: [String])? {
+    /// Parses a standard query with one question.
+    public static func query(in data: Data) -> DNSQuery? {
         let bytes = [UInt8](data)
         guard bytes.count >= 12 else { return nil }
         let flags = UInt16(bytes[2]) << 8 | UInt16(bytes[3])
-        // A response (QR), a standard query (opcode 0), not truncated, no error.
+        guard flags & 0x8000 == 0, flags & 0x7800 == 0 else { return nil }
+        guard (Int(bytes[4]) << 8 | Int(bytes[5])) == 1 else { return nil }
+        var offset = 12
+        guard let name = readName(bytes, &offset), DomainName.isValid(name) else { return nil }
+        return DNSQuery(id: UInt16(bytes[0]) << 8 | UInt16(bytes[1]), name: DomainName.normalize(name))
+    }
+
+    /// Parses a successful response with one question and at least one address.
+    ///
+    /// CNAME chains are not followed: the addresses are attributed to the question name, which is the name the
+    /// application asked for and the one rules are written against.
+    public static func answers(in data: Data) -> DNSAnswer? {
+        let bytes = [UInt8](data)
+        guard bytes.count >= 12 else { return nil }
+        let flags = UInt16(bytes[2]) << 8 | UInt16(bytes[3])
+        // QR set, opcode 0 (standard query), not truncated, RCODE 0.
         guard flags & 0x8000 != 0, flags & 0x7800 == 0, flags & 0x0200 == 0, flags & 0x000f == 0 else { return nil }
         let questions = Int(bytes[4]) << 8 | Int(bytes[5]), answerCount = Int(bytes[6]) << 8 | Int(bytes[7])
         guard questions == 1, answerCount > 0 else { return nil }
 
         var offset = 12
         guard let name = readName(bytes, &offset), !name.isEmpty, offset + 4 <= bytes.count else { return nil }
-        offset += 4   // QTYPE, QCLASS
+        offset += 4
 
         var addresses: [String] = []
         for _ in 0..<answerCount {
@@ -31,7 +56,7 @@ public enum DNSMessage {
             offset += length
         }
         guard !addresses.isEmpty, DomainName.isValid(name) else { return nil }
-        return (DomainName.normalize(name), addresses)
+        return DNSAnswer(id: UInt16(bytes[0]) << 8 | UInt16(bytes[1]), name: DomainName.normalize(name), addresses: addresses)
     }
 
     private static func address(type: Int, _ data: ArraySlice<UInt8>) -> String? {
@@ -46,11 +71,11 @@ public enum DNSMessage {
         }
     }
 
-    /// Reads a possibly compressed name starting at `offset` and moves `offset` past it.
+    /// Reads a possibly compressed name and moves `offset` past it.
     private static func readName(_ bytes: [UInt8], _ offset: inout Int) -> String? {
         var labels: [String] = []
         var position = offset
-        var end: Int?          // where reading continues after the first compression pointer
+        var end: Int?
         var jumps = 0
         while true {
             guard position < bytes.count else { return nil }
@@ -84,13 +109,16 @@ public enum DNSMessage {
     }
 }
 
-/// The names recently looked up, by the address they resolved to. Bounded, and entries expire: an address is
-/// only taken to mean a name for a while after that name was resolved to it.
+/// Recently resolved names, keyed by address.
 ///
-/// One address can serve several names (shared hosting, CDNs). The most recent lookup wins, which is the name the
-/// connection that follows was most likely made for; it is an inference, not proof.
+/// Entries are scoped: answers obtained by the system resolver apply to every process, while answers a process
+/// obtained by talking to a DNS server itself only apply to that process's own connections. Otherwise any process
+/// could make an address it controls look like a trusted name for everyone else.
+///
+/// When one address serves several names, the most recent lookup wins. That is an inference, not proof.
 public struct HostNameCache: Sendable {
-    private var entries: [String: (name: String, at: Date)] = [:]
+    private struct Key: Hashable { var address: String; var scope: String? }
+    private var entries: [Key: (name: String, at: Date)] = [:]
     public let capacity: Int
     public let lifetime: TimeInterval
 
@@ -100,10 +128,10 @@ public struct HostNameCache: Sendable {
 
     public var count: Int { entries.count }
 
-    public mutating func record(name: String, addresses: [String], at now: Date = Date()) {
-        for address in addresses { entries[address] = (name, now) }
+    /// Records `name` for `addresses`. A `nil` scope makes the entry visible to every process.
+    public mutating func record(name: String, addresses: [String], at now: Date = Date(), scope: String? = nil) {
+        for address in addresses { entries[Key(address: address, scope: scope)] = (name, now) }
         guard entries.count > capacity else { return }
-        // Full: drop what expired, and if that is not enough, the older half.
         entries = entries.filter { now.timeIntervalSince($0.value.at) < lifetime }
         if entries.count > capacity {
             let cutoff = entries.values.map(\.at).sorted()[entries.count / 2]
@@ -111,8 +139,10 @@ public struct HostNameCache: Sendable {
         }
     }
 
-    public func name(for address: String, at now: Date = Date()) -> String? {
-        guard let hit = entries[address], now.timeIntervalSince(hit.at) < lifetime else { return nil }
-        return hit.name
+    /// The name for `address` as seen by the process identified by `scope`.
+    public func name(for address: String, at now: Date = Date(), scope: String? = nil) -> String? {
+        let candidates = [scope.map { Key(address: address, scope: $0) }, Key(address: address, scope: nil)]
+        let hits = candidates.compactMap { $0.flatMap { entries[$0] } }.filter { now.timeIntervalSince($0.at) < lifetime }
+        return hits.max { $0.at < $1.at }?.name
     }
 }

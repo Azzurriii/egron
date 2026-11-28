@@ -130,7 +130,7 @@ final class MemoryLicenseVault: LicenseVault, @unchecked Sendable {
         let profileCount = m.profiles.count
         await m.revalidateLicenseIfDue()
         #expect(!m.isPro && vault.load() == nil && m.lastError?.title == "Egron Pro license removed")
-        #expect(m.profiles.count == profileCount)   // nothing that exists is touched
+        #expect(m.profiles.count == profileCount)
     }
 
     @Test func deactivationFreesTheSlot() async throws {

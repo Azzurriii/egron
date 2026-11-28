@@ -13,11 +13,9 @@ private final class Flag: @unchecked Sendable {
     func set() { lock.withLock { value = true } }
 }
 
-/// The once-a-second path: the connection list is updated in place, an idle second redraws nothing, and the
-/// monitor keeps its rows where they are while the pointer is over them.
+/// The once-a-second path: connections update in place, an idle second redraws nothing, and the monitor keeps its rows still while the pointer is over them.
 @MainActor
 @Suite("Live updates") struct LiveUpdateTests {
-    /// Deterministic pseudo-random numbers, so a failure can be reproduced.
     struct Generator: RandomNumberGenerator {
         var state: UInt64
         mutating func next() -> UInt64 {
@@ -96,8 +94,8 @@ private final class Flag: @unchecked Sendable {
         let start = Date(timeIntervalSince1970: 1_800_000_003)   // three seconds into a 10-second bucket
         m.clock = { start }
         m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 500, bytesOut: 100))
-        m.secondTick(1)   // publishes the sample
-        m.secondTick(2)   // the rates fall back to zero
+        m.secondTick(1)
+        m.secondTick(2)
         #expect(m.liveInRate == 0 && m.appRates.isEmpty)
 
         let revision = m.trafficRevision
@@ -118,7 +116,6 @@ private final class Flag: @unchecked Sendable {
         m.secondTick(6)
         #expect(fired.isSet && m.trafficRevision == revision + 1)
 
-        // And so is a flow.
         let next = m.trafficRevision
         m.handle(.opened(T.flow(T.browser, host: "late.example", ip: "203.0.113.7")))
         m.secondTick(7)
@@ -144,8 +141,7 @@ private final class Flag: @unchecked Sendable {
         #expect(vm.groups.map(\.title) == ["Browser", "Slack"])
         #expect(vm.groups[1].servers.map(\.title) == ["b.chat.example", "a.chat.example"])
 
-        // Pointer over the list: Slack becomes the most recent app and `a` its most recent server, a new server
-        // and a new app appear. Nothing that was shown moves; the new rows go to the end.
+        // Pointer over the list: a new server and a new app appear; nothing shown moves, new rows go to the end.
         vm.pointer(true, over: .list)
         #expect(vm.holdsRowOrder)
         vm.refresh()
@@ -157,30 +153,26 @@ private final class Flag: @unchecked Sendable {
         vm.refresh()
         #expect(vm.groups.map(\.title) == ["Browser", "Slack", "Finder"])
         #expect(vm.groups[1].servers.map(\.title) == ["b.chat.example", "a.chat.example", "c.chat.example"])
-        // The values are live all the same.
         #expect(vm.rowsByID[a]?.received == 7 && vm.rowsByID[b]?.received == 0)
 
-        // Changing the sort order sorts at once, even while held.
         vm.sortOrder = [KeyPathComparator(\MonitorRow.title)]
         vm.refresh()
         #expect(vm.groups.map(\.title) == ["Browser", "Finder", "Slack"])
         vm.sortOrder = [KeyPathComparator(\MonitorRow.lastSeen, order: .reverse)]
         vm.refresh()
 
-        // From the list to the inspector (to act on a row): the hold is never dropped on the way, however long
-        // the pointer then stays there.
+        // From the list to the inspector: the hold is never dropped on the way.
         vm.holdReleaseDelay = .milliseconds(20)
         vm.pointer(false, over: .list)
         #expect(vm.holdsRowOrder)
         vm.pointer(true, over: .inspector)
         try await Task.sleep(for: .milliseconds(150))
         #expect(vm.holdsRowOrder)
-        m.handle(.traffic(id: site, bytesSent: 1, bytesReceived: 1, at: now.addingTimeInterval(10)))   // Browser is now the most recent
+        m.handle(.traffic(id: site, bytesSent: 1, bytesReceived: 1, at: now.addingTimeInterval(10)))
         m.refreshConnections()
         vm.refresh()
         #expect(vm.groups.map(\.title) == ["Finder", "Slack", "Browser"])
 
-        // Pointer gone from both: after the short delay the rows are sorted by activity again.
         vm.pointer(false, over: .inspector)
         #expect(vm.holdsRowOrder)
         for _ in 0..<200 where vm.holdsRowOrder { try await Task.sleep(for: .milliseconds(10)) }
@@ -205,8 +197,8 @@ private final class Flag: @unchecked Sendable {
         let endpoint = Endpoint(host: "peer.example", ip: "203.0.113.1", port: 8080, transport: .tcp)
         let out = PendingAlert(app: T.slack, endpoint: endpoint)
         queue.enqueue(out)
-        queue.enqueue(PendingAlert(app: T.slack, endpoint: endpoint))                          // same question
-        queue.enqueue(PendingAlert(app: T.slack, endpoint: endpoint, direction: .incoming))    // a different one
+        queue.enqueue(PendingAlert(app: T.slack, endpoint: endpoint))
+        queue.enqueue(PendingAlert(app: T.slack, endpoint: endpoint, direction: .incoming))
         queue.enqueue(PendingAlert(app: T.slack, endpoint: Endpoint(host: "peer.example", ip: "203.0.113.1", port: 8080, transport: .udp)))
         #expect(queue.alerts.count == 3 && queue.alerts[0].attemptCount == 2)
         #expect(queue.resolve(out).count == 2 && queue.alerts.map(\.direction) == [.incoming, .outgoing])
@@ -224,12 +216,10 @@ private final class Flag: @unchecked Sendable {
         // The first connection timed out in the filter: the second one, still held, takes its place.
         m.handle(.alertWithdrawn(id: first.id))
         #expect(m.pendingAlerts.map(\.id) == [second.id, other.id] && m.pendingAlerts[0].attemptCount == 1)
-        // Answering it releases exactly that connection.
         #expect(queue.resolve(second).map(\.id) == [second.id])
         m.handle(.alertWithdrawn(id: other.id))
-        m.handle(.alertWithdrawn(id: UUID()))   // already answered: nothing to do
+        m.handle(.alertWithdrawn(id: UUID()))
         #expect(m.pendingAlerts.isEmpty)
-        // A withdrawn alert can be asked again later.
         m.enqueueAlert(first)
         #expect(m.pendingAlerts.count == 1)
     }
@@ -259,8 +249,7 @@ private final class Flag: @unchecked Sendable {
         let p = AlertPanelController.alertTopLeft(size: size, in: visible)
         #expect(p.x + size.width / 2 == visible.midX)
         #expect(p.y == visible.maxY - 144)                       // three tenths of the 480 free points above
-        #expect(p.y - size.height > visible.minY)                // room below to grow
-        // Taller than the screen: flush with the top.
+        #expect(p.y - size.height > visible.minY)
         #expect(AlertPanelController.alertTopLeft(size: NSSize(width: 464, height: 1200), in: visible).y == visible.maxY)
     }
 }

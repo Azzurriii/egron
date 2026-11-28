@@ -2,7 +2,6 @@ import Foundation
 
 public enum BlocklistEntryKind: String, Sendable, Codable, Hashable {
     case host, domain, ip, cidr
-    /// "Host", "Domain + subdomains", "IP", "CIDR"
     public var title: String {
         switch self { case .host: "Host"; case .domain: "Domain + subdomains"; case .ip: "IP"; case .cidr: "CIDR" }
     }
@@ -10,7 +9,6 @@ public enum BlocklistEntryKind: String, Sendable, Codable, Hashable {
 
 /// One line of a blocklist: `host.example`, `*.domain.example` (domain and all subdomains), an IP, or a CIDR.
 public struct BlocklistEntry: Sendable, Hashable, Codable {
-    /// The entry as written, normalised (lowercase).
     public let value: String
     public let kind: BlocklistEntryKind
 
@@ -46,9 +44,8 @@ public struct BlocklistEntry: Sendable, Hashable, Codable {
     }
 }
 
-/// Where a list came from. Egron only has lists the user imports from a file on this Mac; nothing is downloaded.
+/// Where a list came from. Lists are imported from a file on this Mac; nothing is downloaded.
 public enum BlocklistSource: Sendable, Hashable, Codable {
-    /// A local file the user imported. Read as data only; the entries are copied into Egron's database.
     case imported(path: String)
 }
 
@@ -60,14 +57,12 @@ public enum BlocklistStatus: String, Sendable, Hashable, Codable {
 public struct Blocklist: Sendable, Codable, Hashable, Identifiable {
     public var id: UUID
     public var name: String
-    /// Longer description for the inspector.
     public var summary: String
     public var source: BlocklistSource
     public var isEnabled: Bool
     public var entries: [BlocklistEntry]
     /// Connections this list blocked since local midnight (`AppModel` resets it when the day changes).
     public var blockedToday: Int
-    /// When the entries were last read from the file.
     public var updatedAt: Date
     public var sortOrder: Int
 
@@ -77,21 +72,17 @@ public struct Blocklist: Sendable, Codable, Hashable, Identifiable {
         self.entries = entries; self.blockedToday = blockedToday; self.updatedAt = updatedAt; self.sortOrder = sortOrder
     }
 
-    /// Number of entries (the engine evaluates all of them).
     public var entryCount: Int { entries.count }
 
     public var status: BlocklistStatus { isEnabled ? .on : .off }
 
-    /// "Imported file"
     public var sourceDescription: String {
         switch source { case .imported: "Imported file" }
     }
-    /// The file the list was imported from.
     public var location: String {
         switch source { case .imported(let p): p }
     }
 
-    /// "Domains, IPs", "Domains, CIDR"
     public var containedKinds: String {
         var seen: [String] = []
         for e in entries {
@@ -130,11 +121,9 @@ public struct BlocklistIndex: Sendable {
     public struct Hit: Sendable, Hashable {
         public var listID: UUID
         public var entry: String
-        /// Specificity of the matching entry, comparable with rule specificity.
         public var specificity: Specificity
     }
 
-    /// The most specific entry matching a host name and/or address.
     public func match(host: String?, ip: String?) -> Hit? {
         var best: Hit?
         func consider(_ s: Source, _ spec: Specificity) {

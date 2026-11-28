@@ -5,11 +5,9 @@ public enum OperatingMode: String, Sendable, Codable, CaseIterable, Hashable, Id
     case alert, silentAllow, silentDeny
 
     public var id: String { rawValue }
-    /// "Alert", "Silent Allow", "Silent Deny"
     public var title: String {
         switch self { case .alert: "Alert"; case .silentAllow: "Silent Allow"; case .silentDeny: "Silent Deny" }
     }
-    /// "Alert Mode", "Silent Allow", "Silent Deny"
     public var longTitle: String { self == .alert ? "Alert Mode" : title }
     public var summary: String {
         switch self {
@@ -18,11 +16,9 @@ public enum OperatingMode: String, Sendable, Codable, CaseIterable, Hashable, Id
         case .silentDeny: "Deny unknown connections silently and log them. Only connections with an Allow rule go through."
         }
     }
-    /// The verdict applied when no rule matches.
     public var defaultAction: RuleAction {
         switch self { case .alert: .ask; case .silentAllow: .allow; case .silentDeny: .deny }
     }
-    /// SF Symbol for the mode.
     public var symbolName: String {
         switch self { case .alert: "bell.badge"; case .silentAllow: "checkmark.circle"; case .silentDeny: "xmark.circle" }
     }
@@ -35,7 +31,6 @@ public enum IncomingDefault: String, Sendable, Codable, CaseIterable, Hashable {
     public var action: RuleAction { self == .allow ? .allow : .deny }
 }
 
-/// The network the Mac is on, used for automatic profile switching.
 public struct NetworkContext: Sendable, Hashable, Codable {
     public var ssid: String?
     public var isEthernet: Bool
@@ -46,13 +41,10 @@ public struct NetworkContext: Sendable, Hashable, Codable {
 public struct Profile: Sendable, Codable, Hashable, Identifiable {
     public var id: UUID
     public var name: String
-    /// SF Symbol name.
     public var symbolName: String
     public var mode: OperatingMode
     public var incomingDefault: IncomingDefault
-    /// Activate when joining one of these Wi-Fi networks.
     public var wifiNetworks: [String]
-    /// Activate when the Mac is on Ethernet.
     public var activatesOnEthernet: Bool
     /// Used when no profile matches the network.
     public var isFallback: Bool
@@ -71,7 +63,6 @@ public struct Profile: Sendable, Codable, Hashable, Identifiable {
         self.enabledGroupIDs = enabledGroupIDs; self.enabledBlocklistIDs = enabledBlocklistIDs; self.sortOrder = sortOrder
     }
 
-    /// "Wi-Fi “Home-5G”, “Home-2.4”", "Fallback for unknown networks", "Manual only, Silent Deny"
     public var subtitle: String {
         var parts: [String] = []
         if autoSwitch, !wifiNetworks.isEmpty { parts.append("Wi-Fi " + wifiNetworks.map { "“\($0)”" }.joined(separator: ", ")) }
@@ -90,8 +81,7 @@ public struct Profile: Sendable, Codable, Hashable, Identifiable {
 }
 
 public enum ProfileSwitcher {
-    /// Picks the profile for a network: first auto-switching profile that matches, else the fallback, else `nil`
-    /// (meaning "keep the current profile"). Pure function.
+    /// First auto-switching profile that matches the network, else the fallback, else `nil` (keep the current profile).
     public static func select(from profiles: [Profile], for network: NetworkContext) -> Profile? {
         let ordered = profiles.sorted { $0.sortOrder < $1.sortOrder }
         return ordered.first { $0.matches(network) } ?? ordered.first { $0.isFallback }

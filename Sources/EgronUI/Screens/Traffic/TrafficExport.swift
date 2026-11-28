@@ -3,7 +3,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 import EgronCore
 
-/// What can be exported from the Traffic screen. Every export is built from the report on screen.
 enum TrafficExportKind: CaseIterable, Identifiable {
     case seriesCSV, applicationsCSV, destinationsCSV, reportJSON
     var id: Self { self }
@@ -44,9 +43,6 @@ enum TrafficExporter {
         return "Egron-traffic-\(report.range.label)\(app)-\(kind.fileSuffix).\(kind.fileExtension)"
     }
 
-    // MARK: CSV
-
-    /// RFC 4180 field quoting.
     static func field(_ s: String) -> String {
         s.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }) ? "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : s
     }
@@ -71,8 +67,6 @@ enum TrafficExporter {
         for c in r.countries { s += row(["country", c.country, c.countryCode, String(c.connections), String(c.denied)]) }
         return s
     }
-
-    // MARK: JSON
 
     nonisolated private struct Document: Encodable, Sendable {
         struct Totals: Encodable, Sendable { let bytesIn: UInt64, bytesOut: UInt64, connections: Int, denied: Int }
@@ -104,8 +98,6 @@ enum TrafficExporter {
         encoder.dateEncodingStrategy = .iso8601
         return try encoder.encode(doc)
     }
-
-    // MARK: Save panel
 
     /// Asks where to save, then writes. Returns an error to show (nil when saved or cancelled).
     static func save(_ kind: TrafficExportKind, report: TrafficReport) -> ModelError? {

@@ -2,12 +2,10 @@ import SwiftUI
 import AppKit
 import EgronCore
 
-/// The hierarchical connection list: expandable group rows with server rows underneath.
 struct MonitorTable: View {
     @Environment(AppModel.self) private var model
     @Bindable var vm: MonitorViewModel
     @Binding var showInspector: Bool
-    /// Width of the table; Location is dropped when there is no room for it (inspector open at the minimum window size).
 
     var body: some View {
         Table(of: MonitorRow.self, selection: selection, sortOrder: $vm.sortOrder) {
@@ -66,7 +64,6 @@ struct MonitorTable: View {
         .accessibilityLabel("Connections")
     }
 
-    /// Group rows and server rows share one selection; server selection is the model's `selectedConnectionID`.
     private var selection: Binding<String?> {
         Binding(
             get: { model.selectedConnectionID ?? vm.selectedGroupID },

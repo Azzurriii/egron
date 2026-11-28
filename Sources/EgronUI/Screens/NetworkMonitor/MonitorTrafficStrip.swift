@@ -1,7 +1,6 @@
 import SwiftUI
 import EgronCore
 
-/// Live In/Out rates, the time-range picker and the traffic chart.
 struct MonitorTrafficStrip: View {
     @Environment(AppModel.self) private var model
 

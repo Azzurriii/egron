@@ -2,7 +2,6 @@ import SwiftUI
 import AppKit
 import EgronCore
 
-/// Inspector content: the selected server, the selected group, or an empty state.
 struct MonitorInspector: View {
     @Environment(AppModel.self) private var model
     let vm: MonitorViewModel
@@ -123,7 +122,6 @@ private struct GroupInspector: View {
                     }
                 }
                 if let app = group.app {
-                    // The same app-wide rule the Applications screen makes, asked for with the same confirmation.
                     HStack(spacing: Theme.Spacing.s) {
                         Button("Allow All…") { vm.appDecision = AppDecisionRequest(app: app, action: .allow) }.frame(maxWidth: .infinity)
                         Button("Deny All…") { vm.appDecision = AppDecisionRequest(app: app, action: .deny) }.frame(maxWidth: .infinity)

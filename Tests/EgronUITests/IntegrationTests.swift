@@ -56,7 +56,7 @@ private final class Counter: @unchecked Sendable {
 
 @MainActor
 @Suite("Integration") struct IntegrationTests {
-    // MARK: Navigation
+    // MARK: - Navigation
 
     @Test func navigateWithSearchKeepsTheTermAndPlainNavigationClearsIt() {
         let m = AppModel.preview
@@ -66,7 +66,7 @@ private final class Counter: @unchecked Sendable {
         m.select(.rules)
         #expect(m.route == .rules && m.searchText == "")
         m.searchText = "x"
-        m.select(.rules)   // same section: the field is left alone
+        m.select(.rules)
         #expect(m.searchText == "x")
         m.navigate(to: .traffic)
         #expect(m.searchText == "")
@@ -93,7 +93,7 @@ private final class Counter: @unchecked Sendable {
         #expect(m.connectionsInRange(m.monitorRange).filter(m.monitorFilter.accepts).map(\.endpoint.host) == ["ads.tracker.example"])
     }
 
-    // MARK: Verdicts follow the configuration
+    // MARK: - Verdicts follow the configuration
 
     @Test func decidingAServerChangesItsVerdictAtOnceAndTheAppsOthersInTheBackground() async throws {
         let m = try evaluatingModel()
@@ -103,10 +103,9 @@ private final class Counter: @unchecked Sendable {
         let wss = m.connections.first { $0.endpoint.host == "wss.chat.example" }!
         let rule = m.setDecision(.deny, for: wss)!
         #expect(m.connection(id: wss.id)?.verdict.action == .deny && m.connection(id: wss.id)?.verdict.matchedRuleID == rule.id)
-        #expect(m.connections.first { $0.endpoint.host == "files.chat.example" }?.verdict.action == .allow)   // unaffected
+        #expect(m.connections.first { $0.endpoint.host == "files.chat.example" }?.verdict.action == .allow)
         #expect(m.matchedRule(for: m.connection(id: wss.id)!).ruleID == rule.id)
 
-        // An app-wide rule reaches the other flows through the coalesced re-evaluation.
         m.setAppWideDecision(.deny, for: T.slack)
         await m.settleVerdicts()
         #expect(m.connections.allSatisfy { $0.verdict.action == .deny })
@@ -123,8 +122,7 @@ private final class Counter: @unchecked Sendable {
         m.deleteRule(rule.id)
         await m.settleVerdicts()
         let v = m.connections[0].verdict
-        #expect(v.action == .deny && v.matchedRuleID == nil && !v.isExplicit)   // never "ask" in a record
-        // Turning the filter off must not rewrite history.
+        #expect(v.action == .deny && v.matchedRuleID == nil && !v.isExplicit)
         m.setAppWideDecision(.allow, for: T.slack)
         await m.settleVerdicts()
         #expect(m.connections[0].verdict.action == .allow)
@@ -153,7 +151,7 @@ private final class Counter: @unchecked Sendable {
         #expect(m.connections.map(\.verdict) == before)
     }
 
-    // MARK: Profiles
+    // MARK: - Profiles
 
     @Test func exactlyOneProfileIsTheFallback() {
         let m = AppModel.preview
@@ -170,7 +168,6 @@ private final class Counter: @unchecked Sendable {
         back.isFallback = true
         m.updateProfile(back)
         #expect(m.profiles.filter(\.isFallback).map(\.name) == ["Default"])
-        // The fallback and the active profile cannot be deleted.
         #expect(m.deletionBlocker(for: m.profiles.first { $0.id == first.id }!) != nil && !m.deleteProfile(first.id))
         #expect(m.deleteProfile(other.id) && m.profiles.count == 1)
     }
@@ -199,11 +196,11 @@ private final class Counter: @unchecked Sendable {
     @Test func menuBarModeSurvivesProfileSaves() {
         let m = AppModel.preview
         m.setMode(.silentDeny)   // chosen in the menu bar; the profile still says Alert
-        m.addGroup(name: "Dev")   // saves the active profile
+        m.addGroup(name: "Dev")
         m.setBlocklist(UUID(), enabled: true, in: m.activeProfileID!)
         #expect(m.mode == .silentDeny)
         var p = m.activeProfile!
-        p.mode = .silentAllow   // editing the profile's own mode does change it
+        p.mode = .silentAllow
         m.updateProfile(p)
         #expect(m.mode == .silentAllow)
     }
@@ -222,7 +219,6 @@ private final class Counter: @unchecked Sendable {
         m.switchProfile(fallback)
         m.networkChanged(NetworkContext(ssid: "Cafe"))
         #expect(m.activeProfileID == fallback)
-        // A real change to a known network switches; a change to an unknown one falls back.
         m.networkChanged(NetworkContext(ssid: "Home-5G"))
         #expect(m.activeProfileID == home.id)
         m.networkChanged(NetworkContext(ssid: "Elsewhere"))
@@ -235,7 +231,7 @@ private final class Counter: @unchecked Sendable {
         #expect(WiFiNameAccess.from(.denied) == .denied && WiFiNameAccess.from(.restricted) == .denied)
         let m = AppModel.preview
         #expect(m.wifiNameAccess == .notDetermined)
-        m.requestWiFiNameAccess()   // no watcher in a preview model: nothing is requested
+        m.requestWiFiNameAccess()
         #expect(m.wifiNameAccess == .notDetermined)
     }
 
@@ -251,7 +247,7 @@ private final class Counter: @unchecked Sendable {
         #expect(m.connections[0].verdict == observed.verdict)
     }
 
-    // MARK: Applications
+    // MARK: - Applications
 
     @Test func applicationSummariesCountGroupRulesAndVerdicts() {
         let m = T.model()
@@ -296,7 +292,7 @@ private final class Counter: @unchecked Sendable {
         #expect(m.deleteAppGroup(empty.id, deletingRules: false))
     }
 
-    // MARK: Alerts
+    // MARK: - Alerts
 
     @Test func savingTheEditorAnswersTheAlertAndItsFoldedDuplicates() async throws {
         let backend = RecordingBackend()
@@ -310,11 +306,9 @@ private final class Counter: @unchecked Sendable {
         m.presentNewRuleEditor(for: alert, decision: AlertDecision(action: .allow))
         var request = m.ruleEditorRequest!
         #expect(request.alert?.id == alert.id)
-        // Cancelling leaves the alert pending.
         m.dismissRuleEditor()
         #expect(m.pendingAlerts.count == 1 && m.rules.isEmpty && backend.resolved.isEmpty)
 
-        // Committing resolves it, with the action of the rule as edited, and creates exactly one rule.
         m.presentNewRuleEditor(for: alert)
         request = m.ruleEditorRequest!
         request.rule.action = .deny
@@ -340,10 +334,8 @@ private final class Counter: @unchecked Sendable {
         // a and b share chat.example for Slack: one rule. The browser gets its own.
         #expect(m.rules.count == 2 && m.rules.allSatisfy { $0.action == .allow })
         #expect(Set(m.rules.map(\.sortOrder)).count == 2)
-        // Every held connection is released, the folded duplicate included.
         #expect(Set(backend.resolved.map(\.alert.id)) == Set([a, b, aAgain, c].map(\.id)))
 
-        // Answering the same targets again does not add identical rules.
         for x in [PendingAlert(app: T.slack, endpoint: a.endpoint), PendingAlert(app: T.browser, endpoint: c.endpoint)] { m.enqueueAlert(x) }
         await m.resolveAllAlerts(decision: AlertDecision(action: .allow, serverScope: .domain))
         #expect(m.rules.count == 2 && m.pendingAlerts.isEmpty)
@@ -358,7 +350,6 @@ private final class Counter: @unchecked Sendable {
         m.enqueueAlert(a)
         #expect(m.pendingAlerts.count == 1)
 
-        // Switching alerts off answers what is waiting, and nothing queues afterwards.
         m.updateSettings { $0.showAlerts = false }
         m.enqueueAlert(b)
         #expect(m.pendingAlerts.isEmpty && m.rules.isEmpty)
@@ -384,7 +375,6 @@ private final class Counter: @unchecked Sendable {
         #expect(m.lastError == nil)   // told once while the queue stays full
         for _ in 0..<200 where backend.resolved.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
         #expect(backend.resolved.count == 3 && backend.resolved.allSatisfy { $0.decision.action == .deny && $0.decision.origin == .queueFull })
-        // Room again, then full again: a new notice.
         await m.resolveAlert(waiting[0], decision: AlertDecision(action: .allow, remember: .once))
         m.enqueueAlert(alert(6)); m.enqueueAlert(alert(7))
         #expect(m.lastError != nil && m.lastError?.id != first)
@@ -408,23 +398,23 @@ private final class Counter: @unchecked Sendable {
         m.alertSound = { plays.bump() }
         let ep = Endpoint(host: "wss.chat.example", ip: "203.0.113.1", port: 443, transport: .tcp)
         m.enqueueAlert(PendingAlert(app: T.slack, endpoint: ep))
-        #expect(plays.value == 0)   // setting is off by default
+        #expect(plays.value == 0)
         m.updateSettings { $0.playAlertSound = true }
-        m.enqueueAlert(PendingAlert(app: T.slack, endpoint: ep))   // folded into the queued alert: not new
+        m.enqueueAlert(PendingAlert(app: T.slack, endpoint: ep))
         #expect(plays.value == 0)
         m.enqueueAlert(PendingAlert(app: T.browser, endpoint: ep))
         #expect(plays.value == 1)
         m.enqueueAlert(PendingAlert(app: T.slack, endpoint: Endpoint(host: "burst.example", ip: "203.0.113.7", port: 443, transport: .tcp)))
-        #expect(plays.value == 1)   // a burst of new alerts plays the sound once
+        #expect(plays.value == 1)
         m.lastAlertSoundAt = .distantPast
         m.enqueueAlert(PendingAlert(app: T.slack, endpoint: Endpoint(host: "later.example", ip: "203.0.113.8", port: 443, transport: .tcp)))
-        #expect(plays.value == 2)   // and again once the burst is over
+        #expect(plays.value == 2)
         m.updateSettings { $0.showAlerts = false }
         m.enqueueAlert(PendingAlert(app: T.browser, endpoint: Endpoint(host: "other.example", ip: "203.0.113.9", port: 443, transport: .tcp)))
-        #expect(plays.value == 2)   // alerts off: nothing is asked, nothing plays
+        #expect(plays.value == 2)
     }
 
-    // MARK: Blocklists
+    // MARK: - Blocklists
 
     @Test func importingTheSameFileAgainRefreshesTheList() async throws {
         let m = AppModel.preview
@@ -437,7 +427,6 @@ private final class Counter: @unchecked Sendable {
         let second = try await m.importBlocklist(url: url)
         #expect(second.id == first.id && m.blocklists.count == 1)
         #expect(m.blocklists[0].entries.map(\.value) == ["ads.example", "new.example", "more.example"] && !m.blocklists[0].isEnabled)
-        // Overlapping imports of one file also yield one list.
         let other = FileManager.default.temporaryDirectory.appendingPathComponent("egron-\(UUID().uuidString).txt")
         try "a.example\n".write(to: other, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: other) }
@@ -472,13 +461,13 @@ private final class Counter: @unchecked Sendable {
         let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
         m.resetDailyCounters(now: noon)
         m.blocklists[0].blockedToday = 7
-        m.resetDailyCounters(now: noon.addingTimeInterval(3 * 3600))   // same day
+        m.resetDailyCounters(now: noon.addingTimeInterval(3 * 3600))
         #expect(m.blocklists[0].blockedToday == 7)
-        m.resetDailyCounters(now: noon.addingTimeInterval(13 * 3600))   // after midnight
+        m.resetDailyCounters(now: noon.addingTimeInterval(13 * 3600))
         #expect(m.blocklists[0].blockedToday == 0 && m.dirtyBlocklistIDs.contains(m.blocklists[0].id))
         m.blocklists[0].blockedToday = 3
         m.clock = { noon.addingTimeInterval(14 * 3600) }
-        m.secondTick(1)   // the tick checks too
+        m.secondTick(1)
         #expect(m.blocklists[0].blockedToday == 3)
         m.clock = { noon.addingTimeInterval(40 * 3600) }
         m.secondTick(2)
@@ -509,7 +498,7 @@ private final class Counter: @unchecked Sendable {
         await nextDay.stop()
     }
 
-    // MARK: Settings
+    // MARK: - Settings
 
     @Test func launchAtLoginIsOwnedByTheModel() {
         let m = AppModel.preview
@@ -517,11 +506,9 @@ private final class Counter: @unchecked Sendable {
         m.loginItem = login
         m.updateSettings { $0.launchAtLogin = true }
         #expect(m.settings.launchAtLogin && login.status == .enabled && m.loginItemStatus == .enabled)
-        // The user removes the item in System Settings: the stored preference follows.
         login.status = .disabled
         m.syncLoginItem()
         #expect(!m.settings.launchAtLogin)
-        // A failure is reported and the setting stays what the system reports.
         login.failure = CocoaError(.fileWriteNoPermission)
         m.updateSettings { $0.launchAtLogin = true }
         #expect(!m.settings.launchAtLogin && m.lastError != nil)
@@ -547,7 +534,7 @@ private final class Counter: @unchecked Sendable {
         #expect(!m.trafficReport(range: .h24).countries.isEmpty)
     }
 
-    // MARK: Caches
+    // MARK: - Caches
 
     @Test func suggestionsAreAnalysedOncePerRulesRevision() {
         let m = AppModel.preview
@@ -558,7 +545,7 @@ private final class Counter: @unchecked Sendable {
         _ = m.ruleSuggestions; _ = m.suggestion(for: rule)
         let afterFirst = calls.value
         _ = m.explanation(for: rule); _ = m.explanation(for: rule)
-        #expect(calls.value == afterFirst + 1)   // one explanation, then cached
+        #expect(calls.value == afterFirst + 1)
         _ = m.ruleSuggestions
         #expect(calls.value == afterFirst + 1)
         m.addRule(Rule(action: .deny, condition: RuleCondition(app: .app(T.browser.ref())), groupID: m.defaultGroup!.id))

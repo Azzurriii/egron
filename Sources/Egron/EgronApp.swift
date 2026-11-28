@@ -10,7 +10,7 @@ struct EgronApp: App {
     @State private var model = AppRuntime.shared.model
 
     var body: some Scene {
-        // Main window. `WindowGroup(id:)` so the menu bar and alerts can reopen it.
+        // Identified so the menu bar and alerts can reopen it.
         WindowGroup("Egron", id: AppRuntime.mainWindowID) {
             RootView()
                 .environment(model)
@@ -46,7 +46,7 @@ struct EgronApp: App {
     }
 }
 
-/// Process-wide objects: the model and the alert panel live as long as the process, independent of any window.
+/// Objects that live as long as the process, independent of any window.
 @MainActor
 final class AppRuntime {
     static let mainWindowID = "main"
@@ -88,7 +88,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// ⌘N new rule, ⌘F search, ⌘1…⌘7 sections.
 struct EgronCommands: Commands {
     let model: AppModel
 

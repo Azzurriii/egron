@@ -1,8 +1,6 @@
 import SwiftUI
 import EgronCore
 
-/// Where connections go: an offline world map (outlines from `model.worldMap`), pins sized by connection count,
-/// optional arcs from "You", and a side panel with the selected country and all countries.
 struct MapScreen: View {
     @Environment(AppModel.self) private var model
     @AppStorage("map.range") private var range: TrafficRange = .h24
@@ -32,8 +30,6 @@ struct MapScreen: View {
                     .inspectorColumnWidth(min: 280, ideal: 300, max: 420)
             }
     }
-
-    // MARK: Content
 
     @ViewBuilder
     private func content(aggregate: MapAggregate, hasLocations: Bool, selected: String?, rows: [Connection]) -> some View {
@@ -86,7 +82,6 @@ struct MapScreen: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
     }
 
-    /// Legend under the map.
     private func footer(hasHome: Bool) -> some View {
         HStack(spacing: Theme.Spacing.l) {
             if hasHome && showLines {
@@ -103,8 +98,6 @@ struct MapScreen: View {
     private func subtitle(countries n: Int) -> String {
         "\(range.title), \(n) \(n == 1 ? "country" : "countries"), locations are approximate"
     }
-
-    // MARK: Toolbar
 
     @ToolbarContentBuilder
     private func toolbar(aggregate: MapAggregate) -> some ToolbarContent {
@@ -144,7 +137,6 @@ struct MapScreen: View {
         }
     }
 
-    /// Applications that connected to a located destination, for the application filter.
     private var locatedApps: [AppIdentity] {
         var seen = Set<String>()
         var apps: [AppIdentity] = []
@@ -152,8 +144,6 @@ struct MapScreen: View {
         for c in model.connections where c.endpoint.geo.map({ !$0.isLocal }) ?? false && seen.insert(c.app.id).inserted { apps.append(c.app) }
         return apps.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
-
-    // MARK: Helpers
 
     private func selectedRows(_ code: String?) -> [Connection] {
         guard let code else { return [] }

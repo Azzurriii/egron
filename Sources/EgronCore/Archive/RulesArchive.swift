@@ -1,7 +1,6 @@
 import Foundation
 
-/// The JSON format for exporting and importing rules. Importing is pure data decoding plus validation:
-/// nothing in the file is ever executed, fetched or resolved.
+/// JSON format for exporting and importing rules. Import only decodes and validates data; nothing in the file is executed, fetched or resolved.
 public struct RulesArchive: Codable, Sendable, Equatable {
     public static let currentVersion = 1
     public static let maxBytes = 20 * 1024 * 1024
@@ -67,8 +66,7 @@ public enum RuleValidator {
     }
 }
 
-/// Reads blocklist files as data: one entry per line, `#` comments, optional hosts-file format
-/// (`0.0.0.0 domain`). Lines that are not a host, `*.domain`, IP or CIDR are counted as rejected, never executed.
+/// Reads blocklist files as data: one entry per line, `#` comments, optional hosts-file format. Invalid lines are counted as rejected, never executed.
 public enum BlocklistParser {
     public struct Result: Sendable {
         public var entries: [BlocklistEntry]
@@ -84,7 +82,6 @@ public enum BlocklistParser {
             if let hash = line.firstIndex(of: "#") { line = line[..<hash] }
             let fields = line.split(whereSeparator: { $0 == " " || $0 == "\t" })
             guard !fields.isEmpty else { continue }
-            // hosts-file format: "0.0.0.0 ads.example" or "127.0.0.1 ads.example"
             let candidate: Substring
             if fields.count >= 2, ["0.0.0.0", "127.0.0.1", "::1", "::"].contains(String(fields[0])) { candidate = fields[1] }
             else if fields.count == 1 { candidate = fields[0] }

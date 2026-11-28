@@ -1,7 +1,6 @@
 import SwiftUI
 import EgronCore
 
-/// Inspector for the selected application: identity, traffic, its rules, application groups and recent connections.
 struct ApplicationInspector: View {
     @Environment(AppModel.self) private var model
     let app: ApplicationSummary?
@@ -19,7 +18,7 @@ struct ApplicationInspector: View {
         }
     }
 
-    // MARK: Content
+    // MARK: - Content
 
     private func content(_ summary: ApplicationSummary) -> some View {
         let app = summary.app
@@ -53,7 +52,7 @@ struct ApplicationInspector: View {
         }
     }
 
-    // MARK: Identity
+    // MARK: - Identity
 
     private func identity(_ app: AppIdentity) -> some View {
         SectionCard("Identity") {
@@ -79,7 +78,7 @@ struct ApplicationInspector: View {
         }
     }
 
-    // MARK: Traffic
+    // MARK: - Traffic
 
     private func traffic(_ s: ApplicationSummary) -> some View {
         SectionCard("Traffic") {
@@ -93,7 +92,7 @@ struct ApplicationInspector: View {
         }
     }
 
-    // MARK: Rules
+    // MARK: - Rules
 
     private func rulesCard(_ app: AppIdentity, rules: [Rule]) -> some View {
         SectionCard("Rules") {
@@ -146,7 +145,7 @@ struct ApplicationInspector: View {
         return parts.joined(separator: ", ")
     }
 
-    // MARK: Groups
+    // MARK: - Groups
 
     private func groupsCard(_ app: AppIdentity) -> some View {
         SectionCard("Application Groups", accessory: {
@@ -175,7 +174,7 @@ struct ApplicationInspector: View {
             })
     }
 
-    // MARK: Recent connections
+    // MARK: - Recent connections
 
     private func connectionsCard(_ app: AppIdentity, recent: [Connection]) -> some View {
         SectionCard("Recent Connections") {

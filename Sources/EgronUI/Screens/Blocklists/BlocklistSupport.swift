@@ -2,8 +2,6 @@ import SwiftUI
 import AppKit
 import EgronCore
 
-// MARK: - Display helpers
-
 extension Blocklist {
     /// "Local file" (also the sort key of the Source column).
     var sourceTitle: String {
@@ -16,11 +14,9 @@ extension Blocklist {
     var statusTone: TagLabel.Tone {
         switch status { case .on: .success; case .off: .neutral }
     }
-    /// The file behind an imported list.
     var importedFileURL: URL? {
         if case .imported(let path) = source { URL(fileURLWithPath: path) } else { nil }
     }
-    /// When the entries were last read from the file.
     var updatedText: String { Formatting.shortDate(updatedAt) }
 }
 
@@ -37,10 +33,7 @@ enum BlocklistKindsCache {
     }
 }
 
-// MARK: - Model glue
-
 extension AppModel {
-    /// Toggle binding for a list's global on/off switch.
     func blocklistEnabledBinding(_ id: UUID) -> Binding<Bool> {
         Binding(get: { self.blocklists.first { $0.id == id }?.isEnabled ?? false },
                 set: { newValue in
@@ -48,8 +41,7 @@ extension AppModel {
                 })
     }
 
-    /// Opens the rule editor with an allow rule for `query` that is marked as an exception to `list`.
-    /// The rule is only stored when the user saves the editor.
+    /// Opens the rule editor with an allow rule for `query`, marked as an exception to `list`. Stored only on Save.
     func presentBlocklistException(for list: Blocklist, query: String) {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard let group = defaultGroup else {
@@ -68,10 +60,7 @@ extension AppModel {
     }
 }
 
-// MARK: - File panels
-
 @MainActor enum BlocklistFiles {
-    /// Lets the user pick one or more local text files. Nothing is read here.
     static func chooseFiles() -> [URL] {
         let panel = NSOpenPanel()
         panel.title = "Import Blocklist"
@@ -83,7 +72,6 @@ extension AppModel {
         return panel.runModal() == .OK ? panel.urls : []
     }
 
-    /// Asks where to save, then writes the list's entries, one per line, through the model.
     static func exportEntries(of list: Blocklist, model: AppModel) {
         let panel = NSSavePanel()
         panel.title = "Export Entries"

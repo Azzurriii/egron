@@ -1,10 +1,8 @@
 import Foundation
 import os
 
-/// The Public Suffix List (publicsuffix.org): the names under which unrelated parties register their own domains
-/// ("com", "co.uk", "github.io"). It tells where a host's registrable domain begins, so that "any server in ..."
-/// never means a whole registry or a whole hosting provider. Parsed from the list's own text format; both of its
-/// sections (ICANN and private) are used.
+/// The Public Suffix List (publicsuffix.org): names under which unrelated parties register domains (`co.uk`, `github.io`).
+/// It keeps "any server in ..." from covering a whole registry or hosting provider.
 public struct PublicSuffixList: Sendable {
     private var exact: Set<String> = []
     /// "*.ck" is stored as "ck": every name directly under it is a public suffix.
@@ -12,7 +10,6 @@ public struct PublicSuffixList: Sendable {
     /// "!www.ck": not a suffix although a wildcard says so.
     private var exceptions: Set<String> = []
 
-    /// Number of rules read.
     public var count: Int { exact.count + wildcards.count + exceptions.count }
     public var isEmpty: Bool { count == 0 }
 
@@ -37,8 +34,7 @@ public struct PublicSuffixList: Sendable {
 
     public init(url: URL) throws { self.init(text: try String(contentsOf: url, encoding: .utf8)) }
 
-    /// How many trailing labels of `labels` form the public suffix (at least one: an unlisted top-level name is a
-    /// suffix by the list's default rule).
+    /// Number of trailing labels forming the public suffix (at least one: the list's default rule).
     private func suffixLength(_ labels: [Substring]) -> Int {
         for i in labels.indices {   // longest candidate first
             let candidate = labels[i...].joined(separator: ".")
@@ -49,8 +45,7 @@ public struct PublicSuffixList: Sendable {
         return 1
     }
 
-    /// The public suffix plus one label ("a.b.example.co.uk" -> "example.co.uk"). A host that is itself a public
-    /// suffix is returned whole. `host` must be a normalised name, not an address.
+    /// The public suffix plus one label; a host that is itself a public suffix is returned whole. `host` must be a normalised name.
     public func registrableDomain(of host: String) -> String {
         let labels = host.split(separator: ".")
         guard labels.count > 1 else { return host }
@@ -62,13 +57,11 @@ public struct PublicSuffixList: Sendable {
 extension DomainName {
     private static let installedList = OSAllocatedUnfairLock<PublicSuffixList?>(initialState: nil)
 
-    /// Makes `baseDomain(of:)` use the Public Suffix List. The app installs the bundled list at launch; without one
-    /// the built-in approximation is used alone.
+    /// Makes `baseDomain(of:)` use this list. Without one, the built-in approximation is used.
     public static func install(publicSuffixList list: PublicSuffixList?) {
         installedList.withLock { $0 = list.flatMap { $0.isEmpty ? nil : $0 } }
     }
 
-    /// The installed list's answer for a normalised host name, or `nil` when no list is installed.
     static func listedBaseDomain(of host: String) -> String? {
         installedList.withLock { $0?.registrableDomain(of: host) }
     }

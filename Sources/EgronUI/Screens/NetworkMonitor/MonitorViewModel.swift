@@ -2,26 +2,22 @@ import SwiftUI
 import Observation
 import EgronCore
 
-/// Derived state of the Network Monitor. Groups, sorts and filters the model's flows once per model change
-/// (observation-driven, coalesced) instead of inside `body`. Grouping, filters and expansion live in `AppModel`
-/// (they survive leaving the screen); this object holds only what is derived or tied to the visible table.
+/// Derived state of the Network Monitor: groups, sorts and filters the model's flows once per model change
+/// instead of inside `body`. Grouping, filters and expansion live in `AppModel` so they survive leaving the screen.
 @MainActor @Observable
 final class MonitorViewModel {
-    // MARK: User-controlled state
+    // MARK: - User-controlled state
     var sortOrder: [KeyPathComparator<MonitorRow>]
-    /// Selected group row (server selection lives in `AppModel.selectedConnectionID`).
     var selectedGroupID: String?
     /// True while the pointer is over the list or the inspector. Rows then keep their place: values still update
     /// every second, but nothing is re-sorted and new rows are added at the end. The list is sorted again shortly
     /// after the pointer leaves both, and at once when the sort order, grouping, range, filters or search change.
     private(set) var holdsRowOrder = false
-    /// How long after the pointer left the rows are sorted again. Long enough to cross from the list to the
-    /// inspector, or over the gap to a context menu, without the rows moving on the way.
+    /// Delay before rows are re-sorted after the pointer leaves; long enough to reach the inspector or a context menu.
     @ObservationIgnored var holdReleaseDelay: Duration = .milliseconds(600)
-    /// The "Allow All" / "Deny All" confirmation for an application group, when one is being asked.
     var appDecision: AppDecisionRequest?
 
-    // MARK: Derived state
+    // MARK: - Derived state
     private(set) var groups: [MonitorRow] = []
     private(set) var rowsByID: [String: MonitorRow] = [:]
     private(set) var emptyReason: MonitorEmptyReason?
@@ -52,7 +48,7 @@ final class MonitorViewModel {
         }
     }
 
-    // MARK: Lifecycle
+    // MARK: - Lifecycle
 
     func start(model: AppModel) {
         stop()
@@ -77,10 +73,8 @@ final class MonitorViewModel {
         holdsRowOrder = false
     }
 
-    /// The parts of the screen that keep the rows in place while the pointer is over them.
     enum HoverRegion { case list, inspector }
 
-    /// Reports the pointer entering or leaving a region (`onHover`).
     func pointer(_ inside: Bool, over region: HoverRegion) {
         if inside { hoveredRegions.insert(region) } else { hoveredRegions.remove(region) }
         holdRelease?.cancel(); holdRelease = nil
@@ -102,7 +96,6 @@ final class MonitorViewModel {
         track()
     }
 
-    /// Rebuilds, and re-arms itself for the next change of anything `rebuild` read.
     private func track() {
         guard let model else { return }
         let gen = generation
@@ -129,7 +122,7 @@ final class MonitorViewModel {
         applyPendingReveal()
     }
 
-    // MARK: Actions
+    // MARK: - Actions
 
     func isExpanded(_ id: String) -> Bool { model?.monitorExpanded.contains(id) ?? false }
 
@@ -137,7 +130,6 @@ final class MonitorViewModel {
         if value { model?.monitorExpanded.insert(id) } else { model?.monitorExpanded.remove(id) }
     }
 
-    /// Expands the group holding `connectionID` once the rows containing it exist.
     func reveal(_ connectionID: String?) {
         pendingReveal = connectionID
         applyPendingReveal()
@@ -151,7 +143,7 @@ final class MonitorViewModel {
         }
     }
 
-    // MARK: Derivation
+    // MARK: - Derivation
 
     private struct RebuildPass { var term: String }
 
@@ -164,7 +156,6 @@ final class MonitorViewModel {
         let sortOrder = self.sortOrder + [KeyPathComparator(\MonitorRow.id)]
         let term = model.searchText.trimmingCharacters(in: .whitespaces)
         let hold = holdsRowOrder
-        // Only the flows in range are touched: they are the head of the model's list.
         let inRange = model.connectionsSince(now.addingTimeInterval(-range.duration))
         let searched = term.isEmpty ? inRange : inRange.filter(model.matchesSearch)[...]
         let visible = filters.isActive ? searched.filter(filters.accepts)[...] : searched
@@ -240,9 +231,7 @@ final class MonitorViewModel {
     }
 }
 
-/// The order the monitor's rows were last shown in, so it can be kept while the pointer is over the list.
 private struct ShownOrder {
-    /// Everything the order was built for. When any of it changes the rows are sorted afresh.
     struct Basis: Equatable {
         var grouping: ConnectionGrouping
         var range: TrafficRange
@@ -267,8 +256,6 @@ private struct ShownOrder {
         }
     }
 
-    /// `sorted` with the rows that were already shown in their earlier places and the new ones after them (in
-    /// their sorted order), for groups and for the servers inside each group.
     func applied(to sorted: [MonitorRow]) -> [MonitorRow] {
         Self.held(sorted, positions: groups).map { g in
             guard let positions = servers[g.id] else { return g }

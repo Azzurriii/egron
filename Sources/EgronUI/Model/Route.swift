@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The app's sections. `AppModel.route` is the single source of truth for what the main window shows.
+/// The app's sections. `AppModel.route` decides what the main window shows.
 public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
     case networkMonitor, traffic, map, rules, applications, profiles, blocklists, settings
 
@@ -32,7 +32,6 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
         }
     }
 
-    /// Sidebar section: "Monitor" or "Firewall". Settings has none.
     public var section: String? {
         switch self {
         case .networkMonitor, .traffic, .map: "Monitor"
@@ -41,7 +40,6 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
         }
     }
 
-    /// Placeholder for the toolbar search field, `nil` when the screen has no search.
     public var searchPrompt: String? {
         switch self {
         case .networkMonitor: "Apps, hosts, countries, ports…"
@@ -52,7 +50,6 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
         }
     }
 
-    /// ⌘1…⌘7, in sidebar order. Settings uses the standard ⌘,.
     public var shortcutKey: KeyEquivalent? {
         switch self {
         case .networkMonitor: "1"; case .traffic: "2"; case .map: "3"; case .rules: "4"

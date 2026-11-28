@@ -2,17 +2,14 @@ import SwiftUI
 import AppKit
 import EgronCore
 
-/// One table row of the Applications screen. Plain values only, so the table's sort comparators can read it
-/// from any isolation domain.
+/// Plain values only, so table sort comparators can read it from any isolation domain.
 nonisolated struct ApplicationRow: Identifiable, Hashable, Sendable {
     var id: String
     var name: String
     var signing: CodeSigning
-    /// Sort key for the signing column (verified first).
     var signingRank: Int
     /// Rules that apply to exactly this app (directly or through an application group), from `AppModel.applications()`.
     var ruleCount: Int
-    /// Connection attempts that were allowed / denied.
     var allowed: Int
     var denied: Int
     var sent: UInt64
@@ -23,7 +20,6 @@ nonisolated struct ApplicationRow: Identifiable, Hashable, Sendable {
     var isLive: Bool
 }
 
-/// The quick filters above the table.
 enum ApplicationFilter: String, CaseIterable, Hashable, Identifiable {
     case all, withRules, denied, unsigned
     var id: String { rawValue }
@@ -46,8 +42,6 @@ enum ApplicationFilter: String, CaseIterable, Hashable, Identifiable {
     }
 }
 
-// MARK: - Signing presentation
-
 extension CodeSigning {
     var shieldSymbol: String {
         switch kind {
@@ -65,7 +59,6 @@ extension CodeSigning {
         case .unsigned: Theme.denied
         }
     }
-    /// Short label for the table: the developer's name when known.
     var shortLabel: String {
         switch kind {
         case .developerID: signerName ?? "Developer ID"
@@ -79,7 +72,6 @@ extension CodeSigning {
     }
 }
 
-/// Shield symbol and label for a signing status.
 struct SigningLabel: View {
     let signing: CodeSigning
     var body: some View {
@@ -92,8 +84,6 @@ struct SigningLabel: View {
         .accessibilityLabel(signing.summary)
     }
 }
-
-// MARK: - Finder
 
 enum FinderReveal {
     /// Shows the file in Finder. Returns false when it no longer exists.

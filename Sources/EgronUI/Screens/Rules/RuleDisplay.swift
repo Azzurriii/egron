@@ -1,7 +1,6 @@
 import SwiftUI
 import EgronCore
 
-// Display helpers shared by the Rules screen and the Rule Editor.
 
 extension RuleAction {
     var symbolName: String {
@@ -20,7 +19,6 @@ extension RuleAction {
     }
 }
 
-/// Icon for a rule's action. Always carries an accessibility label (it is icon-only).
 struct RuleActionIcon: View {
     let action: RuleAction
     var size: CGFloat = 15
@@ -83,7 +81,6 @@ extension RuleSuggestionKind {
 }
 
 enum RuleText {
-    /// "Slack", "Any app", "Browsers (group)".
     static func appName(_ matcher: AppMatcher, appGroups: [AppGroup]) -> String {
         switch matcher {
         case .any: "Any app"
@@ -92,12 +89,10 @@ enum RuleText {
         }
     }
 
-    /// "443 TCP", "Any", "8000-8100 UDP", "Any UDP".
     static func port(_ c: RuleCondition) -> String {
         c.transport == .any ? c.port.title : "\(c.port.title) \(c.transport.title)"
     }
 
-    /// How the rule identifies the application, for the inspector.
     static func identity(_ matcher: AppMatcher, appGroups: [AppGroup]) -> String {
         switch matcher {
         case .any: return "Applies to every application"

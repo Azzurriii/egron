@@ -2,18 +2,13 @@ import Foundation
 import Darwin
 import Security
 
-/// Turns a process (pid or executable path) into an `AppIdentity`: display name, enclosing application bundle,
-/// helper, and the code-signing identity read from the executable on disk.
-///
-/// Results are cached per executable path. Signature checks validate the executable's own signature and its
-/// certificate chain (not every bundled resource, which would take seconds for large apps).
+/// Resolves a process to an `AppIdentity`. Results are cached per executable path; signature checks cover the executable and its certificate chain, not every bundled resource (slow for large apps).
 public final class AppIdentityResolver: @unchecked Sendable {
     private let lock = NSLock()
     private var byPath: [String: AppIdentity] = [:]
 
     public init() {}
 
-    /// Executable path of a running process, or `nil` when it is gone or not visible to this user.
     public static func executablePath(pid: Int32) -> String? {
         var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
         let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
@@ -21,13 +16,11 @@ public final class AppIdentityResolver: @unchecked Sendable {
         return String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
-    /// True while a process with this pid exists (even if owned by another user).
     public static func isRunning(pid: Int32) -> Bool {
         kill(pid, 0) == 0 || errno == EPERM
     }
 
-    /// Identity of a running process. `fallbackName` (the short process name) is used when the executable path
-    /// cannot be read, in which case the identity is keyed by that name and marked unsigned.
+    /// `fallbackName` is used, and the identity marked unsigned, when the executable path cannot be read.
     public func identity(pid: Int32, fallbackName: String) -> AppIdentity {
         guard let path = Self.executablePath(pid: pid) else {
             return AppIdentity(name: fallbackName, tileHex: Self.tileHex(for: fallbackName), path: "",
@@ -46,8 +39,6 @@ public final class AppIdentityResolver: @unchecked Sendable {
         lock.unlock()
         return identity
     }
-
-    // MARK: - Resolution
 
     private static let bundleExtensions: Set<String> = ["app", "xpc", "appex", "framework", "systemextension", "bundle", "plugin"]
 
@@ -68,7 +59,6 @@ public final class AppIdentityResolver: @unchecked Sendable {
         let signing = codeSigning(for: innerBundle ?? url, fallback: url)
 
         guard let appURL = outerApp, let bundle = Bundle(url: appURL) else {
-            // A bare executable (command line tool, daemon).
             let standalone = innerBundle.flatMap(Bundle.init(url:))
             let name = standalone.flatMap(displayName) ?? executableName
             let bundleID = standalone?.bundleIdentifier
@@ -96,8 +86,6 @@ public final class AppIdentityResolver: @unchecked Sendable {
         }
         return nil
     }
-
-    // MARK: - Code signing
 
     nonisolated(unsafe) private static let appleAnchor: SecRequirement? = requirement("anchor apple")
     nonisolated(unsafe) private static let appleGenericAnchor: SecRequirement? = requirement("anchor apple generic")
@@ -143,9 +131,6 @@ public final class AppIdentityResolver: @unchecked Sendable {
         return name.isEmpty ? nil : name
     }
 
-    // MARK: - Tile colour
-
-    /// A stable colour for the letter tile shown when an app has no icon, derived from its identifier.
     static func tileHex(for key: String) -> String {
         var hash: UInt64 = 0xcbf29ce484222325
         for byte in key.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }

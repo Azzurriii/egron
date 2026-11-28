@@ -2,27 +2,21 @@ import Foundation
 import SystemConfiguration
 import EgronCore
 
-/// Whether this copy needs an Egron Pro license for the Pro features, and whether it has one.
+/// Whether this copy needs an Egron Pro license, and whether it has one.
 public enum LicenseState: Hashable, Sendable {
-    /// Licensing is off (a copy built from source, tests, previews): every feature is unlocked.
     case notRequired
-    /// Official build without a license: the free features only.
     case unlicensed
-    /// Official build with an activated license.
     case licensed(LicenseRecord)
 
     public var record: LicenseRecord? { if case .licensed(let r) = self { r } else { nil } }
 }
 
-/// What Egron Pro adds. Protection itself (monitoring, alerts, rules, blocking) is free; Pro adds the features for
-/// organising and automating it. Losing a license never changes what is enforced: profiles, blocklists and groups
-/// that exist keep working, only creating and importing new ones is locked.
+/// What Egron Pro adds. Protection is free; losing a license never changes what is enforced, only creating new items.
 public enum ProFeature: String, Identifiable, Hashable, Sendable, CaseIterable {
     case profiles, networkSwitching, blocklists, longHistory, trafficExport, ruleGroups, appGroups, tidyUp, rulesTransfer
 
     public var id: String { rawValue }
 
-    /// "More Profiles"
     public var title: String {
         switch self {
         case .profiles: "More Profiles"
@@ -37,7 +31,6 @@ public enum ProFeature: String, Identifiable, Hashable, Sendable, CaseIterable {
         }
     }
 
-    /// One sentence for the Egron Pro sheet.
     public var summary: String {
         switch self {
         case .profiles: "Keep separate sets of rules and blocklists, like Home, Work and Travel."
@@ -54,9 +47,8 @@ public enum ProFeature: String, Identifiable, Hashable, Sendable, CaseIterable {
 }
 
 extension AppModel {
-    // MARK: State
+    // MARK: - State
 
-    /// True when the Pro features are available: licensing is off, or a license is active.
     public var isPro: Bool {
         switch license {
         case .notRequired, .licensed: true
@@ -80,9 +72,8 @@ extension AppModel {
         isPro || range.duration <= TrafficRange.h24.duration
     }
 
-    // MARK: Setup
+    // MARK: - Setup
 
-    /// Turns licensing on (official builds). Reads the stored license at once, so the first frame is right.
     public func enableLicensing(service: any LicenseService, vault: any LicenseVault) {
         licenseService = service
         licenseVault = vault
@@ -101,9 +92,8 @@ extension AppModel {
         })
     }
 
-    // MARK: Actions
+    // MARK: - Actions
 
-    /// Activates `key` on this Mac and stores it in the keychain.
     public func activateLicense(key rawKey: String) async throws {
         guard let service = licenseService, let vault = licenseVault else { return }
         let key = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -116,8 +106,7 @@ extension AppModel {
         proPrompt = nil
     }
 
-    /// Frees this Mac's device slot on Polar and removes the license here. Throws (and keeps the license) when
-    /// Polar can't be reached; `removeLicenseFromThisMac()` removes it locally anyway.
+    /// Throws, keeping the license, when Polar can't be reached; `removeLicenseFromThisMac()` always works locally.
     public func deactivateLicense() async throws {
         guard let service = licenseService, let record = license.record else { return }
         licenseBusy = true
@@ -126,8 +115,7 @@ extension AppModel {
         try removeLicenseFromThisMac()
     }
 
-    /// Removes the license from this Mac only. Its device slot stays in use until it is freed in Polar's
-    /// customer portal.
+    /// Removes the license from this Mac only; its device slot stays in use until freed in Polar's customer portal.
     public func removeLicenseFromThisMac() throws {
         guard licenseService != nil else { return }
         try licenseVault?.remove()
@@ -135,15 +123,14 @@ extension AppModel {
         clampLockedRanges()
     }
 
-    /// Asks Polar to confirm the license when the last confirmation is older than `interval`. Only a definite
-    /// "not valid" answer removes the license; no network, Polar outages and rate limits change nothing.
+    /// Only a definite "not valid" answer removes the license; network failures and rate limits change nothing.
     public func revalidateLicenseIfDue(interval: TimeInterval = 7 * 86_400) async {
         guard let service = licenseService, let vault = licenseVault, let record = license.record, !licenseBusy else { return }
         let now = clock()
         guard now.timeIntervalSince(record.lastValidatedAt) >= interval else { return }
         do {
             let updated = try await service.validate(record, now: now)
-            guard license.record?.activationID == record.activationID else { return }   // changed meanwhile
+            guard license.record?.activationID == record.activationID else { return }
             try? vault.save(updated)
             license = .licensed(updated)
         } catch .invalidKey {
@@ -158,14 +145,12 @@ extension AppModel {
         }
     }
 
-    // MARK: Helpers
+    // MARK: - Helpers
 
-    /// Without Pro, ranges longer than a day fall back to the last 24 hours.
     func clampLockedRanges() {
         if !isRangeAvailable(monitorRange) { monitorRange = .h24 }
     }
 
-    /// The Mac's name as set in System Settings > General > Sharing, used to label its device slot.
     static func deviceName() -> String {
         let name = SCDynamicStoreCopyComputerName(nil, nil) as String?
         return name.flatMap { $0.isEmpty ? nil : $0 } ?? "Mac"

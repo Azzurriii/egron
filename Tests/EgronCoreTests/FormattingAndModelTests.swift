@@ -53,7 +53,7 @@ import Testing
         #expect(name(NetworkContext(ssid: "Home-2.4")) == "Home")
         #expect(name(NetworkContext(ssid: "Office-Corp")) == "Office")
         #expect(name(NetworkContext(isEthernet: true)) == "Office")
-        #expect(name(NetworkContext(ssid: "Airport Free WiFi")) == "Public Wi-Fi")   // fallback
+        #expect(name(NetworkContext(ssid: "Airport Free WiFi")) == "Public Wi-Fi")
         #expect(ProfileSwitcher.select(from: [], for: NetworkContext()) == nil)
     }
 
@@ -67,7 +67,6 @@ import Testing
         #expect(AlertDecision.quick(.allow).summary(for: alert) == "Your choice applies to Slack → any server in slack.com, on port 443, from now on.")
         #expect(alert.detailLine == "Outgoing, TCP port 443 (https)")
         #expect(alert.dedupeKey == "com.tinyspeck.slackmacgap|wss-primary.slack.com|443|outgoing|tcp")
-        // The created rule actually takes effect.
         #expect(Fx.engine([r], mode: .silentDeny).evaluate(alert.request).action == .allow)
     }
 
@@ -81,7 +80,7 @@ import Testing
         #expect(back.rules.map(\.id) == archived.rules.map(\.id) && back.groups.map(\.id) == archived.groups.map(\.id))
         #expect(throws: RulesArchive.ImportError.self) { try RulesArchive.decode(Data("{\"version\": 99}".utf8)) }
         #expect(throws: RulesArchive.ImportError.self) { try RulesArchive.decode(Data("not json".utf8)) }
-        var bad = archived.rules[0]; bad.condition.server = .host("exa mple.com")   // invalid host
+        var bad = archived.rules[0]; bad.condition.server = .host("exa mple.com")
         let badData = try RulesArchive(groups: archived.groups, rules: [bad]).encoded()
         #expect(throws: RulesArchive.ImportError.self) { try RulesArchive.decode(badData) }
         var orphan = archived.rules[0]; orphan.groupID = UUID()

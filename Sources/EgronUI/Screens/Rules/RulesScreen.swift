@@ -1,14 +1,11 @@
 import SwiftUI
 import EgronCore
 
-/// The Rules section: a group list, the rules table and (in the inspector) the selected rule's details.
-///
-/// Layout: group source list | rules table | `.inspector`. Rules are never changed without the user asking:
-/// Tidy Up only lists suggestions, and every action on them is an explicit button (deletes ask for confirmation).
+/// Rules are never changed without the user asking: Tidy Up only lists suggestions, and every action on them
+/// is an explicit button.
 struct RulesScreen: View {
     @Environment(AppModel.self) var model
 
-    // View state (internal so the extensions in sibling files can use it).
     @State var scope: RulesScope = .all
     @State var actionFilter: ActionFilter = .all
     @State var quickFilter: QuickFilter = .none
@@ -16,7 +13,6 @@ struct RulesScreen: View {
     @State var selection: Set<UUID> = []
     @State var columns = TableColumnCustomization<RuleRow>()
     @State var showInspector = true
-    /// Columns this screen hid because the table got narrow (restored when it widens again), see `adaptColumns(to:)`.
     @State var autoHiddenColumns: Set<String> = []
     @State var showTidyUp = false
     @State var pendingDelete: DeleteRequest?
@@ -49,7 +45,6 @@ struct RulesScreen: View {
         var groupCount: Int
     }
 
-    /// The scope with a deleted group folded back to "All Rules".
     var effectiveScope: RulesScope {
         if case .group(let id) = scope, model.group(id: id) == nil { return .all }
         return scope
@@ -151,8 +146,6 @@ struct RulesScreen: View {
         .onAppear { if let id = model.selectedRuleID, model.rule(id: id) != nil { reveal(id) } }
     }
 
-    // MARK: Suggestion banner
-
     func openTidyUp() {
         if model.requirePro(.tidyUp) { showTidyUp = true }
     }
@@ -172,7 +165,6 @@ struct RulesScreen: View {
         }
     }
 
-    /// "4 suggestions: 2 redundant rules, 1 rule for an app that is no longer installed, 1 rule unused for 90 days."
     func suggestionSummary(_ suggestions: [UUID: RuleSuggestionKind]) -> String {
         let parts = [RuleSuggestionKind.redundant, .appMissing, .unused].compactMap { kind -> String? in
             let n = suggestions.values.filter { $0 == kind }.count
@@ -182,8 +174,6 @@ struct RulesScreen: View {
         let n = suggestions.count
         return "\(n) \(n == 1 ? "suggestion" : "suggestions"): " + parts.joined(separator: ", ") + ". Nothing changes until you decide."
     }
-
-    // MARK: Toolbar
 
     @ToolbarContentBuilder
     func toolbarContent(shown: Int, total: Int, suggestionCount: Int) -> some ToolbarContent {
@@ -253,9 +243,6 @@ struct RulesScreen: View {
         return s
     }
 
-    // MARK: Keyboard shortcuts
-
-    /// Invisible buttons that carry the rule shortcuts (⌘D duplicate, ⌘E edit) for the window.
     var keyboardShortcuts: some View {
         ZStack {
             Button("Duplicate Rule") { duplicate(selection) }.keyboardShortcut("d", modifiers: .command)

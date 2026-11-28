@@ -2,8 +2,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 import EgronCore
 
-/// Blocklists: the lists Egron blocks against, an address checker, and an inspector for the selected list.
-/// Everything is local. Lists come from files the user imports; nothing is downloaded by this screen.
 struct BlocklistsScreen: View {
     @Environment(AppModel.self) private var model
     @State private var sortOrder = [KeyPathComparator(\Blocklist.sortOrder)]
@@ -11,7 +9,6 @@ struct BlocklistsScreen: View {
     @State private var removalTarget: UUID?
     @State private var isDropTargeted = false
     @State private var importsInFlight = 0
-    /// Width of the table: Contains, Updated and Source are dropped when there is no room for them.
 
     var body: some View {
         @Bindable var model = model
@@ -62,7 +59,7 @@ struct BlocklistsScreen: View {
         }
     }
 
-    // MARK: Header text
+    // MARK: - Header text
 
     private var subtitle: String {
         let t = model.blocklistTotals
@@ -71,7 +68,7 @@ struct BlocklistsScreen: View {
         return "\(on) of \(t.lists) \(t.lists == 1 ? "list" : "lists") on, \(Formatting.count(t.activeEntries)) active entries, \(Formatting.count(t.blockedToday)) blocked today"
     }
 
-    // MARK: Data
+    // MARK: - Data
 
     private var visibleLists: [Blocklist] {
         let needle = model.searchText.trimmingCharacters(in: .whitespaces)
@@ -87,7 +84,7 @@ struct BlocklistsScreen: View {
         showsInspector = true
     }
 
-    // MARK: Table
+    // MARK: - Table
 
     private func table(_ lists: [Blocklist], selection: Binding<UUID?>) -> some View {
         Table(lists, selection: selection, sortOrder: $sortOrder) {
@@ -162,7 +159,7 @@ struct BlocklistsScreen: View {
         }
     }
 
-    // MARK: Empty state and drop
+    // MARK: - Empty state and drop
 
     private var emptyState: some View {
         ContentUnavailableView {
@@ -186,7 +183,7 @@ struct BlocklistsScreen: View {
         }
     }
 
-    // MARK: Import
+    // MARK: - Import
 
     private func chooseAndImport() {
         guard model.requirePro(.blocklists) else { return }
@@ -216,7 +213,7 @@ struct BlocklistsScreen: View {
         }
     }
 
-    // MARK: Removal
+    // MARK: - Removal
 
     private var removalTitle: String {
         removalTarget.flatMap { id in model.blocklists.first { $0.id == id } }.map { "Remove “\($0.name)”?" } ?? "Remove list?"
@@ -233,7 +230,6 @@ struct BlocklistsScreen: View {
 }
 
 private extension View {
-    /// Greys out the cells of lists that are turned off.
     func dimmed(_ off: Bool) -> some View { foregroundStyle(off ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary)) }
 }
 

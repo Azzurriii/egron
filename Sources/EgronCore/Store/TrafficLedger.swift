@@ -16,7 +16,6 @@ public struct TrafficLedger: Sendable {
         }
     }
 
-    /// One persisted row.
     public struct Row: Sendable, Hashable {
         public var resolution: TrafficResolution
         public var bucketStart: Int
@@ -31,7 +30,6 @@ public struct TrafficLedger: Sendable {
 
     private var tables: [TrafficResolution: [Int: [String: Cell]]] = [:]
     private var dirty: Set<DirtyKey> = []
-    /// Applications seen, for names in "top applications".
     public private(set) var apps: [String: AppIdentity] = [:]
 
     public init() {}
@@ -40,15 +38,12 @@ public struct TrafficLedger: Sendable {
         .tenSeconds: 3600, .minute: 3 * 86_400, .hour: 90 * 86_400, .day: 3 * 365 * 86_400,
     ]
 
-    // MARK: Writing
-
     public static func bucketStart(_ date: Date, _ res: TrafficResolution, calendar: Calendar = .current) -> Int {
         if res == .day { return Int(calendar.startOfDay(for: date).timeIntervalSince1970) }
         let step = Double(res.rawValue)
         return Int((date.timeIntervalSince1970 / step).rounded(.down) * step)
     }
 
-    /// Adds an increment to every resolution.
     public mutating func record(app: AppIdentity, at date: Date, bytesIn: UInt64 = 0, bytesOut: UInt64 = 0,
                                 connections: Int = 0, denied: Int = 0, calendar: Calendar = .current) {
         apps[app.id] = app
@@ -58,7 +53,6 @@ public struct TrafficLedger: Sendable {
         }
     }
 
-    /// Adds a pre-aggregated cell to one bucket (used by seeding and loading).
     public mutating func add(_ cell: Cell, res: TrafficResolution, start: Int, appID: String, markDirty: Bool = true) {
         tables[res, default: [:]][start, default: [:]][appID, default: Cell()].add(cell)
         if markDirty { dirty.insert(DirtyKey(resolution: res, start: start, appID: appID)) }
@@ -82,7 +76,6 @@ public struct TrafficLedger: Sendable {
 
     public var hasDirtyRows: Bool { !dirty.isEmpty }
 
-    /// Every row, e.g. to persist a freshly seeded ledger.
     public var allRows: [Row] {
         tables.flatMap { res, byStart in
             byStart.flatMap { start, byApp in byApp.map { Row(resolution: res, bucketStart: start, appID: $0.key, cell: $0.value) } }
@@ -102,8 +95,6 @@ public struct TrafficLedger: Sendable {
         }
         return cutoffs
     }
-
-    // MARK: Reading
 
     /// Continuous series (zero-filled) for a range, oldest first, optionally for one application.
     public func series(_ range: TrafficRange, appID: String? = nil, now: Date = Date(), calendar: Calendar = .current) -> [TrafficSample] {
@@ -150,7 +141,6 @@ public struct TrafficLedger: Sendable {
         }
     }
 
-    /// Applications ordered by total bytes in the range.
     public func topApps(_ range: TrafficRange, limit: Int = 6, now: Date = Date(), calendar: Calendar = .current) -> [AppTraffic] {
         let table = tables[range.resolution] ?? [:]
         let first = firstBucket(range, now: now, calendar: calendar)

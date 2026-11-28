@@ -1,7 +1,6 @@
 import SwiftUI
 import EgronCore
 
-/// Native sidebar: Monitor and Firewall sections, status card and Settings at the bottom.
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
 
@@ -23,8 +22,8 @@ struct SidebarView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { SidebarFooter() }
     }
 
-    /// One sidebar row. The tag must be the outermost modifier: a tag placed inside `.badge` (or inside a
-    /// conditional) is not seen by the list, and the row then cannot be selected. A badge of 0 draws nothing.
+    /// One sidebar row. The tag must be the outermost modifier: inside `.badge` or a conditional the list
+    /// does not see it and the row cannot be selected. A badge of 0 draws nothing.
     private func row(_ route: Route, badge: Int = 0) -> some View {
         Label(route.title, systemImage: route.symbolName)
             .badge(badge)
@@ -32,7 +31,6 @@ struct SidebarView: View {
     }
 }
 
-/// Honest status card plus the Settings entry.
 struct SidebarFooter: View {
     @Environment(AppModel.self) private var model
 

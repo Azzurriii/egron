@@ -1,11 +1,8 @@
 import SwiftUI
 import EgronCore
 
-// Projection, viewport and hit-testing for the Map screen. Pure value math with no view or model dependencies,
-// so it can be tested on its own. Everything is drawn from `WorldMap` (offline Natural Earth outlines).
-
 /// Equirectangular projection into "base space": x = longitude + 180 (0...360), y = 84 - latitude. The visible
-/// band is 84°N to 58°S (Antarctica is cropped), so the world is 360 x 142 base units, like the design's viewBox.
+/// band is 84°N to 58°S (Antarctica is cropped), so the world is 360 x 142 base units.
 nonisolated enum MapProjection {
     static let width: CGFloat = 360
     static let height: CGFloat = 142
@@ -31,7 +28,6 @@ nonisolated enum MapProjection {
     static let center = CGPoint(x: width / 2, y: height / 2)
 }
 
-/// Pan and zoom state. `center` is the base-space point shown in the middle of the view.
 nonisolated struct MapViewport: Equatable, Sendable {
     static let minZoom: CGFloat = 1
     static let maxZoom: CGFloat = 40
@@ -39,7 +35,6 @@ nonisolated struct MapViewport: Equatable, Sendable {
     var zoom: CGFloat = 1
     var center: CGPoint = MapProjection.center
 
-    /// Points per base unit at zoom 1: the whole world fits the view.
     static func fitScale(in size: CGSize) -> CGFloat {
         guard size.width > 0, size.height > 0 else { return 1 }
         return min(size.width / MapProjection.width, size.height / MapProjection.height)
@@ -58,7 +53,6 @@ nonisolated struct MapViewport: Equatable, Sendable {
         return CGPoint(x: (screen.x - size.width / 2) / s + center.x, y: (screen.y - size.height / 2) / s + center.y)
     }
 
-    /// The transform that maps base space to view points (for drawing paths without re-projecting them).
     func transform(in size: CGSize) -> CGAffineTransform {
         let s = scale(in: size)
         return CGAffineTransform(a: s, b: 0, c: 0, d: s,
@@ -80,7 +74,6 @@ nonisolated struct MapViewport: Equatable, Sendable {
         return v
     }
 
-    /// Multiplies the zoom, keeping the base-space point under `anchor` (view points) where it is.
     func zoomed(by factor: CGFloat, about anchor: CGPoint, in size: CGSize) -> MapViewport {
         let anchorBase = toBase(anchor, in: size)
         var v = self
@@ -91,7 +84,6 @@ nonisolated struct MapViewport: Equatable, Sendable {
         return v.clamped(in: size)
     }
 
-    /// Moves the content with the pointer by `delta` view points.
     func panned(by delta: CGSize, in size: CGSize) -> MapViewport {
         let s = scale(in: size)
         guard s > 0 else { return self }
@@ -100,7 +92,6 @@ nonisolated struct MapViewport: Equatable, Sendable {
         return v.clamped(in: size)
     }
 
-    /// Recentres on a base-space point when it is outside the middle of the view (used when the list selects a country).
     func revealing(_ base: CGPoint, in size: CGSize, margin: CGFloat = 40) -> MapViewport {
         let p = toScreen(base, in: size)
         let inside = CGRect(origin: .zero, size: size).insetBy(dx: margin, dy: margin).contains(p)
@@ -111,20 +102,17 @@ nonisolated struct MapViewport: Equatable, Sendable {
     }
 }
 
-/// One country prepared for drawing and hit-testing, in base space.
 nonisolated struct MapCountryGeometry: Identifiable {
     let code: String
     let name: String
     let path: Path
     let rings: [[CGPoint]]
     let bounds: CGRect
-    /// Area of the largest ring in base units squared: used to draw big countries first and to prefer
-    /// the small one when outlines overlap (enclaves such as Lesotho inside South Africa).
+    /// Area of the largest ring: big countries are drawn first and small ones win hit tests (enclaves such as Lesotho).
     let area: CGFloat
     let labelPoint: CGPoint?
     var id: String { code }
 
-    /// Even-odd point-in-polygon against every ring, after a cheap bounding-box test.
     func contains(_ p: CGPoint) -> Bool {
         guard bounds.contains(p) else { return false }
         return rings.contains { Self.ring($0, contains: p) }
@@ -142,12 +130,10 @@ nonisolated struct MapCountryGeometry: Identifiable {
     }
 }
 
-/// All countries of a `WorldMap`, projected once. Rebuilt only when the map data changes, never per frame or per zoom.
 nonisolated struct MapGeometry {
     /// Largest first, so smaller countries are drawn (and hit) on top of any surrounding one.
     let countries: [MapCountryGeometry]
     let byCode: [String: Int]
-    /// Every outline merged, for one fill and one hairline stroke of all land.
     let landPath: Path
 
     static let empty = MapGeometry(countries: [])
@@ -190,7 +176,6 @@ nonisolated struct MapGeometry {
 
     func country(code: String) -> MapCountryGeometry? { byCode[code.uppercased()].map { countries[$0] } }
 
-    /// The code of the smallest country outline containing a base-space point.
     func countryCode(at base: CGPoint) -> String? {
         var best: MapCountryGeometry?
         for c in countries where c.contains(base) {
@@ -200,7 +185,6 @@ nonisolated struct MapGeometry {
     }
 }
 
-/// Caches the projected geometry for the current `WorldMap`, so a view body never re-projects it.
 /// A reference type on purpose: reading it from `body` must not mutate observable state.
 final class MapGeometryCache {
     private var key: [String] = []
@@ -214,7 +198,6 @@ final class MapGeometryCache {
     }
 }
 
-/// Which element of the map the pointer is over.
 nonisolated enum MapHit: Equatable {
     case pin(id: String, countryCode: String)
     case country(code: String)
@@ -224,7 +207,6 @@ nonisolated enum MapHit: Equatable {
     }
 }
 
-/// A pin ready to draw: projected once per data change, sized by connection count.
 nonisolated struct MapPinMark: Identifiable, Equatable {
     let id: String
     let countryCode: String
@@ -232,13 +214,11 @@ nonisolated struct MapPinMark: Identifiable, Equatable {
     let connections: Int
     let isDenied: Bool
 
-    /// Pin diameter in points, 12...42 growing with the square root of the connection count (the design's formula).
     static func diameter(connections: Int, maximum: Int) -> CGFloat {
         guard maximum > 0 else { return 12 }
         return (12 + (Double(connections) / Double(maximum)).squareRoot() * 30).rounded()
     }
 
-    /// "1.2k" above a thousand, otherwise the number.
     static func label(for n: Int) -> String {
         n >= 1000 ? String(format: "%.1fk", Double(n) / 1000) : String(n)
     }
@@ -263,7 +243,6 @@ nonisolated enum MapHitTesting {
     }
 }
 
-/// Curve from the user's Mac to a pin, bowed upwards like the design's arcs.
 nonisolated enum MapArc {
     static func control(from a: CGPoint, to b: CGPoint) -> CGPoint {
         let mid = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)

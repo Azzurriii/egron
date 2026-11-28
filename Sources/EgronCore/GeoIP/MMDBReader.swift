@@ -37,11 +37,7 @@ public enum MMDBError: Error, Equatable, Sendable {
     case corrupt(String)
 }
 
-/// Reader for the MaxMind DB binary format (spec v2.0), written against the
-/// public format specification. Works with any MMDB file (DB-IP, GeoLite2,
-/// country or city level); the file is memory-mapped and never leaves the Mac.
-///
-/// The reader is immutable after `init`, so it is safe to share across threads.
+/// Reader for the MaxMind DB binary format (spec v2.0). Works with any MMDB file, which is memory-mapped. Immutable after `init`, so safe to share across threads.
 public final class MMDBReader: Sendable {
     public struct Metadata: Sendable {
         public let nodeCount: Int
@@ -56,8 +52,7 @@ public final class MMDBReader: Sendable {
     private let data: Data
     private let searchTreeSize: Int
     private let dataSectionStart: Int
-    /// Node reached after walking the 96 zero bits that prefix IPv4 addresses
-    /// inside an IPv6 tree.
+    /// Node reached after the 96 zero bits that prefix IPv4 addresses in an IPv6 tree.
     private let ipv4Start: Int
 
     private static let marker = Data([0xAB, 0xCD, 0xEF] + Array("MaxMind.com".utf8))
@@ -103,14 +98,12 @@ public final class MMDBReader: Sendable {
         ipv4Start = node
     }
 
-    /// Looks up a textual IPv4 or IPv6 address. Returns `nil` for addresses the
-    /// database has no record for, and for strings that are not IP addresses.
+    /// Returns `nil` for addresses without a record and for strings that are not IP addresses.
     public func lookup(_ address: String) -> MMDBValue? {
         guard let bytes = Self.parse(address) else { return nil }
         return lookup(bytes: bytes)
     }
 
-    /// Looks up a raw address: 4 bytes for IPv4, 16 bytes for IPv6.
     public func lookup(bytes: [UInt8]) -> MMDBValue? {
         var bytes = bytes
         // IPv4-mapped IPv6 (::ffff:a.b.c.d) is looked up as IPv4.
@@ -137,15 +130,12 @@ public final class MMDBReader: Sendable {
         return try? Self.decode(data, at: &cursor, base: dataSectionStart, depth: 0)
     }
 
-    // MARK: - Address parsing
-
     static func parse(_ address: String) -> [UInt8]? {
         var v4 = in_addr()
         if inet_pton(AF_INET, address, &v4) == 1 {
             return withUnsafeBytes(of: &v4) { Array($0) }
         }
         var v6 = in6_addr()
-        // Drop a zone id such as "fe80::1%en0".
         let bare = address.split(separator: "%", maxSplits: 1).first.map(String.init) ?? address
         if inet_pton(AF_INET6, bare, &v6) == 1 {
             return withUnsafeBytes(of: &v6) { Array($0) }
@@ -175,8 +165,7 @@ public final class MMDBReader: Sendable {
 
     // MARK: - Data section
 
-    /// Decodes one value at `cursor` (an offset from the start of the file),
-    /// advancing it. `base` is the offset pointers are relative to.
+    /// Decodes one value at `cursor`, advancing it. `base` is the offset pointers are relative to.
     private static func decode(_ data: Data, at cursor: inout Int, base: Int, depth: Int) throws -> MMDBValue {
         guard depth < maxDepth else { throw MMDBError.corrupt("nesting too deep") }
         func byte(_ offset: Int) throws -> Int {

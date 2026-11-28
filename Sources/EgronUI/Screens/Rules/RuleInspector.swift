@@ -23,7 +23,6 @@ extension RulesScreen {
     }
 }
 
-/// Details of one rule: sentence, action, who and where it applies, how it is evaluated, statistics.
 struct RuleInspector: View {
     @Environment(AppModel.self) private var model
     let rule: Rule
@@ -135,7 +134,6 @@ struct RuleInspector: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// A Tidy Up suggestion for this rule. Offers actions; does nothing by itself.
     private func suggestionRow(_ kind: RuleSuggestionKind) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             HStack { TagLabel(kind.tag, tone: kind.tone); Text("Tidy Up suggestion").font(.caption).foregroundStyle(.secondary) }
@@ -147,7 +145,6 @@ struct RuleInspector: View {
     }
 }
 
-/// Inspector for several selected rules: counts and bulk actions.
 struct RuleSelectionInspector: View {
     @Environment(AppModel.self) private var model
     let rules: [Rule]

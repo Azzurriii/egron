@@ -57,7 +57,6 @@ import Testing
         #expect(list.entries.map(\.value).sorted() == f.list.entries.map(\.value).sorted() && list.name == "Trackers")
         #expect(snap.connections == [f.flow] && snap.trafficRows.count == 4)
         #expect(try await store.loadApps() == [Fx.slack])
-        // A reloaded rule set evaluates identically.
         let engine = RuleEngine(rules: snap.rules, groups: snap.groups, blocklists: snap.blocklists, profile: snap.profiles.first, mode: .silentDeny)
         #expect(engine.evaluate(Fx.req(), now: Date()).action == .allow)
     }
@@ -134,7 +133,7 @@ import Testing
         // Records written before `isBuiltIn` and `priority` (rules) and `source` (groups) were removed.
         var ruleObject = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(Fx.rule(.deny))) as? [String: Any])
         ruleObject["isBuiltIn"] = false
-        ruleObject["priority"] = 5   // the removed precedence field
+        ruleObject["priority"] = 5
         let oldRule = try d.decode(Rule.self, from: JSONSerialization.data(withJSONObject: ruleObject))
         #expect(oldRule.action == .deny && oldRule.isEnabled)
         let group = #"{"id":"\#(id)","name":"My Rules","color":"blue","isEnabled":true,"source":{"local":{}},"sortOrder":0}"#
@@ -196,6 +195,6 @@ import Testing
         l.record(app: Fx.node, at: now.addingTimeInterval(-7200), bytesIn: 1)   // 10 s bucket older than 1 h retention
         l.prune(now: now)
         #expect(l.totals(.m5, now: now).bytesIn == 0)
-        #expect(l.totals(.h24, now: now).bytesIn == 1)   // hour resolution retained
+        #expect(l.totals(.h24, now: now).bytesIn == 1)
     }
 }

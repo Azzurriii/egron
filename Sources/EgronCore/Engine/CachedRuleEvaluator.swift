@@ -3,8 +3,7 @@ import Foundation
 
 
 extension RuleEngine.Configuration {
-    /// A cheap identity for "the same configuration": hashes every rule, group, app group, the profile, the mode
-    /// and, for blocklists, their identity, state and size (not every entry, which can be hundreds of thousands).
+    /// Cheap identity of a configuration: hashes rules, groups, profile and mode, but only the identity, state and size of blocklists (entries can number in the hundreds of thousands).
     public var fingerprint: Int {
         var h = Hasher()
         h.combine(rules); h.combine(groups); h.combine(appGroups); h.combine(profile); h.combine(mode); h.combine(filterEnabled)
@@ -15,9 +14,7 @@ extension RuleEngine.Configuration {
     }
 }
 
-/// The production `RuleEvaluating`: compiles a `RuleEngine` (blocklist index, active groups) once per
-/// configuration and reuses it until the configuration changes. Evaluation itself is the deterministic
-/// `RuleEngine.evaluate` documented in docs/RULES.md. Thread-safe.
+/// The production `RuleEvaluating`: compiles a `RuleEngine` once per configuration and reuses it until the configuration changes. Thread-safe.
 public final class CachedRuleEvaluator: RuleEvaluating, @unchecked Sendable {
     private let lock = NSLock()
     private var compiled: (fingerprint: Int, engine: RuleEngine)?

@@ -1,13 +1,11 @@
 import Foundation
 import ServiceManagement
 
-/// What the system says about Egron's login item.
 public enum LoginItemStatus: Sendable, Hashable {
     case enabled, disabled
     /// Registered, but the user still has to allow it in System Settings > General > Login Items.
     case requiresApproval
 
-    /// True when Egron will open at login (or will, once approved).
     public var isOn: Bool { self != .disabled }
 }
 
@@ -18,7 +16,6 @@ protocol LoginItemControlling {
     func openSystemSettings()
 }
 
-/// `SMAppService.mainApp`.
 struct SystemLoginItem: LoginItemControlling {
     var status: LoginItemStatus {
         switch SMAppService.mainApp.status {

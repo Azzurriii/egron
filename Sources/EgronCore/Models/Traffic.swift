@@ -1,6 +1,5 @@
 import Foundation
 
-/// One time bucket of aggregated traffic.
 public struct TrafficSample: Sendable, Codable, Hashable, Identifiable {
     public var bucketStart: Date
     public var bytesIn: UInt64
@@ -18,17 +17,14 @@ public enum TrafficResolution: Int, Sendable, Codable, CaseIterable {
     case tenSeconds = 10, minute = 60, hour = 3600, day = 86400
 }
 
-/// Time ranges for traffic views. The Traffic screen shows all of them; the Network Monitor strip uses the
-/// ones the design lists (5m, 1h, 24h, 7d, 30d, 12m).
+/// Time ranges for traffic views. The Network Monitor strip uses `monitorRanges`.
 public enum TrafficRange: String, Sendable, Codable, CaseIterable, Hashable, Identifiable {
     case m5, m15, h1, h24, d7, d30, m12
     public var id: String { rawValue }
 
-    /// Short label: "5m", "15m", "1h", "24h", "7d", "30d", "12m".
     public var label: String {
         switch self { case .m5: "5m"; case .m15: "15m"; case .h1: "1h"; case .h24: "24h"; case .d7: "7d"; case .d30: "30d"; case .m12: "12m" }
     }
-    /// "Last 5 minutes", "Last hour", "Last 12 months"
     public var title: String {
         switch self {
         case .m5: "Last 5 minutes"; case .m15: "Last 15 minutes"; case .h1: "Last hour"; case .h24: "Last 24 hours"
@@ -40,13 +36,11 @@ public enum TrafficRange: String, Sendable, Codable, CaseIterable, Hashable, Ide
         case .m5: 300; case .m15: 900; case .h1: 3600; case .h24: 86_400; case .d7: 604_800; case .d30: 2_592_000; case .m12: 31_536_000
         }
     }
-    /// Storage resolution used to answer this range.
     public var resolution: TrafficResolution {
         switch self {
         case .m5: .tenSeconds; case .m15, .h1: .minute; case .h24: .hour; case .d7, .d30, .m12: .day
         }
     }
-    /// The ranges of the Network Monitor's strip.
     public static let monitorRanges: [TrafficRange] = [.m5, .h1, .h24, .d7, .d30, .m12]
 }
 
@@ -92,7 +86,6 @@ public struct CountryStat: Sendable, Hashable, Identifiable {
     }
 }
 
-/// Everything the Traffic screen shows for one range (and optional application filter).
 public struct TrafficReport: Sendable, Hashable {
     public var range: TrafficRange
     public var appID: String?

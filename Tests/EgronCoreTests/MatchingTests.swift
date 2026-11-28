@@ -18,7 +18,6 @@ import Testing
         #expect(DomainName.baseDomain(of: "slack.com") == "slack.com")
         #expect(DomainName.baseDomain(of: "www.bbc.co.uk") == "bbc.co.uk")
         #expect(DomainName.baseDomain(of: "203.0.113.5") == "203.0.113.5")
-        // Country suffixes outside the short list.
         #expect(DomainName.baseDomain(of: "api.shop.com.tr") == "shop.com.tr")
         #expect(DomainName.baseDomain(of: "www.bank.co.id") == "bank.co.id")
         #expect(DomainName.baseDomain(of: "api.example.co") == "example.co")
@@ -48,16 +47,15 @@ import Testing
         let answer = try #require(DNSMessage.answers(in: data))
         #expect(answer.name == "tracker.example" && answer.addresses == ["203.0.113.7", "2001:db8::1"])
 
-        // Not answers: a query, an error, no addresses, truncated or hostile input.
         #expect(DNSMessage.answers(in: dnsResponse("a.example", flags: [0x01, 0x00], records: [(1, [1, 2, 3, 4])])) == nil)
         #expect(DNSMessage.answers(in: dnsResponse("a.example", flags: [0x81, 0x83], records: [(1, [1, 2, 3, 4])])) == nil)
         #expect(DNSMessage.answers(in: dnsResponse("a.example", records: [(5, cname)])) == nil)
         #expect(DNSMessage.answers(in: data.prefix(20)) == nil && DNSMessage.answers(in: Data()) == nil)
         #expect(DNSMessage.answers(in: data.prefix(data.count - 3))?.addresses == ["203.0.113.7", "2001:db8::1"])   // a cut-off last record is ignored
         var loop = [UInt8](dnsResponse("a.example", records: [(1, [1, 2, 3, 4])]))
-        loop[12] = 0xc0; loop[13] = 0x0c   // a name that points at itself
+        loop[12] = 0xc0; loop[13] = 0x0c
         #expect(DNSMessage.answers(in: Data(loop)) == nil)
-        for seed in 0..<200 {   // never crashes on garbage
+        for seed in 0..<200 {
             var bytes = [UInt8](data)
             for i in stride(from: seed % 7, to: bytes.count, by: 5) { bytes[i] = UInt8(truncatingIfNeeded: seed &* 31 &+ i) }
             _ = DNSMessage.answers(in: Data(bytes))
@@ -70,7 +68,6 @@ import Testing
         cache.record(name: "a.example", addresses: ["203.0.113.1", "203.0.113.2"], at: t0)
         #expect(cache.name(for: "203.0.113.2", at: t0.addingTimeInterval(99)) == "a.example")
         #expect(cache.name(for: "203.0.113.2", at: t0.addingTimeInterval(101)) == nil && cache.name(for: "198.51.100.1", at: t0) == nil)
-        // The most recent lookup for an address wins.
         cache.record(name: "b.example", addresses: ["203.0.113.1"], at: t0.addingTimeInterval(5))
         #expect(cache.name(for: "203.0.113.1", at: t0.addingTimeInterval(6)) == "b.example")
         for i in 0..<100 { cache.record(name: "h\(i).example", addresses: ["198.51.100.\(i)"], at: t0.addingTimeInterval(10 + Double(i))) }
@@ -95,8 +92,8 @@ import Testing
         #expect(list.count == 11)
         #expect(list.registrableDomain(of: "a.b.example.com") == "example.com")
         #expect(list.registrableDomain(of: "www.bbc.co.uk") == "bbc.co.uk" && list.registrableDomain(of: "co.uk") == "co.uk")
-        #expect(list.registrableDomain(of: "a.shop.anything.ck") == "shop.anything.ck")   // wildcard
-        #expect(list.registrableDomain(of: "a.www.ck") == "www.ck")                       // exception
+        #expect(list.registrableDomain(of: "a.shop.anything.ck") == "shop.anything.ck")
+        #expect(list.registrableDomain(of: "a.www.ck") == "www.ck")
         #expect(list.registrableDomain(of: "x.city.kawasaki.jp") == "city.kawasaki.jp")
         #expect(list.registrableDomain(of: "x.y.ward.kawasaki.jp") == "y.ward.kawasaki.jp")
         #expect(list.registrableDomain(of: "cdn.user.github.io") == "user.github.io")
@@ -153,9 +150,9 @@ import Testing
         let net = try #require(CIDR("2001:db8::/32"))
         #expect(net.contains(IPAddress("2001:db8:ffff::1")!))
         #expect(!net.contains(IPAddress("2001:db9::1")!))
-        #expect(!net.contains(IPAddress("10.0.0.1")!))          // family mismatch
+        #expect(!net.contains(IPAddress("10.0.0.1")!))
         #expect(!CIDR("10.0.0.0/8")!.contains(IPAddress("2001:db8::1")!))
-        #expect(IPAddress("::ffff:10.1.2.3") == IPAddress("10.1.2.3"))   // mapped addresses normalise to v4
+        #expect(IPAddress("::ffff:10.1.2.3") == IPAddress("10.1.2.3"))
     }
 
     @Test func invalidInputIsRejected() {
@@ -175,7 +172,6 @@ import Testing
         #expect(e.evaluate(Fx.req(Fx.node, host: nil, ip: "10.20.30.40", port: 22)).action == .allow)
         #expect(e.evaluate(Fx.req(Fx.node, host: nil, ip: "10.20.30.40", port: 23)).action == .deny)
         #expect(e.evaluate(Fx.req(Fx.node, host: nil, ip: "11.20.30.40", port: 22)).action == .deny)
-        // A hostname-only request (no address) cannot match an address rule.
         #expect(e.evaluate(Fx.req(Fx.node, host: "example.com", ip: nil, port: 22)).action == .deny)
     }
 

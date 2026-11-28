@@ -4,13 +4,10 @@ import SystemExtensions
 import EgronCore
 import os
 
-/// The real filter: activates Egron's content-filter system extension, enables it in the system's network
-/// configuration, and talks to it over XPC. Connections are allowed and denied by the extension, which keeps
-/// enforcing the last configuration when this app is closed.
+/// Activates the content-filter system extension, enables its filter configuration and talks to it over XPC.
 ///
-/// Status is reported honestly: `.active` only after the extension is installed, the filter configuration is
-/// enabled and the XPC handshake succeeded; otherwise `.unavailable` with the reason (not part of this build,
-/// waiting for approval in System Settings, activation failed…).
+/// Status is `.active` only after the extension is installed, the configuration is enabled and the XPC handshake
+/// succeeded; otherwise it is `.unavailable` with the reason.
 final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionRequestDelegate, FilterAppXPC, @unchecked Sendable {
     let id = "network-extension"
     let statusStream: AsyncStream<FilterStatus>
@@ -23,11 +20,10 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     private let traffic: AsyncStream<TrafficSampleEvent>.Continuation
     private let alerts: AsyncStream<PendingAlert>.Continuation
     private let log = Logger(subsystem: FilterIPC.appBundleID, category: "extension")
-    private let queue = DispatchQueue(label: "io.egron.app.extension")
+    private let queue = DispatchQueue(label: FilterIPC.appBundleID + ".extension")
 
     private var connection: NSXPCConnection?
     private var started = false
-    /// True once the system extension is installed and approved.
     private var activated = false
     private var wantsEnabled = true
     private var lastConfiguration: Data?
@@ -41,7 +37,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         super.init()
     }
 
-    /// True when this build of the app carries the filter extension (Xcode builds do; `swift build` bundles do not).
+    /// True when this build embeds the filter extension (Xcode builds do, SwiftPM builds do not).
     static var extensionIsEmbedded: Bool {
         let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/SystemExtensions/\(FilterIPC.extensionBundleID).systemextension")
         return FileManager.default.fileExists(atPath: url.path)
@@ -58,7 +54,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
     }()
 
-    // MARK: FilterBackend
+    // MARK: - FilterBackend
 
     func start() async {
         queue.async {
@@ -109,7 +105,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         queue.async { self.proxy()?.resolve(alertID: alert.id.uuidString, allow: decision.action == .allow, origin: decision.origin.rawValue) }
     }
 
-    // MARK: System extension activation
+    // MARK: - System extension activation
 
     func request(_ request: OSSystemExtensionRequest, actionForReplacingExtension existing: OSSystemExtensionProperties,
                  withExtension ext: OSSystemExtensionProperties) -> OSSystemExtensionRequest.ReplacementAction {
@@ -134,7 +130,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         status.yield(.unavailable(reason: "The filter extension could not be installed (\(error.localizedDescription))"))
     }
 
-    // MARK: Filter configuration (the entry in System Settings › Network › Filters)
+    // MARK: - Filter configuration
 
     private func setFilterConfiguration(enabled: Bool) {
         let manager = NEFilterManager.shared()
@@ -155,7 +151,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
                     if enabled {
                         self.connect()
                     } else {
-                        // The system stops the extension when its filter is disabled: nothing to talk to.
+                        // The system stops the extension when its filter is disabled.
                         self.connection?.invalidate()
                         self.connection = nil
                         self.status.yield(.off)
@@ -170,7 +166,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         status.yield(.unavailable(reason: "\(message) (\(error.localizedDescription))"))
     }
 
-    // MARK: XPC
+    // MARK: - XPC
 
     private func connect() {
         guard started, let teamID = Self.teamID else { return }
@@ -179,7 +175,6 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         c.remoteObjectInterface = NSXPCInterface(with: FilterProviderXPC.self)
         c.exportedInterface = NSXPCInterface(with: FilterAppXPC.self)
         c.exportedObject = self
-        // Only talk to our own extension.
         c.setCodeSigningRequirement("anchor apple generic and identifier \"\(FilterIPC.extensionBundleID)\" and certificate leaf[subject.OU] = \"\(teamID)\"")
         let token = ObjectIdentifier(c)
         let lost: @Sendable () -> Void = { [weak self] in
@@ -223,7 +218,6 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         } as? FilterProviderXPC
     }
 
-    /// Called by the extension.
     func deliver(events data: Data) {
         guard let batch = FilterIPC.decode([FilterIPC.Event].self, from: data) else { return }
         for event in batch {
@@ -239,8 +233,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     }
 }
 
-/// Uses the filter extension when it is really filtering, and falls back to read-only observation otherwise,
-/// so the app always shows real activity and its status always says which of the two is happening.
+/// Uses the filter extension when it is filtering, and read-only observation otherwise.
 actor FailoverBackend: FilterBackend {
     nonisolated let id = "failover"
     nonisolated let statusStream: AsyncStream<FilterStatus>

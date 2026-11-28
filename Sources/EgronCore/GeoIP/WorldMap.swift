@@ -1,6 +1,5 @@
 import Foundation
 
-/// A point on the globe in degrees.
 public struct GeoPoint: Sendable, Hashable, Codable {
     public var longitude: Double
     public var latitude: Double
@@ -15,13 +14,11 @@ public struct CountryShape: Sendable, Identifiable, Hashable {
     public var continent: String
     /// Outer rings only, one per land mass. Holes (enclaves) are not drawn.
     public var rings: [[GeoPoint]]
-    /// Where a label or pin for the whole country goes.
     public var labelPoint: GeoPoint
     public var id: String { code }
 }
 
-/// The offline world map: country outlines and label points read from a Natural Earth GeoJSON file
-/// (public domain, naturalearthdata.com). Nothing is fetched; the file ships inside the app bundle.
+/// The offline world map: country outlines and label points from a bundled Natural Earth GeoJSON file (public domain).
 public struct WorldMap: Sendable {
     public let countries: [CountryShape]
     private let byCode: [String: Int]
@@ -41,8 +38,7 @@ public struct WorldMap: Sendable {
 
     public enum LoadError: Error, Equatable { case notAFeatureCollection }
 
-    /// Parses a GeoJSON `FeatureCollection` of `Polygon` / `MultiPolygon` features carrying Natural Earth
-    /// properties (`ISO_A2_EH`, `NAME`, `CONTINENT`, `LABEL_X`, `LABEL_Y`). Features without geometry are skipped.
+    /// Parses a GeoJSON `FeatureCollection` of `Polygon` / `MultiPolygon` features with Natural Earth properties; features without geometry are skipped.
     public init(geoJSON data: Data) throws {
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let features = root["features"] as? [[String: Any]] else { throw LoadError.notAFeatureCollection }
@@ -82,7 +78,7 @@ public struct WorldMap: Sendable {
 
     public init(url: URL) throws { try self.init(geoJSON: Data(contentsOf: url)) }
 
-    /// Area-weighted centroid of a ring (planar approximation, good enough for a label point).
+    /// Planar area-weighted centroid; good enough for a label point.
     static func centroid(of ring: [GeoPoint]) -> GeoPoint {
         var area = 0.0, cx = 0.0, cy = 0.0
         for i in ring.indices {

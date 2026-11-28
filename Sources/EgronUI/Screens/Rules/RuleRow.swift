@@ -1,7 +1,6 @@
 import SwiftUI
 import EgronCore
 
-/// Which rules the table shows: all of them or one group.
 enum RulesScope: Hashable {
     case all
     case group(UUID)
@@ -21,7 +20,6 @@ enum ActionFilter: String, CaseIterable, Identifiable {
     }
 }
 
-/// Secondary filters in the toolbar's filter menu.
 enum QuickFilter: String, CaseIterable, Identifiable {
     case none, suggestions, disabled, temporary
     var id: String { rawValue }
@@ -43,7 +41,6 @@ enum QuickFilter: String, CaseIterable, Identifiable {
     }
 }
 
-/// One table row: the rule plus precomputed display and sort values.
 struct RuleRow: Identifiable {
     let rule: Rule
     let groupName: String

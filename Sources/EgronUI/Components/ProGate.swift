@@ -2,7 +2,6 @@ import SwiftUI
 import AppKit
 import EgronCore
 
-/// The small "Pro" tag shown next to a locked control. Shows nothing when the Pro features are available.
 public struct ProBadge: View {
     @Environment(AppModel.self) private var model
     public init() {}
@@ -13,8 +12,7 @@ public struct ProBadge: View {
     }
 }
 
-/// The Egron Pro sheet: what the locked feature does, what Pro includes, the Buy button and the key field.
-/// `RootView` presents it for `AppModel.proPrompt`; the Settings screen presents it on its own.
+/// The Egron Pro sheet. `RootView` presents it for `AppModel.proPrompt`; the Settings screen presents it on its own.
 public struct ProUpgradeSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -64,7 +62,6 @@ private struct ProFeatureLabelStyle: LabelStyle {
     }
 }
 
-/// The license key field with its Activate button and the result of the last attempt.
 public struct LicenseKeyForm: View {
     @Environment(AppModel.self) private var model
     @State private var key = ""

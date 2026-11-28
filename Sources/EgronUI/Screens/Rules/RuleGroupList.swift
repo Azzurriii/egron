@@ -1,8 +1,7 @@
 import SwiftUI
 import EgronCore
 
-/// The source list on the left of the Rules screen: "All Rules" and one row per rule group.
-/// Rules can be dropped onto a group row to move them there.
+/// Source list of the Rules screen; rules can be dropped onto a group row to move them there.
 struct RuleGroupList: View {
     @Environment(AppModel.self) private var model
     @Binding var scope: RulesScope

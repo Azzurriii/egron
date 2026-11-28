@@ -2,14 +2,11 @@ import SwiftUI
 import AppKit
 import EgronCore
 
-/// The panel never changes size while it is open: one width, one height, every section always present. Each
-/// section owns a fixed frame sized for a fixed number of rows, text that can wrap reserves its lines, and what is
-/// missing (no denied connections, no profiles, protection off) is shown inside the same frame.
+/// Fixed dimensions: the panel never changes size, so every section is always present and reserves its space.
 enum MenuBarMetrics {
     static let width: CGFloat = 344
     static let padding: CGFloat = 14
     static let spacing: CGFloat = 8
-    /// Rows in "Recently Denied" and "Most Active Now". Never more, never fewer slots.
     static let rowCount = 3
 
     static let header: CGFloat = 48
@@ -34,9 +31,6 @@ enum MenuBarMetrics {
     static var height: CGFloat { contentHeight + padding * 2 }
 }
 
-/// The content of the menu bar extra window: status and filter switch, live traffic, operating mode, profile,
-/// recently denied connections, the busiest apps and shortcuts into the main window.
-/// Everything is read from and written through `AppModel`. The size is fixed (`MenuBarMetrics`).
 struct MenuBarPanel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -53,12 +47,11 @@ struct MenuBarPanel: View {
         }
         .padding(MenuBarMetrics.padding)
         .frame(width: MenuBarMetrics.width, height: MenuBarMetrics.height, alignment: .top)
-        // The model's navigation methods open the main window through `windowOpener`; make sure it exists.
+        // Navigation methods open the main window through `windowOpener`, so it must be installed.
         .onAppear { if model.windowOpener == nil { model.installWindowOpener(openWindow) } }
     }
 }
 
-/// The menu bar icon (template image, adapts to the menu bar appearance).
 public struct MenuBarIcon: View {
     public init() {}
     public var body: some View {

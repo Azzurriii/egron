@@ -2,7 +2,6 @@ import AppKit
 import UniformTypeIdentifiers
 import EgronCore
 
-/// An application the rule editor can target.
 nonisolated struct AppCandidate: Identifiable, Hashable, Sendable {
     enum Source: Int, Sendable { case seen, running, installed, chosen }
     var name: String
@@ -17,11 +16,9 @@ nonisolated struct AppCandidate: Identifiable, Hashable, Sendable {
 
     var id: String { bundleID ?? path ?? name }
 
-    /// Signature identification needs a bundle identifier; tools without one are identified by path.
-    ///
-    /// An app picked from the running or installed list is known by its Info.plist only. Its code signature is read
-    /// here, when it is chosen, so the rule is pinned to the team that signed it (a bundle identifier alone could be
-    /// claimed by another developer's app); one whose signature does not validate is identified by path.
+    /// Signature identification needs a bundle identifier; tools without one use path matching. Picked apps have
+    /// their code signature read here so the rule is pinned to the signing team (a bundle identifier alone can be
+    /// claimed by another developer's app); an app whose signature does not validate is identified by path.
     func ref(identifyBy: IdentifyBy? = nil) -> AppRef {
         var team = teamID
         var by = bundleID == nil ? IdentifyBy.path : (identifyBy ?? defaultIdentifyBy)
@@ -51,10 +48,8 @@ nonisolated struct AppCandidate: Identifiable, Hashable, Sendable {
 }
 
 enum AppCatalog {
-    /// Reads code signatures of picked applications (cached per executable).
     nonisolated static let resolver = AppIdentityResolver()
 
-    /// Apps with a Dock presence that are running right now.
     static func running() -> [AppCandidate] {
         NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != Bundle.main.bundleIdentifier }
@@ -64,7 +59,6 @@ enum AppCatalog {
             }
     }
 
-    /// Application bundles in the standard folders. Reads Info.plists only; runs off the main actor.
     nonisolated static func installed() -> [AppCandidate] {
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser.path
@@ -81,7 +75,6 @@ enum AppCatalog {
         return out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    /// An `.app` bundle or a plain executable file.
     nonisolated static func candidate(forFileAt url: URL, source: AppCandidate.Source = .chosen) -> AppCandidate? {
         if url.pathExtension == "app" { return candidate(forBundleAt: url, source: source) }
         guard FileManager.default.isExecutableFile(atPath: url.path) else { return nil }
@@ -95,7 +88,6 @@ enum AppCatalog {
         return AppCandidate(name: name, bundleID: bundle.bundleIdentifier, path: bundle.executableURL?.path, source: source)
     }
 
-    /// Shows the open panel for an application or a command-line tool.
     static func chooseFile() -> AppCandidate? {
         let panel = NSOpenPanel()
         panel.title = "Choose an Application"

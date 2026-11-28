@@ -65,8 +65,6 @@ public struct RuleEngine: Sendable {
                                 profile: profile, mode: mode, filterEnabled: filterEnabled))
     }
 
-    // MARK: Evaluation
-
     public func evaluate(_ request: ConnectionRequest, now: Date = Date()) -> Verdict {
         let cfg = configuration
         guard cfg.filterEnabled else {
@@ -129,8 +127,6 @@ public struct RuleEngine: Sendable {
         }
         return c.port.matches(r.port) && c.transport.matches(r.transport) && c.direction.matches(r.direction) && c.interface.matches(r.interface)
     }
-
-    // MARK: Candidate ordering
 
     private struct Candidate {
         enum Kind { case rule(Rule), blocklist(BlocklistIndex.Hit) }

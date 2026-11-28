@@ -1,13 +1,10 @@
 import SwiftUI
 import EgronCore
 
-/// Inspector of the Map: the selected country's totals and the list of all countries.
 struct MapSidePanel: View {
     let aggregate: MapAggregate
-    /// Flows to the selected country under the current filters.
     let selectedRows: [Connection]
     let selectedCode: String?
-    /// Name from the outline data, for a selected country that has no traffic.
     let selectedFallbackName: String?
     @Binding var selection: String?
 
@@ -35,8 +32,6 @@ struct MapSidePanel: View {
             }
         }
     }
-
-    // MARK: Selected country
 
     @ViewBuilder private var header: some View {
         if let code = selectedCode {
@@ -70,7 +65,6 @@ struct MapSidePanel: View {
         }
     }
 
-    /// "3 applications, 5 servers" (plus cities when the GeoIP database knows them).
     private var summaryLine: String {
         let apps = Set(selectedRows.map(\.app.id)).count
         let servers = Set(selectedRows.map { $0.endpoint.displayHost }).count
@@ -88,7 +82,6 @@ private enum MapBarColor {
     static let denied = Color(nsColor: .systemRed)
 }
 
-/// Small bordered number tile ("Connections 3,293").
 private struct StatTile: View {
     let title: String, value: String
     var tint: Color?
@@ -105,7 +98,6 @@ private struct StatTile: View {
     }
 }
 
-/// Allowed (green) and denied (red) share of a country's connections.
 private struct AllowedDeniedBar: View {
     let connections: Int, denied: Int
     var body: some View {
@@ -127,7 +119,6 @@ private struct AllowedDeniedBar: View {
     }
 }
 
-/// Flag emoji for two-letter ISO codes, otherwise a globe. Decorative: the name is always next to it.
 struct CountryGlyph: View {
     let code: String
     var size: CGFloat = 18

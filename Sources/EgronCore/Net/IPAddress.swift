@@ -1,9 +1,14 @@
 import Foundation
 
-/// An IPv4 or IPv6 address held as raw network-order bytes (4 or 16).
-/// IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) are normalised to IPv4.
+/// An IPv4 or IPv6 address in network byte order.
+///
+/// IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) are normalized to IPv4.
 public struct IPAddress: Sendable, Hashable, CustomStringConvertible {
     public let bytes: [UInt8]
+
+    fileprivate init(rawBytes: [UInt8]) {
+        bytes = rawBytes
+    }
 
     public var isIPv4: Bool { bytes.count == 4 }
     public var isIPv6: Bool { bytes.count == 16 }
@@ -55,7 +60,9 @@ public struct IPAddress: Sendable, Hashable, CustomStringConvertible {
     }
 }
 
-/// An address range in CIDR notation. A bare address is a /32 or /128.
+/// An address range in CIDR notation.
+///
+/// A bare address is a /32 or /128. Host bits are cleared, so `10.0.0.5/8` is stored as `10.0.0.0/8`.
 public struct CIDR: Sendable, Hashable, CustomStringConvertible {
     public let network: IPAddress
     public let prefixLength: Int
@@ -68,8 +75,15 @@ public struct CIDR: Sendable, Hashable, CustomStringConvertible {
             guard let p = Int(parts[1]), (0...address.bitWidth).contains(p) else { return nil }
             prefix = p
         }
-        self.network = address
+        self.network = IPAddress(rawBytes: Self.mask(address.bytes, prefixLength: prefix))
         self.prefixLength = prefix
+    }
+
+    private static func mask(_ bytes: [UInt8], prefixLength: Int) -> [UInt8] {
+        bytes.enumerated().map { index, byte in
+            let bits = min(max(prefixLength - index * 8, 0), 8)
+            return byte & UInt8(truncatingIfNeeded: 0xff << (8 - bits))
+        }
     }
 
     public var isSingleAddress: Bool { prefixLength == network.bitWidth }
@@ -96,7 +110,7 @@ public struct CIDR: Sendable, Hashable, CustomStringConvertible {
 
 /// Host and domain name helpers.
 public enum DomainName {
-    /// Lowercases and strips a trailing dot.
+    /// Lowercases the name and strips surrounding whitespace and a trailing dot.
     public static func normalize(_ host: String) -> String {
         var h = host.trimmingCharacters(in: .whitespaces).lowercased()
         if h.hasSuffix(".") { h.removeLast() }
@@ -124,8 +138,7 @@ public enum DomainName {
         "co", "com", "net", "org", "gov", "edu", "ac", "mil", "or", "ne", "go", "gob", "nom", "sch", "info", "biz", "web", "int", "ltd", "plc", "me",
     ]
 
-    /// Names under which unrelated parties get their own subdomain (hosting, storage, CDNs, tunnels). A rule for
-    /// one of these names would cover everybody's sites, so the registrable domain is one label below it.
+    /// Names under which unrelated parties get their own subdomain, so the registrable domain is one label below.
     private static let sharedSuffixes: Set<String> = [
         "github.io", "githubusercontent.com", "gitlab.io", "pages.dev", "workers.dev", "r2.dev", "web.app", "firebaseapp.com",
         "appspot.com", "run.app", "cloudfunctions.net", "netlify.app", "vercel.app", "herokuapp.com", "onrender.com", "fly.dev",
@@ -137,14 +150,10 @@ public enum DomainName {
         "edgesuite.net", "edgekey.net", "b-cdn.net", "supabase.co", "translate.goog", "googleusercontent.com",
     ]
 
-    /// Approximate registrable domain ("wss-primary.slack.com" -> "slack.com"), used for "any server in ..." rules
-    /// and for grouping. It errs on the narrow side: country suffixes ("shop.com.tr") and names shared by unrelated
-    /// parties ("user.github.io", "bucket.s3.amazonaws.com") keep one more label, and a host that is itself such a
-    /// suffix is returned whole.
+    /// The registrable domain of `host` ("wss-primary.slack.com" becomes "slack.com").
     ///
-    /// When the Public Suffix List is installed (`install(publicSuffixList:)`, done by the app at launch) it decides,
-    /// together with the built-in lists below: whichever of the two answers is narrower is used. Without it the
-    /// built-in lists work alone.
+    /// Errs on the narrow side for country suffixes and shared hosting names. When a Public Suffix List is
+    /// installed with `install(publicSuffixList:)`, the narrower of its answer and the built-in one wins.
     public static func baseDomain(of host: String) -> String {
         let h = normalize(host)
         if IPAddress(h) != nil { return h }
@@ -153,14 +162,11 @@ public enum DomainName {
         return listed
     }
 
-    /// The built-in approximation: a short list of suffixes, country second levels and shared hosting names.
     static func approximateBaseDomain(of h: String) -> String {
         let labels = h.split(separator: ".").map(String.init)
         guard labels.count > 2 else { return h }
-        // The longest shared name the host ends with decides ("s3.eu-west-1.amazonaws.com" ends with "amazonaws.com").
         for n in stride(from: min(labels.count, 3), through: 2, by: -1) where sharedSuffixes.contains(labels.suffix(n).joined(separator: ".")) {
-            // Storage and service hosts sit several labels down; one label below the shared name would still be
-            // a provider-wide name ("s3.amazonaws.com"), so the whole host is the narrowest honest answer.
+            // One label below a shared name can still be provider-wide ("s3.amazonaws.com"), so deeper hosts are kept whole.
             return labels.count > n + 1 ? h : labels.suffix(min(labels.count, n + 1)).joined(separator: ".")
         }
         let lastTwo = labels.suffix(2).joined(separator: ".")

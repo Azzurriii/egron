@@ -1,6 +1,5 @@
 import Foundation
 
-/// What a rule (or a verdict) does.
 public enum RuleAction: String, Sendable, Codable, CaseIterable, Hashable, Identifiable {
     case allow, deny, ask
     public var id: String { rawValue }
@@ -12,7 +11,6 @@ public enum RuleAction: String, Sendable, Codable, CaseIterable, Hashable, Ident
 public enum AppMatcher: Sendable, Hashable, Codable {
     case any
     case app(AppRef)
-    /// An `AppGroup` by id.
     case group(UUID)
 
     enum CodingKeys: String, CodingKey { case kind, app, group }
@@ -37,9 +35,7 @@ public enum AppMatcher: Sendable, Hashable, Codable {
 
 public enum ServerMatcher: Sendable, Hashable, Codable {
     case any
-    /// Exact host name.
     case host(String)
-    /// A domain and all its subdomains.
     case domain(String)
     /// A single address (/32, /128) or a range.
     case cidr(CIDR)
@@ -80,7 +76,6 @@ public enum ServerMatcher: Sendable, Hashable, Codable {
         case .cidr(let r): r.description
         }
     }
-    /// "Any", "Host", "Domain", "IP", "IP range"
     public var kindTitle: String {
         switch self {
         case .any: "Any"
@@ -103,12 +98,10 @@ public enum PortMatcher: Sendable, Hashable, Codable {
         case .range(let lo, let hi): (min(lo, hi)...max(lo, hi)).contains(port)
         }
     }
-    /// "Any", "443", "8000-8100"
     public var title: String {
         switch self { case .any: "Any"; case .single(let p): "\(p)"; case .range(let a, let b): "\(a)-\(b)" }
     }
 
-    /// True when every port matched by `other` is matched by `self`.
     func covers(_ other: PortMatcher) -> Bool {
         switch (self, other) {
         case (.any, _): true
@@ -169,7 +162,6 @@ public enum InterfaceMatcher: Sendable, Hashable, Codable {
     }
 }
 
-/// All conditions of a rule. A rule matches when every condition matches.
 public struct RuleCondition: Sendable, Hashable, Codable {
     public var app: AppMatcher
     public var server: ServerMatcher
@@ -198,7 +190,6 @@ public struct Specificity: Sendable, Hashable, Comparable {
     public var portRank: Int
     /// specific app = 2, app group = 1, any app = 0.
     public var appRank: Int
-    /// Number of non-wildcard transport / direction / interface conditions.
     public var extras: Int
 
     public static func < (l: Specificity, r: Specificity) -> Bool {
@@ -229,21 +220,16 @@ extension RuleCondition {
 
 // MARK: - Lifetime
 
-/// How long a rule lives.
 public enum RuleLifetime: Sendable, Hashable, Codable {
     case forever
-    /// Removed by the app model when the application quits.
     case untilQuit
-    /// Removed at the next launch after a restart (boot-time change).
     case untilRestart
-    /// Expires at a date ("1 hour" is `.until(now + 3600)`).
     case until(Date)
 
     public func isExpired(at now: Date) -> Bool {
         if case .until(let d) = self { return d <= now }
         return false
     }
-    /// "Forever", "Until Quit", "Until Restart", "Until 14:30"
     public var title: String {
         switch self {
         case .forever: "Forever"
@@ -281,7 +267,6 @@ public enum GroupColor: String, Sendable, Codable, CaseIterable, Hashable {
     case blue, purple, orange, gray, green, red, teal, pink, indigo, yellow
 }
 
-/// A named, ordered collection of rules. Profiles enable groups.
 public struct RuleGroup: Sendable, Codable, Hashable, Identifiable {
     public var id: UUID
     public var name: String
@@ -322,7 +307,6 @@ public struct Rule: Sendable, Codable, Hashable, Identifiable {
         self.sortOrder = sortOrder; self.exceptionForBlocklistID = exceptionForBlocklistID
     }
 
-    /// Generated title: "Allow Slack → any server in slack.com", "Deny all → tracker-network.example".
     public func title(appGroups: [AppGroup] = []) -> String {
         let who: String
         switch condition.app {
@@ -333,6 +317,5 @@ public struct Rule: Sendable, Codable, Hashable, Identifiable {
         return "\(action.title) \(who) → \(condition.server.phrase)"
     }
 
-    /// The name shown in lists: the user's name, or the generated title.
     public func displayName(appGroups: [AppGroup] = []) -> String { name.isEmpty ? title(appGroups: appGroups) : name }
 }

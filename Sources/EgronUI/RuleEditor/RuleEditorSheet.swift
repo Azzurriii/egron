@@ -1,9 +1,7 @@
 import SwiftUI
 import EgronCore
 
-/// Create or edit a rule. Presented by `RootView` through `AppModel.ruleEditorRequest`.
-///
-/// Works on a local `RuleDraft`; nothing touches the rule store until Save (`commitRuleEditor`).
+/// Create or edit a rule on a local `RuleDraft`; nothing touches the rule store until Save (`commitRuleEditor`).
 struct RuleEditorSheet: View {
     @Environment(AppModel.self) private var model
     @State private var draft: RuleDraft
@@ -38,8 +36,6 @@ struct RuleEditorSheet: View {
         .frame(minWidth: 560, idealWidth: 620, minHeight: 560, idealHeight: 760)
     }
 
-    // MARK: Header
-
     private var header: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             Text(request.title).font(.title2.weight(.semibold))
@@ -49,8 +45,6 @@ struct RuleEditorSheet: View {
         .padding([.horizontal, .top], Theme.Spacing.xl)
         .padding(.bottom, Theme.Spacing.xs)
     }
-
-    // MARK: Sections
 
     private var actionSection: some View {
         Section {
@@ -304,9 +298,6 @@ struct RuleEditorSheet: View {
         .accessibilityLabel("Problems")
     }
 
-    // MARK: Summary and buttons
-
-    /// Parse problems, or (when the draft parses) the model's validation.
     private func problems(_ built: Result<Rule, DraftErrors>) -> [String] {
         switch built {
         case .failure(let e): e.messages
@@ -362,7 +353,6 @@ struct RuleEditorSheet: View {
     }
 }
 
-/// Presents the sheet for the empty preview model by asking the model for a new-rule request.
 private struct RuleEditorPreviewHost: View {
     @Environment(AppModel.self) private var model
     var body: some View {

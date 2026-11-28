@@ -1,8 +1,6 @@
 import SwiftUI
 import EgronCore
 
-/// Every application the firewall has seen: a sortable, searchable table with an inspector for the selected app
-/// and a manager for application groups. Search text comes from the toolbar field (`model.searchText`).
 struct ApplicationsScreen: View {
     @Environment(AppModel.self) private var model
 
@@ -12,7 +10,6 @@ struct ApplicationsScreen: View {
     @State private var showInspector = true
     @State private var showGroups = false
     @State private var decision: AppDecisionRequest?
-    /// Width of the table: Signing and Rules are dropped when there is no room (inspector open at the minimum window size).
 
     var body: some View {
         let all = model.applications()
@@ -66,8 +63,6 @@ struct ApplicationsScreen: View {
             Text(DecisionText.message(request, model: model))
         }
     }
-
-    // MARK: Table
 
     private func table(_ rows: [ApplicationRow], apps: [String: AppIdentity]) -> some View {
         Table(rows, selection: $selection, sortOrder: $sortOrder) {
@@ -138,8 +133,6 @@ struct ApplicationsScreen: View {
         }
     }
 
-    // MARK: Data
-
     private func makeRows(from summaries: [ApplicationSummary]) -> [ApplicationRow] {
         summaries.map { s in
             ApplicationRow(id: s.id, name: s.app.name, signing: s.app.signing, signingRank: s.app.signing.rank,
@@ -154,19 +147,14 @@ struct ApplicationsScreen: View {
         return shown == total ? "\(total) \(noun)" : "\(shown) of \(total) \(noun)"
     }
 
-    // MARK: Actions
-
     private var decisionPresented: Binding<Bool> {
         Binding(get: { decision != nil }, set: { if !$0 { decision = nil } })
     }
 
     private func newRule(for app: AppIdentity) { model.presentNewRuleEditor(forApp: app) }
 
-    /// Creates (or updates) the app-wide rule behind "Allow all" / "Deny all".
     private func apply(_ request: AppDecisionRequest) { model.setAppWideDecision(request.action, for: request.app) }
 }
-
-// MARK: - "Allow all / Deny all" confirmation
 
 struct AppDecisionRequest: Identifiable, Hashable {
     var id = UUID()

@@ -1,0 +1,15 @@
+// Signing team and bundle identifiers for both targets.
+//
+// To build with your own Apple Developer team, create App/Local.xcconfig (ignored by git) that overrides these,
+// for example:
+//
+//     DEVELOPMENT_TEAM = ABCDE12345
+//     EGRON_BUNDLE_PREFIX = com.example.egron
+//
+// The prefix must be one you can register: the app becomes $(EGRON_BUNDLE_PREFIX).app and the filter
+// extension $(EGRON_BUNDLE_PREFIX).app.filter.
+
+DEVELOPMENT_TEAM = 2X8CQ6FBH2
+EGRON_BUNDLE_PREFIX = io.egron
+
+#include? "Local.xcconfig"

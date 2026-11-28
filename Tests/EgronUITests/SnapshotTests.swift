@@ -4,9 +4,7 @@ import Testing
 import EgronCore
 @testable import EgronUI
 
-/// Optional visual smoke test: renders the shell and every screen offscreen to PNG files.
-/// Runs only when `EGRON_SNAPSHOT_DIR` is set (no screen-recording permission needed):
-///   EGRON_SNAPSHOT_DIR=/tmp/egron-shots swift test --filter Snapshot
+/// Optional visual smoke test: renders every screen offscreen to PNG files when `EGRON_SNAPSHOT_DIR` is set.
 @MainActor
 @Suite("Snapshots") struct SnapshotTests {
     static func render<V: View>(_ view: V, size: CGSize, appearance: NSAppearance.Name, to url: URL) throws {
@@ -92,8 +90,7 @@ import EgronCore
         }
     }
 
-    /// Layout-loop detector: hosts the real window content with recorded data, switches sections the way the
-    /// sidebar does, and measures how much CPU the main thread burns while it should be settling.
+    /// Layout-loop detector: hosts the real window content with recorded data and measures main-thread CPU while it should be idle.
     ///   EGRON_SNAPSHOT_DB=/path/to/copy.sqlite swift test --filter sectionSwitchSettles
     @Test func sectionSwitchSettles() async throws {
         guard let db = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DB"] else { return }
@@ -118,8 +115,8 @@ import EgronCore
                 model.select(from)
                 _ = spin(0.6)
                 model.select(to)
-                _ = spin(1.5)               // building the new screen may legitimately be busy
-                let load = spin(1.5)        // after that it must be idle
+                _ = spin(1.5)
+                let load = spin(1.5)
                 print("width \(Int(width)) \(from.rawValue) -> \(to.rawValue): main thread load \(String(format: "%.2f", load))")
                 #expect(load < 0.35, "\(from.rawValue) -> \(to.rawValue) at width \(Int(width)) keeps the main thread busy")
             }
@@ -155,13 +152,11 @@ import EgronCore
             for sub in view.subviews { out += allTables(sub) }
             return out
         }
-        // The sidebar is the left-most table in the window.
         guard let sidebar = allTables(host).min(by: { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }) else {
             Issue.record("sidebar table not found"); return
         }
         print("sidebar rows:", sidebar.numberOfRows)
-        // Select through the table itself, as a click does: AppKit asks the delegate, changes the selection and
-        // posts the change, which is what SwiftUI's `List(selection:)` listens to.
+        // Select through the table itself, as a click does: AppKit posts the change that `List(selection:)` listens to.
         func click(row: Int) {
             guard sidebar.delegate?.tableView?(sidebar, shouldSelectRow: row) ?? true else { print("row \(row) refuses selection"); return }
             sidebar.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
@@ -176,14 +171,12 @@ import EgronCore
             print("click row \(row): \(before.rawValue) -> \(model.route.rawValue)")
             reached.insert(model.route)
         }
-        // Every section in the sidebar list must be reachable by selecting its row (Settings is a button below it).
         #expect(reached.isSuperset(of: [.networkMonitor, .traffic, .map, .rules, .applications, .profiles, .blocklists]))
         window.orderOut(nil)
     }
 }
 
-/// Egron Pro surfaces: the upgrade sheet, the Settings section unlicensed and licensed, and the Pro badges on the
-/// Traffic screen. Runs only when `EGRON_SNAPSHOT_DIR` is set.
+/// Egron Pro surfaces: the upgrade sheet, Settings unlicensed and licensed, and the Pro badges on the Traffic screen.
 @MainActor
 @Suite("Pro snapshots") struct ProSnapshotTests {
     @Test func renderProSurfaces() throws {

@@ -1,8 +1,7 @@
 import SwiftUI
 import EgronCore
 
-/// The main window: native sidebar + the screen for `AppModel.route`.
-/// Owns the toolbar search field and the rule editor sheet; screens own their own toolbar items and inspectors.
+/// The main window: sidebar plus the screen for `AppModel.route`.
 public struct RootView: View {
     @Environment(AppModel.self) private var model
 
@@ -32,7 +31,6 @@ public struct RootView: View {
     }
 }
 
-/// Maps a `Route` to its screen. Screens are zero-argument views that read `AppModel` from the environment.
 struct RouteContent: View {
     let route: Route
     var body: some View {
@@ -49,7 +47,6 @@ struct RouteContent: View {
     }
 }
 
-/// Adds the toolbar search field (⌘F) on routes that have one.
 struct RouteSearch: ViewModifier {
     @Environment(AppModel.self) private var model
     @FocusState private var focused: Bool

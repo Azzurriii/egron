@@ -1,8 +1,7 @@
 import SwiftUI
 import EgronCore
 
-/// Lists housekeeping suggestions for the user to review. Nothing here changes a rule on its own:
-/// every action (turn off, delete) is a button the user presses, and deleting asks for confirmation first.
+/// Housekeeping suggestions for review; every change is an explicit button, and deleting asks for confirmation.
 struct TidyUpSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss

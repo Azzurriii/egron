@@ -1,11 +1,8 @@
 import SwiftUI
 import AppKit
 
-/// The Egron mark: three streams that merge into one. Path data is the brand SVG (viewBox "0 15 120 90",
-/// stroke width 20): `M4 61H78`, `M4 30H22C49 30 49 61 76 61`, `M4 92H24C51 92 51 61 78 61H114`.
-///
-/// As a `Shape` it only describes the centre lines. Stroke it with `lineWidth = 20 * (height / 90)`,
-/// or use `EgronMarkView`, which does that for you.
+/// The Egron mark as a `Shape` of its centre lines. Stroke it with `lineWidth = 20 * (height / 90)` or use
+/// `EgronMarkView`.
 nonisolated public struct EgronMark: Shape {
     public static let viewBox = CGRect(x: 0, y: 15, width: 120, height: 90)
     public static let strokeWidth: CGFloat = 20
@@ -29,7 +26,6 @@ nonisolated public struct EgronMark: Shape {
     }
 }
 
-/// The mark, stroked at the correct brand weight for a given height.
 public struct EgronMarkView<S: ShapeStyle>: View {
     let height: CGFloat
     let style: S
@@ -49,7 +45,6 @@ public extension EgronMarkView where S == HierarchicalShapeStyle {
 }
 
 public extension EgronMark {
-    /// Template image for the menu bar (monochrome, adapts to light/dark menu bars).
     @MainActor static func menuBarImage(height: CGFloat = 16) -> NSImage {
         let width = height * viewBox.width / viewBox.height
         let image = NSImage(size: NSSize(width: width, height: height), flipped: true) { rect in

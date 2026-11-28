@@ -1,7 +1,6 @@
 import SwiftUI
 import EgronCore
 
-/// Details of the selected blocklist: metadata, entries, exceptions and actions.
 struct BlocklistInspector: View {
     @Environment(AppModel.self) private var model
     let listID: UUID?
@@ -21,8 +20,6 @@ struct BlocklistInspector: View {
             }
         }
     }
-
-    // MARK: Details
 
     private func details(_ list: Blocklist) -> some View {
         Form {
@@ -67,8 +64,6 @@ struct BlocklistInspector: View {
         .formStyle(.grouped)
         .sheet(isPresented: $showsEntries) { BlocklistEntriesSheet(listID: list.id) }
     }
-
-    // MARK: Sections
 
     @ViewBuilder private func entriesSection(_ list: Blocklist) -> some View {
         Section {
@@ -124,9 +119,6 @@ struct BlocklistInspector: View {
     }
 }
 
-// MARK: - All entries
-
-/// Searchable, read-only browser for every entry of a list. Shows at most `limit` matches at a time.
 struct BlocklistEntriesSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss

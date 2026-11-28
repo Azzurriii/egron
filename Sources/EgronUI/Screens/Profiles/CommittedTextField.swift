@@ -7,7 +7,6 @@ struct CommittedTextField: View {
     let value: String
     var prompt: String?
     var allowsEmpty = false
-    /// Set to true to focus the field (the field resets it to false).
     @Binding var requestFocus: Bool
     let onCommit: (String) -> Void
 

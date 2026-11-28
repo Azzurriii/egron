@@ -1,7 +1,6 @@
 import SwiftUI
 import EgronCore
 
-/// Searchable list of applications: those Egron has seen, those running now, those installed, plus "Choose…".
 struct AppPickerPopover: View {
     @Environment(AppModel.self) private var model
     let onPick: (AppCandidate) -> Void

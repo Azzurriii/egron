@@ -4,18 +4,14 @@ import Foundation
 public struct AppSettings: Sendable, Codable, Hashable {
     public var showMenuBarIcon: Bool = true
     public var launchAtLogin: Bool = false
-    /// Show the floating alert panel for new connections in Alert mode.
     public var showAlerts: Bool = true
     public var playAlertSound: Bool = false
-    /// Days of connection history to keep.
     public var historyRetentionDays: Int = 90
     public var switchProfilesAutomatically: Bool = true
-    /// Show approximate locations from the offline GeoIP table.
     public var showLocations: Bool = true
     public var defaultAlertScope: AlertDecision.ServerScope = .domain
     public var defaultAlertRemember: AlertDecision.Remember = .forever
-    /// Monitoring-only mode sees addresses, not names. When on, Egron asks the system resolver for the host name
-    /// of each new remote address (a reverse DNS query to your configured DNS server). Off by default.
+    /// Monitoring-only mode sees addresses, not names. When on, Egron resolves the host name of each new remote address with a reverse DNS query to the configured DNS server. Off by default.
     public var resolveHostNames: Bool = false
 
     public init() {}

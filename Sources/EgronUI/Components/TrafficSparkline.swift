@@ -2,7 +2,6 @@ import SwiftUI
 import Charts
 import EgronCore
 
-/// Area + line chart of incoming (blue) and outgoing (orange) traffic. No axes; meant for strips and tiles.
 public struct TrafficSparkline: View {
     let samples: [TrafficSample]
     let height: CGFloat

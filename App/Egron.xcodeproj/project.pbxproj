@@ -39,7 +39,8 @@
 
 /* Begin PBXFileReference section */
 		E00000000000000000000201 /* Egron.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Egron.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		E00000000000000000000202 /* io.egron.app.filter.systemextension */ = {isa = PBXFileReference; explicitFileType = "wrapper.system-extension"; includeInIndex = 0; path = io.egron.app.filter.systemextension; sourceTree = BUILT_PRODUCTS_DIR; };
+		E00000000000000000000202 /* io.egron.app.filter.systemextension */ = {isa = PBXFileReference; explicitFileType = "wrapper.system-extension"; includeInIndex = 0; path = "$(EGRON_BUNDLE_PREFIX).app.filter.systemextension"; sourceTree = BUILT_PRODUCTS_DIR; };
+		E00000000000000000000203 /* Egron.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Egron.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -90,6 +91,7 @@
 				E00000000000000000000701 /* Egron */,
 				E00000000000000000000702 /* EgronFilter */,
 				E00000000000000000000703 /* Resources */,
+				E00000000000000000000203 /* Egron.xcconfig */,
 				E00000000000000000000902 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -234,6 +236,7 @@
 /* Begin XCBuildConfiguration section */
 		E00000000000000000000F01 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = E00000000000000000000203 /* Egron.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
@@ -241,7 +244,6 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = 2X8CQ6FBH2;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -258,6 +260,7 @@
 		};
 		E00000000000000000000F02 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = E00000000000000000000203 /* Egron.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
@@ -265,7 +268,6 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = 2X8CQ6FBH2;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
@@ -287,7 +289,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = io.egron.app;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(EGRON_BUNDLE_PREFIX).app";
 				PRODUCT_NAME = Egron;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 			};
@@ -304,7 +306,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = io.egron.app;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(EGRON_BUNDLE_PREFIX).app";
 				PRODUCT_NAME = Egron;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 			};
@@ -322,7 +324,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				OTHER_LDFLAGS = "-lbsm";
-				PRODUCT_BUNDLE_IDENTIFIER = io.egron.app.filter;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(EGRON_BUNDLE_PREFIX).app.filter";
 				PRODUCT_MODULE_NAME = EgronFilter;
 				PRODUCT_NAME = "$(PRODUCT_BUNDLE_IDENTIFIER)";
 				SKIP_INSTALL = YES;
@@ -341,7 +343,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				OTHER_LDFLAGS = "-lbsm";
-				PRODUCT_BUNDLE_IDENTIFIER = io.egron.app.filter;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(EGRON_BUNDLE_PREFIX).app.filter";
 				PRODUCT_MODULE_NAME = EgronFilter;
 				PRODUCT_NAME = "$(PRODUCT_BUNDLE_IDENTIFIER)";
 				SKIP_INSTALL = YES;

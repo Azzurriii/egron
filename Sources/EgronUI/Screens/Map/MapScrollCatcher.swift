@@ -1,11 +1,9 @@
 import SwiftUI
 import AppKit
 
-/// One scroll-wheel or trackpad scroll event over the map, in the map's own coordinates (origin top-left).
 struct MapScrollEvent {
     var location: CGPoint
     var delta: CGSize
-    /// Trackpad (pixel-precise) scrolling rather than a notched wheel.
     var isPrecise: Bool
     var commandHeld: Bool
 }
@@ -13,7 +11,6 @@ struct MapScrollEvent {
 /// SwiftUI has no scroll-wheel gesture on macOS, so this observes scroll events that land inside its bounds.
 /// It never takes part in hit-testing, so clicks, drags and hover reach the map beneath unchanged.
 struct MapScrollCatcher: NSViewRepresentable {
-    /// Return true when the event was used (it is then not passed on).
     var onScroll: (MapScrollEvent) -> Bool
 
     func makeNSView(context: Context) -> CatcherView {
@@ -49,7 +46,6 @@ struct MapScrollCatcher: NSViewRepresentable {
             monitor = nil
         }
 
-        /// True when the event was inside the map and used for panning or zooming.
         private func consume(_ event: NSEvent) -> Bool {
             guard let window, event.window === window, !isHiddenOrHasHiddenAncestor else { return false }
             let p = convert(event.locationInWindow, from: nil)

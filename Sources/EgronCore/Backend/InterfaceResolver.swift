@@ -2,14 +2,17 @@ import Foundation
 import Darwin
 import CoreWLAN
 
-/// Maps interface names and local addresses to `NetworkInterface` values (name plus kind).
-/// The address table is read from the system (`getifaddrs`) and refreshed at most every few seconds.
+/// Maps local addresses, routes and interface names to `NetworkInterface` values.
+///
+/// The address table and route lookups are cached for a few seconds.
 public final class InterfaceResolver: @unchecked Sendable {
     private let lock = NSLock()
     private var byAddress: [String: String] = [:]
+    private var routes: [String: (name: String?, at: Date)] = [:]
     private var wifiNames: Set<String> = []
     private var loadedAt = Date.distantPast
     private static let maxAge: TimeInterval = 5
+    private static let routeCacheLimit = 4096
 
     public init() {}
 
@@ -18,6 +21,23 @@ public final class InterfaceResolver: @unchecked Sendable {
         guard let address = IPAddress(localAddress) else { return nil }
         refreshIfNeeded()
         let name = lock.withLock { byAddress[address.description] }
+        return name.map(interface(named:))
+    }
+
+    /// The interface the kernel routes traffic for `remoteAddress` through.
+    ///
+    /// Used for new outgoing flows, which are usually not bound to a local address yet.
+    public func interface(routingTo remoteAddress: String) -> NetworkInterface? {
+        guard let address = IPAddress(remoteAddress) else { return nil }
+        let key = address.description, now = Date()
+        if let hit = lock.withLock({ routes[key] }), now.timeIntervalSince(hit.at) < Self.maxAge {
+            return hit.name.map(interface(named:))
+        }
+        let name = Self.routedInterfaceName(to: address)
+        lock.withLock {
+            if routes.count >= Self.routeCacheLimit { routes.removeAll(keepingCapacity: true) }
+            routes[key] = (name, now)
+        }
         return name.map(interface(named:))
     }
 
@@ -56,5 +76,60 @@ public final class InterfaceResolver: @unchecked Sendable {
         }
         let wifi = Set(CWWiFiClient.shared().interfaceNames() ?? [])
         lock.withLock { byAddress = table; wifiNames = wifi; loadedAt = Date() }
+    }
+
+    /// Asks the routing table (`RTM_GET` on a `PF_ROUTE` socket) which interface serves `address`.
+    /// This only queries the kernel; no packet is sent and no flow is created.
+    static func routedInterfaceName(to address: IPAddress) -> String? {
+        let fd = socket(PF_ROUTE, SOCK_RAW, 0)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var timeout = timeval(tv_sec: 0, tv_usec: 200_000)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+
+        var destination: [UInt8]
+        if address.isIPv4 {
+            var sin = sockaddr_in()
+            sin.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            sin.sin_family = sa_family_t(AF_INET)
+            withUnsafeMutableBytes(of: &sin.sin_addr) { $0.copyBytes(from: address.bytes) }
+            destination = withUnsafeBytes(of: &sin) { Array($0) }
+        } else {
+            var sin6 = sockaddr_in6()
+            sin6.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+            sin6.sin6_family = sa_family_t(AF_INET6)
+            withUnsafeMutableBytes(of: &sin6.sin6_addr) { $0.copyBytes(from: address.bytes) }
+            destination = withUnsafeBytes(of: &sin6) { Array($0) }
+        }
+        var link = sockaddr_dl()
+        link.sdl_len = UInt8(MemoryLayout<sockaddr_dl>.size)
+        link.sdl_family = sa_family_t(AF_LINK)
+        let linkBytes = withUnsafeBytes(of: &link) { Array($0) }
+
+        let pid = getpid()
+        let sequence = Int32.random(in: 1...Int32.max)
+        var header = rt_msghdr()
+        header.rtm_version = UInt8(RTM_VERSION)
+        header.rtm_type = UInt8(RTM_GET)
+        header.rtm_flags = RTF_UP | RTF_HOST | RTF_GATEWAY | RTF_STATIC
+        header.rtm_addrs = RTA_DST | RTA_IFP
+        header.rtm_pid = pid
+        header.rtm_seq = sequence
+        header.rtm_msglen = UInt16(MemoryLayout<rt_msghdr>.size + destination.count + linkBytes.count)
+        let message = withUnsafeBytes(of: &header) { Array($0) } + destination + linkBytes
+        guard message.withUnsafeBytes({ write(fd, $0.baseAddress, $0.count) }) == message.count else { return nil }
+
+        var reply = [UInt8](repeating: 0, count: 2048)
+        for _ in 0..<16 {
+            let count = reply.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
+            guard count >= MemoryLayout<rt_msghdr>.size else { return nil }
+            let answer = reply.withUnsafeBytes { $0.loadUnaligned(as: rt_msghdr.self) }
+            guard answer.rtm_pid == pid, answer.rtm_seq == sequence, answer.rtm_type == UInt8(RTM_GET) else { continue }
+            guard answer.rtm_errno == 0, answer.rtm_index > 0 else { return nil }
+            var name = [CChar](repeating: 0, count: Int(IF_NAMESIZE))
+            guard if_indextoname(UInt32(answer.rtm_index), &name) != nil else { return nil }
+            return String(decoding: name.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        }
+        return nil
     }
 }

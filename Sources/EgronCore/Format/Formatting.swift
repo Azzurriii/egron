@@ -1,9 +1,8 @@
 import Foundation
 
-/// Display formatting shared by every screen. All functions are pure and locale-independent
-/// (the design uses decimal SI units and a "." decimal separator).
+/// Display formatting shared by every screen: pure, locale-independent, decimal SI units.
 public enum Formatting {
-    /// "0 B", "88 KB", "2.4 MB", "46.0 MB", "128 MB", "1.92 GB". Decimal (1000-based) units.
+    /// Decimal (1000-based) units: "0 B", "88 KB", "2.4 MB".
     public static func bytes(_ value: UInt64) -> String {
         let units = ["B", "KB", "MB", "GB", "TB", "PB"]
         var v = Double(value)
@@ -18,12 +17,10 @@ public enum Formatting {
         return String(format: "%.\(digits)f", v) + " " + units[i]
     }
 
-    /// "184 KB/s", "2.4 MB/s"
     public static func rate(_ bytesPerSecond: Double) -> String {
         bytes(UInt64(max(0, bytesPerSecond))) + "/s"
     }
 
-    /// Splits a rate into number and unit for stat tiles: ("2.4", "MB/s").
     public static func rateParts(_ bytesPerSecond: Double) -> (value: String, unit: String) {
         let s = rate(bytesPerSecond)
         let parts = s.split(separator: " ", maxSplits: 1).map(String.init)
@@ -42,7 +39,6 @@ public enum Formatting {
         }
     }
 
-    /// "1,204", "48,112" (always "," grouping).
     public static func count(_ n: Int) -> String {
         let digits = String(abs(n))
         var out = ""
@@ -65,7 +61,6 @@ public enum Formatting {
     }
 }
 
-/// Well-known port numbers.
 public enum PortServices {
     private static let names: [UInt16: String] = [
         20: "ftp-data", 21: "ftp", 22: "ssh", 23: "telnet", 25: "smtp", 53: "dns", 67: "dhcp", 80: "http", 110: "pop3",
@@ -74,8 +69,6 @@ public enum PortServices {
         3389: "rdp", 5222: "xmpp", 5353: "mdns", 5432: "postgres", 5900: "vnc", 6379: "redis", 8080: "http-alt",
         8443: "https-alt", 51820: "wireguard",
     ]
-    /// "https" for 443, `nil` if unknown.
     public static func name(for port: UInt16) -> String? { names[port] }
-    /// "443 (https)" or "8801".
     public static func display(_ port: UInt16) -> String { name(for: port).map { "\(port) (\($0))" } ?? "\(port)" }
 }

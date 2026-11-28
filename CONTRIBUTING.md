@@ -4,7 +4,16 @@
 
 Open `App/Egron.xcodeproj` in Xcode and run the **Egron App** scheme.
 
-Signing is set to Automatic. Choose your team for both targets (**Egron** and **EgronFilter**) under Signing & Capabilities. The team needs the Network Extension capability (content filter) and System Extension.
+Signing is Automatic, and the team and bundle identifiers come from `App/Egron.xcconfig`. The defaults belong to the official releases, so to sign with your own team create `App/Local.xcconfig` (git ignores it):
+
+```
+DEVELOPMENT_TEAM = ABCDE12345
+EGRON_BUNDLE_PREFIX = com.example.egron
+```
+
+Use a prefix you can register. The app becomes `<prefix>.app` and the filter extension `<prefix>.app.filter`; the code reads both from Info.plist, so nothing else needs editing. Your team needs the Network Extension (content filter) and System Extension capabilities.
+
+Builds signed by a team other than the official one have every Egron Pro feature unlocked.
 
 `swift build` and `swift test` build and test the package targets without Xcode. Zero compiler warnings is the bar.
 
@@ -19,6 +28,7 @@ Without the extension, Egron observes connections through the system's `nettop` 
 | Path | What |
 |---|---|
 | `App/Egron.xcodeproj` | The Xcode project: builds and signs the app and embeds the filter extension |
+| `App/Egron.xcconfig` | Signing team and bundle identifier prefix; override in `App/Local.xcconfig` |
 | `Sources/EgronCore` | Models, rule engine, SQLite store, GeoIP (MMDB reader), offline world map, shared backend code |
 | `Sources/EgronUI` | SwiftUI app model, screens, menu bar panel, connection alert, rule editor |
 | `Sources/Egron` | App entry point, composition, Network Extension backend with failover |

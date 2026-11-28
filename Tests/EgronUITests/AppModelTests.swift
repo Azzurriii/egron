@@ -29,7 +29,6 @@ enum T {
     }
 }
 
-/// Keeps tests that start a model away from the real login-item registration.
 struct NoLoginItem: LoginItemControlling {
     var status: LoginItemStatus { .disabled }
     func setEnabled(_ enabled: Bool) throws {}
@@ -60,7 +59,6 @@ struct NoLoginItem: LoginItemControlling {
         #expect(m.connectionGroups(by: .domains).contains { $0.title == "chat.example" })
         #expect(m.connectionGroups(by: .countries).compactMap(\.countryCode).sorted() == ["DE", "IE", "US"])
         #expect(m.applications().count == 2 && m.mapPins().count == 3 && m.countryStats().first?.countryCode == "US")
-        // Reopening a flow increments its count and keeps its bytes.
         let c = m.connections.first { $0.endpoint.host == "wss.chat.example" }!
         m.handle(.opened(T.flow(T.slack, host: "wss.chat.example", ip: "203.0.113.1", city: "Ashburn")))
         #expect(m.connection(id: c.id)?.connectionCount == 4)
@@ -98,7 +96,7 @@ struct NoLoginItem: LoginItemControlling {
         await m.resolveAlert(alert, decision: AlertDecision.quick(.deny))
         #expect(m.rules.count == 1 && m.rules[0].action == .deny && m.rules[0].condition.server == .domain("chat.example"))
         await m.resolveAlert(alert, decision: AlertDecision(action: .allow, remember: .once))
-        #expect(m.rules.count == 1)   // "once" creates no rule
+        #expect(m.rules.count == 1)
     }
 
     @Test func ruleLifecycleAndPersistence() async throws {
@@ -128,7 +126,7 @@ struct NoLoginItem: LoginItemControlling {
         m.updateProfile({ var x = p; x.mode = .silentDeny; return x }())
         m.switchProfile(p.id)
         #expect(m.mode == .silentDeny && m.engineConfiguration.profile?.name == "Strict")
-        #expect(!m.deleteProfile(p.id))   // active profile
+        #expect(!m.deleteProfile(p.id))
         m.setGroup(g.id, enabled: false, in: p.id)
         #expect(m.profiles.first { $0.id == p.id }!.enabledGroupIDs.contains(g.id) == false)
         m.setMode(.silentAllow)
@@ -147,7 +145,7 @@ struct NoLoginItem: LoginItemControlling {
         #expect(m.activeProfile?.name == "Home" && m.mode == .silentAllow)
         m.networkChanged(NetworkContext(ssid: "Elsewhere"))
         #expect(m.activeProfile?.isFallback == true)
-        m.addCurrentNetwork(to: home.id)   // network.ssid is "Elsewhere"
+        m.addCurrentNetwork(to: home.id)
         #expect(m.profiles.first { $0.id == home.id }!.wifiNetworks.contains("Elsewhere"))
     }
 
@@ -187,7 +185,7 @@ struct NoLoginItem: LoginItemControlling {
         #expect(try other.importRules(from: data, mode: .replace).addedRules == 2)
         #expect(other.groups.count == 1)
         #expect(throws: (any Error).self) { try other.importRules(from: Data("{\"version\":1}".utf8)) }
-        #expect(other.rules.count == 2)   // a rejected file changes nothing
+        #expect(other.rules.count == 2)
     }
 
     @Test func untilQuitRulesGoWhenTheAppQuits() async {

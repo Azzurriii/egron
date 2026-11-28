@@ -12,7 +12,6 @@ public struct StoreSnapshot: Sendable {
     public init() {}
 }
 
-/// Setting keys stored in the `settings` table.
 public enum StoreKey {
     public static let appSettings = "appSettings"
     public static let mode = "mode"
@@ -34,7 +33,6 @@ public actor Store {
     /// Schema migrations, applied in order. Append only: never edit a shipped migration.
     /// Each entry runs in one transaction and bumps `PRAGMA user_version`.
     static let migrations: [[StaticString]] = [
-        // v1
         [
             "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
             "CREATE TABLE rule_groups (id TEXT PRIMARY KEY, sort_order INTEGER NOT NULL, json BLOB NOT NULL)",
@@ -75,7 +73,6 @@ public actor Store {
         try Self.migrate(db)
     }
 
-    /// `~/Library/Application Support/Egron/egron.sqlite`.
     public static func defaultURL() -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support")
@@ -95,8 +92,6 @@ public actor Store {
 
     public var schemaVersion: Int { (try? db.userVersion) ?? 0 }
 
-    // MARK: Settings
-
     public func setting(_ key: String) throws -> String? {
         try db.query("SELECT value FROM settings WHERE key = ?", [.text(key)]) { $0.text(0) }.first
     }
@@ -115,8 +110,6 @@ public actor Store {
     public func saveAppSettings(_ settings: AppSettings) throws {
         try setSetting(StoreKey.appSettings, String(decoding: try encoder.encode(settings), as: UTF8.self))
     }
-
-    // MARK: Load
 
     public func loadSnapshot(connectionsSince: Date = .distantPast) throws -> StoreSnapshot {
         var s = StoreSnapshot()
@@ -140,7 +133,6 @@ public actor Store {
         return s
     }
 
-    /// Applications referenced by traffic rows (for "top applications" after a restart).
     public func loadApps() throws -> [AppIdentity] {
         try db.query("SELECT json FROM apps", []) { try decoder.decode(AppIdentity.self, from: $0.data(0)) }
     }
@@ -154,7 +146,7 @@ public actor Store {
         }
     }
 
-    // MARK: Rules & groups
+    // MARK: - Rules & groups
 
     public func save(rules: [Rule]) throws {
         try db.transaction {
@@ -178,7 +170,6 @@ public actor Store {
         }
     }
 
-    /// Deletes a group and its rules.
     public func deleteGroup(id: UUID) throws {
         try db.transaction {
             try db.run("DELETE FROM rules WHERE group_id = ?", [.text(id.uuidString)])
@@ -197,8 +188,6 @@ public actor Store {
 
     public func deleteAppGroup(id: UUID) throws { try db.run("DELETE FROM app_groups WHERE id = ?", [.text(id.uuidString)]) }
 
-    // MARK: Profiles
-
     public func save(profiles: [Profile]) throws {
         try db.transaction {
             for p in profiles {
@@ -210,9 +199,6 @@ public actor Store {
 
     public func deleteProfile(id: UUID) throws { try db.run("DELETE FROM profiles WHERE id = ?", [.text(id.uuidString)]) }
 
-    // MARK: Blocklists
-
-    /// Saves list metadata and replaces its entries.
     public func save(blocklist list: Blocklist, replacingEntries: Bool = true) throws {
         var meta = list
         meta.entries = []
@@ -231,7 +217,7 @@ public actor Store {
 
     public func deleteBlocklist(id: UUID) throws { try db.run("DELETE FROM blocklists WHERE id = ?", [.text(id.uuidString)]) }
 
-    // MARK: Connections & traffic
+    // MARK: - Connections & traffic
 
     public func save(connections: [Connection]) throws {
         try db.transaction {
@@ -266,7 +252,6 @@ public actor Store {
         }
     }
 
-    /// Deletes history older than the retention window.
     public func pruneHistory(now: Date, connectionRetentionDays: Int, ledgerCutoffs: [TrafficResolution: Int]) throws {
         let cutoff = now.addingTimeInterval(-Double(max(1, connectionRetentionDays)) * 86_400)
         try db.transaction {
@@ -277,7 +262,7 @@ public actor Store {
         }
     }
 
-    // MARK: Whole-database operations
+    // MARK: - Whole-database operations
 
     /// Replaces rules/groups wholesale (used by "import rules, replace existing").
     public func replaceRules(groups: [RuleGroup], rules: [Rule]) throws {

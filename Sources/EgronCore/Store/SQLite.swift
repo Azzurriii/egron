@@ -39,8 +39,7 @@ struct SQLRow {
     }
 }
 
-/// Thin wrapper over one SQLite connection. Not thread-safe: owned by exactly one actor (`Store`).
-/// The handle is closed in `deinit`.
+/// Thin wrapper over one SQLite connection. Not thread-safe: owned by `Store`.
 final class SQLiteDatabase {
     private var handle: OpaquePointer?
 
@@ -59,7 +58,6 @@ final class SQLiteDatabase {
 
     deinit { if let handle { sqlite3_close_v2(handle) } }
 
-    /// Runs constant SQL without parameters (DDL, pragmas, transaction control).
     func execute(_ sql: StaticString) throws {
         var err: UnsafeMutablePointer<CChar>?
         let rc = sqlite3_exec(handle, sql.description, nil, nil, &err)
@@ -70,7 +68,6 @@ final class SQLiteDatabase {
         }
     }
 
-    /// Executes a statement with bound parameters. Returns the number of changed rows.
     @discardableResult
     func run(_ sql: StaticString, _ params: [SQLValue] = []) throws -> Int {
         let stmt = try prepare(sql, params)
@@ -118,8 +115,6 @@ final class SQLiteDatabase {
             throw SQLiteError(code: SQLITE_ERROR, message: m, sql: sql)
         }
     }
-
-    // MARK: private
 
     private func prepare(_ sql: StaticString, _ params: [SQLValue]) throws -> OpaquePointer {
         var stmt: OpaquePointer?

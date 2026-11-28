@@ -2,7 +2,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 import EgronCore
 
-/// Settings of one profile. Every control writes straight through `AppModel`.
 struct ProfileDetailView: View {
     let profileID: UUID
     @Binding var renameRequest: UUID?
@@ -33,16 +32,15 @@ struct ProfileDetailView: View {
         }
     }
 
-    // MARK: Writing
+    // MARK: - Writing
 
-    /// Applies `change` to the stored profile and saves it.
     private func edit(_ change: (inout Profile) -> Void) {
         guard var p = profile else { return }
         change(&p)
         model.updateProfile(p)
     }
 
-    // MARK: Identity
+    // MARK: - Identity
 
     private func identitySection(_ p: Profile) -> some View {
         let isActive = p.id == model.activeProfileID
@@ -98,7 +96,7 @@ struct ProfileDetailView: View {
         .padding(Theme.Spacing.m)
     }
 
-    // MARK: Behaviour
+    // MARK: - Behaviour
 
     private func behaviourSection(_ p: Profile) -> some View {
         Section {
@@ -121,7 +119,7 @@ struct ProfileDetailView: View {
         }
     }
 
-    // MARK: Automatic switching
+    // MARK: - Automatic switching
 
     private var currentNetworkText: String {
         if let ssid = model.network.ssid { return model.network.isEthernet ? "Ethernet and Wi-Fi “\(ssid)”" : "Wi-Fi “\(ssid)”" }
@@ -210,7 +208,7 @@ struct ProfileDetailView: View {
         edit { $0.wifiNetworks.append(name) }
     }
 
-    // MARK: Fallback
+    // MARK: - Fallback
 
     private func fallbackSection(_ p: Profile) -> some View {
         Section {
@@ -230,7 +228,7 @@ struct ProfileDetailView: View {
         }
     }
 
-    // MARK: Rule groups
+    // MARK: - Rule groups
 
     private func groupDetail(_ g: RuleGroup) -> String {
         let n = model.rules(in: g).count
@@ -262,7 +260,7 @@ struct ProfileDetailView: View {
         }
     }
 
-    // MARK: Blocklists
+    // MARK: - Blocklists
 
     private func listDetail(_ l: Blocklist) -> String {
         var parts = ["\(Formatting.count(l.entryCount)) entries", l.sourceDescription]

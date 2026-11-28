@@ -3,7 +3,6 @@ import Foundation
 public enum RuleSuggestionKind: String, Sendable, Hashable, Codable {
     /// Every connection this rule matches is already decided the same way by a broader rule.
     case redundant
-    /// The application referenced by the rule is no longer installed.
     case appMissing
     /// No match for 90 days.
     case unused
@@ -21,7 +20,7 @@ public struct RuleSuggestion: Sendable, Hashable, Identifiable {
 
 /// Housekeeping analysis behind "Tidy Up", plus the plain-language "How this rule is evaluated" text.
 public enum RuleAnalyzer {
-    /// `appInstalled` decides whether a rule's app still exists (inject for tests / demo).
+    /// `appInstalled` reports whether a rule's app still exists; injectable for tests.
     public static func suggestions(rules: [Rule], groups: [RuleGroup], now: Date = Date(),
                                    appInstalled: (AppRef) -> Bool = defaultAppInstalled) -> [RuleSuggestion] {
         let active = rules.filter { $0.isEnabled && !$0.lifetime.isExpired(at: now) }

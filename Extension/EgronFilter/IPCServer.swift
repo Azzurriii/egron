@@ -2,19 +2,20 @@
 import EgronCore
 import os
 
-/// XPC endpoint of the extension. One app connection at a time; events produced while no app is connected are
-/// kept in a bounded buffer and delivered when it connects.
+/// The extension's XPC endpoint.
+///
+/// Serves one app connection at a time. Events produced while no app is connected are buffered (bounded) and
+/// delivered when one connects.
 final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unchecked Sendable {
     static let shared = IPCServer()
     private let log = Logger(subsystem: FilterIPC.extensionBundleID, category: "ipc")
-    private let queue = DispatchQueue(label: "io.egron.filter.ipc")
+    private let queue = DispatchQueue(label: FilterIPC.extensionBundleID + ".ipc")
     private var listener: NSXPCListener?
     private var connection: NSXPCConnection?
     private var buffer: [FilterIPC.Event] = []
     private var flushScheduled = false
     private static let bufferLimit = 5_000
 
-    /// Set by the provider.
     var onConfiguration: (@Sendable (FilterConfiguration) -> Void)?
     var onEnabled: (@Sendable (Bool) -> Void)?
     var onResolve: (@Sendable (UUID, Bool, AlertDecision.Origin) -> Void)?
@@ -31,7 +32,6 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
         }
         let listener = NSXPCListener(machServiceName: FilterIPC.machServiceName(teamID: teamID))
         listener.delegate = self
-        // Only the Egron app, signed by the same team, may connect.
         listener.setConnectionCodeSigningRequirement(
             "anchor apple generic and identifier \"\(FilterIPC.appBundleID)\" and certificate leaf[subject.OU] = \"\(teamID)\"")
         listener.resume()
@@ -60,7 +60,7 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
         }
         newConnection.invalidationHandler = drop
         newConnection.interruptionHandler = drop
-        // The listener calls this on its own serial queue; hand the connection over synchronously.
+        // Called on the listener's serial queue; hand over synchronously so a newer connection cannot be replaced.
         queue.sync {
             self.connection?.invalidate()
             self.connection = newConnection
@@ -73,7 +73,7 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
         if let current = connection, ObjectIdentifier(current) == token { connection = nil }
     }
 
-    // MARK: Extension → app
+    // MARK: - Extension to app
 
     func send(_ event: FilterIPC.Event) {
         queue.async { [self] in
@@ -95,13 +95,12 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
         app.deliver(events: data)
     }
 
-    // MARK: App → extension
+    // MARK: - App to extension
 
     func register(reply: @escaping @Sendable (Bool) -> Void) {
         reply(isEnabled?() ?? true)
-        // Alerts already sent to an app that then quit or crashed were lost with it, and their connections are
-        // still held. Send every waiting alert again so the app can ask; it ignores the ones it already has.
-        // Read on this queue: a connection released after this point queues its "closed" event behind the alert.
+        // Alerts sent to an app that then quit were lost with it, so resend every waiting one; the app ignores
+        // duplicates. Reading on this queue orders any later "closed" event behind its alert.
         queue.async { [self] in
             buffer.append(contentsOf: (waitingAlerts?() ?? []).map { .alert($0) })
             flush()

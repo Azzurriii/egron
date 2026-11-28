@@ -1,11 +1,7 @@
 import SwiftUI
 import EgronCore
 
-/// The world map: land from `WorldMap`, tinted countries, pins, optional arcs from "You" (this Mac).
-///
-/// The projected land paths are built once per world map (`MapGeometryCache`); zooming and panning only change the
-/// transform the canvas applies, so nothing is re-projected per frame. Pan, zoom and hover state lives here, so
-/// moving the pointer never recomputes the connection aggregates in the parent.
+/// Land paths are projected once per world map (`MapGeometryCache`); zoom and pan only change the canvas transform.
 struct MapCanvasView: View {
     let geometry: MapGeometry
     let aggregate: MapAggregate
@@ -23,7 +19,6 @@ struct MapCanvasView: View {
     @State private var hoverPoint: CGPoint = .zero
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    // Derived once per body, shared by drawing, hit-testing and accessibility.
     private var marks: [MapPinMark] { aggregate.marks() }
     private var statsByCode: [String: CountryStat] { Dictionary(aggregate.countries.map { ($0.countryCode, $0) }, uniquingKeysWith: { a, _ in a }) }
 
@@ -74,7 +69,7 @@ struct MapCanvasView: View {
         .background(Theme.cardBackground.overlay(Color.blue.opacity(0.04)))
     }
 
-    // MARK: Drawing
+    // MARK: - Drawing
 
     private func canvas(size: CGSize, marks: [MapPinMark], stats: [String: CountryStat]) -> some View {
         Canvas(rendersAsynchronously: false) { context, canvasSize in
@@ -82,8 +77,7 @@ struct MapCanvasView: View {
             let scale = vp.scale(in: canvasSize)
             guard scale > 0 else { return }
 
-            // Land, borders, tinted and selected countries share one transform; line widths are divided by the scale
-            // so they stay hairlines at any zoom.
+            // Line widths are divided by the scale so strokes stay hairlines at any zoom.
             var world = context
             world.concatenate(vp.transform(in: canvasSize))
             world.fill(geometry.landPath, with: .color(.primary.opacity(0.10)))
@@ -103,7 +97,6 @@ struct MapCanvasView: View {
                 world.stroke(g.path, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 1.6 / scale, lineJoin: .round))
             }
 
-            // Arcs from "You" to every pin, the selected country's emphasised.
             let homeScreen = home.map { vp.toScreen($0, in: canvasSize) }
             if showLines, let homeScreen {
                 for emphasised in [false, true] {
@@ -142,7 +135,6 @@ struct MapCanvasView: View {
                 }
             }
 
-            // "You" (this Mac).
             if let homeScreen, CGRect(origin: .zero, size: canvasSize).insetBy(dx: -60, dy: -30).contains(homeScreen) {
                 let dot = CGRect(x: homeScreen.x - 6, y: homeScreen.y - 6, width: 12, height: 12)
                 context.fill(Path(ellipseIn: dot), with: .color(.primary))
@@ -156,7 +148,7 @@ struct MapCanvasView: View {
         }
     }
 
-    // MARK: Tooltip
+    // MARK: - Tooltip
 
     @ViewBuilder private func tooltip(in size: CGSize, marks: [MapPinMark]) -> some View {
         if !isDragging, let hover, let content = tooltipContent(for: hover) {
@@ -197,7 +189,7 @@ struct MapCanvasView: View {
         }
     }
 
-    // MARK: Gestures
+    // MARK: - Gestures
 
     private func pan(in size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 3)
@@ -256,7 +248,7 @@ struct MapCanvasView: View {
         if reduceMotion { viewport = MapViewport() } else { withAnimation(.smooth(duration: 0.3)) { viewport = MapViewport() } }
     }
 
-    // MARK: Controls
+    // MARK: - Controls
 
     private func controls(in size: CGSize) -> some View {
         let centre = CGPoint(x: size.width / 2, y: size.height / 2)
@@ -284,9 +276,8 @@ struct MapCanvasView: View {
         .accessibilityLabel(title)
     }
 
-    // MARK: Accessibility
+    // MARK: - Accessibility
 
-    /// VoiceOver sees the map as a list of countries with traffic, in the same order as the side panel.
     private var accessibleList: some View {
         List(aggregate.countries) { stat in
             Button { onSelect(stat.countryCode) } label: {

@@ -1,7 +1,6 @@
 import SwiftUI
 import EgronCore
 
-/// Network Monitor: traffic strip, hierarchical connection list and an inspector for the selection.
 struct NetworkMonitorScreen: View {
     @Environment(AppModel.self) private var model
     @State private var vm = MonitorViewModel()
@@ -61,8 +60,6 @@ struct NetworkMonitorScreen: View {
         }
     }
 }
-
-// MARK: - Toolbar items
 
 private struct MonitorGroupingPicker: View {
     @Environment(AppModel.self) private var model

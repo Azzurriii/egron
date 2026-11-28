@@ -7,6 +7,6 @@
 	<key>com.apple.developer.system-extension.install</key>
 	<true/>
 	<key>com.apple.security.application-groups</key>
-	<array><string>$(TeamIdentifierPrefix)io.egron.app</string></array>
+	<array><string>$(TeamIdentifierPrefix)$(EGRON_BUNDLE_PREFIX).app</string></array>
 </dict>
 </plist>

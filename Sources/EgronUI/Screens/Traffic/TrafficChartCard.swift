@@ -3,7 +3,6 @@ import Charts
 import Accessibility
 import EgronCore
 
-/// "Data over time": stacked received / sent bars per bucket, denied markers, legend, hover tooltip.
 struct TrafficChartCard: View {
     let data: TrafficChartData
     let title: String
@@ -107,7 +106,6 @@ struct TrafficChartCard: View {
     }
 }
 
-/// VoiceOver "Audio Graph" description of the chart.
 struct TrafficChartDescriptor: AXChartDescriptorRepresentable {
     let data: TrafficChartData
 

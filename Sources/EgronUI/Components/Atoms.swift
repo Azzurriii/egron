@@ -2,10 +2,7 @@ import SwiftUI
 import AppKit
 import EgronCore
 
-// MARK: - App icon tile
-
-/// Real application icon (via `NSWorkspace`) when the app exists on disk, otherwise the coloured letter tile
-/// from the design.
+/// The app's icon from `NSWorkspace`, or a coloured letter tile when the app is not on disk.
 public struct AppIconTile: View {
     let name: String, letter: String, tileHex: String, bundleID: String?, path: String?, size: CGFloat
 
@@ -35,7 +32,7 @@ public struct AppIconTile: View {
     }
 }
 
-/// Looks icons up once per process. Missing apps are remembered so lists do not hit the file system repeatedly.
+/// Looks icons up once per process and remembers missing apps so lists do not hit the file system repeatedly.
 @MainActor enum AppIconCache {
     private static var cache: [String: NSImage] = [:]
     private static var misses: Set<String> = []
@@ -58,9 +55,6 @@ public struct AppIconTile: View {
     }
 }
 
-// MARK: - Rule badge
-
-/// Allowed (green check), denied (red minus) or mixed (half and half). Icon only; always has an accessibility label.
 public struct RuleBadge: View {
     public enum Kind: Sendable, Hashable { case allowed, denied, mixed }
     let kind: Kind
@@ -96,9 +90,7 @@ public struct RuleBadge: View {
     }
 }
 
-// MARK: - Live dot
-
-/// Small green dot with a slow pulsing ring (static when Reduce Motion is on or when `isLive` is false).
+/// Green dot with a pulsing ring; static when Reduce Motion is on or `isLive` is false.
 public struct LiveDot: View {
     let isLive: Bool
     let color: Color
@@ -108,8 +100,7 @@ public struct LiveDot: View {
 
     let pulses: Bool
 
-    /// `pulses: false` draws a steady dot. Use it inside table and list rows: a repeating animation in every
-    /// live row makes the table lay out on every frame and keeps the main thread busy.
+    /// Pass `pulses: false` in table and list rows: a repeating animation per row relays out the table every frame.
     public init(isLive: Bool = true, color: Color = Theme.allowed, size: CGFloat = 8, pulses: Bool = true) {
         self.isLive = isLive; self.color = color; self.size = size; self.pulses = pulses
     }
@@ -129,9 +120,6 @@ public struct LiveDot: View {
     }
 }
 
-// MARK: - Cards
-
-/// Rounded, opaque container for grouped content (card radius 14).
 public struct Card<Content: View>: View {
     let padding: CGFloat
     let content: Content
@@ -146,7 +134,6 @@ public struct Card<Content: View>: View {
     }
 }
 
-/// A card with a small heading and an optional trailing accessory.
 public struct SectionCard<Content: View, Accessory: View>: View {
     let title: String
     let accessory: Accessory
@@ -170,7 +157,6 @@ public extension SectionCard where Accessory == EmptyView {
     init(_ title: String, @ViewBuilder content: () -> Content) { self.init(title, accessory: { EmptyView() }, content: content) }
 }
 
-/// "Key ........ value" row for inspectors. Values use tabular digits; pass `mono: true` for hosts and paths.
 public struct KeyValueRow<Value: View>: View {
     let key: String
     let value: Value
@@ -193,9 +179,6 @@ public extension KeyValueRow where Value == Text {
     }
 }
 
-// MARK: - Segmented
-
-/// Native segmented picker with the design's pill look. Use for 2 to 7 mutually exclusive options.
 public struct PillSegmented<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [(value: Value, label: String)]
@@ -216,9 +199,6 @@ public struct PillSegmented<Value: Hashable>: View {
     }
 }
 
-// MARK: - Misc
-
-/// Empty / no-results state.
 public struct EmptyState: View {
     let title: String, message: String?, systemImage: String
     public init(_ title: String, systemImage: String, message: String? = nil) { self.title = title; self.systemImage = systemImage; self.message = message }
@@ -227,7 +207,6 @@ public struct EmptyState: View {
     }
 }
 
-/// Small rounded tag: "Redundant", "App missing", "Active", "Update ready".
 public struct TagLabel: View {
     public enum Tone: Sendable { case neutral, warning, danger, success, info }
     let text: String, tone: Tone
@@ -241,7 +220,6 @@ public struct TagLabel: View {
     }
 }
 
-/// Two-letter country code in a small capsule ("US", "LAN").
 public struct CountryTag: View {
     let code: String
     public init(_ code: String) { self.code = code }

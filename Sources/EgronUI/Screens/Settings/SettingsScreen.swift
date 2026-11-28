@@ -3,8 +3,6 @@ import AppKit
 import UniformTypeIdentifiers
 import EgronCore
 
-/// Preferences. The same view is the sidebar's Settings route and the app's `Settings` scene (⌘,).
-/// Every control here reads and writes real state through `AppModel`.
 struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
 
@@ -54,7 +52,7 @@ struct SettingsScreen: View {
         }
     }
 
-    // MARK: Filter status
+    // MARK: - Filter status
 
     private var filterSection: some View {
         Section("Filter Status") {
@@ -70,7 +68,7 @@ struct SettingsScreen: View {
         }
     }
 
-    // MARK: Egron Pro
+    // MARK: - Egron Pro
 
     private var licenseSection: some View {
         Section {
@@ -125,7 +123,7 @@ struct SettingsScreen: View {
         catch { notice = SettingsNotice(title: "Couldn’t remove the license", message: error.localizedDescription) }
     }
 
-    // MARK: General
+    // MARK: - General
 
     private var generalSection: some View {
         Section {
@@ -151,7 +149,7 @@ struct SettingsScreen: View {
         }
     }
 
-    // MARK: Alerts
+    // MARK: - Alerts
 
     private var alertsSection: some View {
         Section {
@@ -184,7 +182,7 @@ struct SettingsScreen: View {
                 set: { value in model.updateSettings { $0.defaultAlertRemember = value } })
     }
 
-    // MARK: History & privacy
+    // MARK: - History & privacy
 
     private var historySection: some View {
         Section {
@@ -204,7 +202,7 @@ struct SettingsScreen: View {
         }
     }
 
-    // MARK: Monitoring
+    // MARK: - Monitoring
 
     private var monitoringSection: some View {
         Section {
@@ -216,7 +214,7 @@ struct SettingsScreen: View {
         }
     }
 
-    // MARK: Locations
+    // MARK: - Locations
 
     private var locationsSection: some View {
         Section {
@@ -264,7 +262,7 @@ struct SettingsScreen: View {
         }
     }
 
-    // MARK: Rules import / export
+    // MARK: - Rules import / export
 
     private var rulesSection: some View {
         Section {
@@ -322,7 +320,7 @@ struct SettingsScreen: View {
         }
     }
 
-    // MARK: About
+    // MARK: - About
 
     private var aboutSection: some View {
         Section("About") {
@@ -352,7 +350,7 @@ struct SettingsScreen: View {
         }
     }
 
-    // MARK: Bindings
+    // MARK: - Bindings
 
     private func setting<V>(_ keyPath: WritableKeyPath<AppSettings, V>) -> Binding<V> {
         Binding(get: { model.settings[keyPath: keyPath] }, set: { v in model.updateSettings { $0[keyPath: keyPath] = v } })

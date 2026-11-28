@@ -1,7 +1,6 @@
 import SwiftUI
 import EgronCore
 
-/// Profiles: a list of profiles on the left, the selected profile's settings on the right.
 struct ProfilesScreen: View {
     @Environment(AppModel.self) private var model
     @State private var deletionTarget: UUID?
@@ -37,8 +36,6 @@ struct ProfilesScreen: View {
             .onAppear(perform: normalizeSelection)
             .onChange(of: model.profiles.map(\.id)) { normalizeSelection() }
     }
-
-    // MARK: Layout
 
     @ViewBuilder private var content: some View {
         if model.profiles.isEmpty {
@@ -96,8 +93,6 @@ struct ProfilesScreen: View {
         }
     }
 
-    // MARK: State
-
     private var selectedProfile: Profile? { model.profiles.first { $0.id == model.selectedProfileID } }
 
     private var subtitle: String {
@@ -114,13 +109,10 @@ struct ProfilesScreen: View {
         Binding(get: { deletionTarget != nil }, set: { if !$0 { deletionTarget = nil } })
     }
 
-    /// Keeps a valid profile selected: the stored selection, else the active profile, else the first one.
     private func normalizeSelection() {
         if let id = model.selectedProfileID, model.profiles.contains(where: { $0.id == id }) { return }
         model.selectedProfileID = model.activeProfileID.flatMap { id in model.profiles.first { $0.id == id }?.id } ?? model.profiles.first?.id
     }
-
-    // MARK: Actions
 
     private func newProfile() {
         guard model.requirePro(.profiles) else { return }
@@ -167,7 +159,6 @@ struct ProfilesScreen: View {
     }
 }
 
-/// One row of the profile list.
 private struct ProfileRow: View {
     let profile: Profile
     let isActive: Bool

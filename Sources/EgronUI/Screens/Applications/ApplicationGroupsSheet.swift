@@ -1,7 +1,6 @@
 import SwiftUI
 import EgronCore
 
-/// Create, rename and delete application groups and manage their members. Rules can target a group as one application.
 struct ApplicationGroupsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -33,8 +32,6 @@ struct ApplicationGroupsSheet: View {
             Text(deleteMessage(group))
         }
     }
-
-    // MARK: Sidebar
 
     private var sidebar: some View {
         VStack(spacing: 0) {
@@ -85,8 +82,6 @@ struct ApplicationGroupsSheet: View {
         return "New Group \(n)"
     }
 
-    // MARK: Detail
-
     @ViewBuilder private var detail: some View {
         if let group = model.appGroups.first(where: { $0.id == selectedID }) {
             GroupDetail(group: group)
@@ -95,8 +90,6 @@ struct ApplicationGroupsSheet: View {
             EmptyState("No Group Selected", systemImage: "square.stack.3d.up", message: "Select a group to rename it or change its applications.")
         }
     }
-
-    // MARK: Delete
 
     private func deleteMessage(_ group: AppGroup) -> String {
         let n = model.rules(targeting: group).count
@@ -115,7 +108,6 @@ struct ApplicationGroupsSheet: View {
     }
 }
 
-/// The right-hand side of the groups sheet: name and members of one group.
 private struct GroupDetail: View {
     @Environment(AppModel.self) private var model
     let group: AppGroup

@@ -1,8 +1,7 @@
 import SwiftUI
 import EgronCore
 
-/// The icons a profile can use. `Profile` stores only an SF Symbol name (there is no colour field), so each icon
-/// carries a fixed tile colour and choosing an icon chooses the colour too.
+/// Icons a profile can use. `Profile` stores only a symbol name, so each icon carries its own tile colour.
 enum ProfileAppearance {
     struct Option: Identifiable, Hashable {
         let symbol: String
@@ -32,13 +31,11 @@ enum ProfileAppearance {
 
     static func option(for symbol: String) -> Option? { options.first { $0.symbol == symbol } }
 
-    /// Tile colour for an icon; the accent colour for a symbol outside the palette.
     static func color(for symbol: String) -> Color {
         option(for: symbol).map { Theme.color(for: $0.color) } ?? Theme.accent
     }
 }
 
-/// Rounded coloured tile with a white symbol (the profile's identity in the list and the editor).
 struct ProfileIconTile: View {
     let symbol: String
     var size: CGFloat = 32

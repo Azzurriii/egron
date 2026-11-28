@@ -1,18 +1,25 @@
 import Foundation
 
-/// The wire contract between the app and the filter system extension. Both sides are built from this file.
+/// The wire contract between the app and the filter system extension.
 ///
-/// Transport is XPC over the extension's Mach service. Payloads are JSON-encoded Swift values carried as `Data`,
-/// so nothing received is ever executed or unarchived as an object graph. The extension only accepts clients
-/// signed by the same team with the app's bundle identifier.
+/// Transport is XPC over the extension's Mach service. Payloads are JSON-encoded values carried as `Data`, so
+/// nothing received is unarchived as an object graph. Each side only accepts a peer signed by the same team.
 public enum FilterIPC {
-    public static let appBundleID = "io.egron.app"
-    public static let extensionBundleID = "io.egron.app.filter"
-    /// Mach service names of system extensions must be prefixed with an app group of the extension.
+    /// Info.plist key holding the app's bundle identifier, set from `EGRON_BUNDLE_PREFIX` in both targets.
+    public static let bundleIdentifierInfoKey = "EgronAppBundleIdentifier"
+    static let defaultAppBundleID = "io.egron.app"
+
+    /// The app's bundle identifier. Builds that are not bundled (`swift run`, tests) use the default.
+    public static let appBundleID: String =
+        (Bundle.main.object(forInfoDictionaryKey: bundleIdentifierInfoKey) as? String).flatMap { $0.isEmpty ? nil : $0 }
+            ?? defaultAppBundleID
+    public static var extensionBundleID: String { appBundleID + ".filter" }
+
     /// How long the extension holds a connection for an answer before it denies it.
     public static let alertTimeout: TimeInterval = 120
 
-    public static func machServiceName(teamID: String) -> String { "\(teamID).\(appBundleID).filter" }
+    /// System extension Mach service names must be prefixed with an app group of the extension.
+    public static func machServiceName(teamID: String) -> String { "\(teamID).\(extensionBundleID)" }
 
     /// Something the extension tells the app.
     public enum Event: Sendable, Codable {
@@ -21,7 +28,7 @@ public enum FilterIPC {
         case closed(id: String, at: Date)
         case sample(app: AppIdentity, bytesIn: UInt64, bytesOut: UInt64, at: Date)
         case alert(PendingAlert)
-        /// The held connection of this alert was released (answered, decided by a new rule, or timed out).
+        /// The held connection of this alert was released.
         case alertClosed(id: UUID)
     }
 
@@ -33,17 +40,19 @@ public enum FilterIPC {
 @objc public protocol FilterProviderXPC {
     /// Handshake. Replies with whether filtering is currently enabled.
     func register(reply: @escaping @Sendable (Bool) -> Void)
-    /// JSON `FilterConfiguration`. The extension swaps its rule engine atomically and persists the configuration,
-    /// so rules keep applying when the app is not running.
+    /// Replaces the rule configuration (JSON `FilterConfiguration`). The extension persists it, so rules keep
+    /// applying while the app is not running.
     func apply(configuration: Data, reply: @escaping @Sendable (Bool) -> Void)
     func setEnabled(_ enabled: Bool, reply: @escaping @Sendable (Bool) -> Void)
-    /// Answers a held connection. `alertID` is `PendingAlert.id.uuidString`; `origin` is `AlertDecision.Origin`'s
-    /// raw value (who decided: the user, or Egron because nobody could be asked).
+    /// Answers a held connection.
+    /// - Parameters:
+    ///   - alertID: `PendingAlert.id.uuidString`.
+    ///   - origin: The raw value of `AlertDecision.Origin`.
     func resolve(alertID: String, allow: Bool, origin: String)
 }
 
 /// Implemented by the app, called by the extension.
 @objc public protocol FilterAppXPC {
-    /// JSON `[FilterIPC.Event]`, batched.
+    /// Delivers a batch of JSON-encoded `[FilterIPC.Event]`.
     func deliver(events: Data)
 }

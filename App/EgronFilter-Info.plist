@@ -6,6 +6,7 @@
 	<key>CFBundleDisplayName</key><string>Egron Network Filter</string>
 	<key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>EgronAppBundleIdentifier</key><string>$(EGRON_BUNDLE_PREFIX).app</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key><string>SYSX</string>
@@ -15,7 +16,7 @@
 	<key>NSSystemExtensionUsageDescription</key><string>Egron filters network connections on this Mac according to your rules.</string>
 	<key>NetworkExtension</key>
 	<dict>
-		<key>NEMachServiceName</key><string>$(TeamIdentifierPrefix)io.egron.app.filter</string>
+		<key>NEMachServiceName</key><string>$(TeamIdentifierPrefix)$(EGRON_BUNDLE_PREFIX).app.filter</string>
 		<key>NEProviderClasses</key>
 		<dict>
 			<key>com.apple.networkextension.filter-data</key><string>$(PRODUCT_MODULE_NAME).FilterDataProvider</string>

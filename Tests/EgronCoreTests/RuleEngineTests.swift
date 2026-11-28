@@ -11,8 +11,8 @@ import Testing
         let domain = F.rule(.deny, server: .domain("slack.com"))
         let host = F.rule(.allow, server: .host("wss-primary.slack.com"))
         #expect(F.engine([any, cidr]).evaluate(F.req()).action == .allow)
-        #expect(F.engine([any, cidr, domain]).evaluate(F.req()).action == .deny)   // domain > cidr
-        let v = F.engine([any, cidr, domain, host]).evaluate(F.req())               // host > domain
+        #expect(F.engine([any, cidr, domain]).evaluate(F.req()).action == .deny)
+        let v = F.engine([any, cidr, domain, host]).evaluate(F.req())
         #expect(v.action == .allow)
         #expect(v.matchedRuleID == host.id)
     }
@@ -60,7 +60,7 @@ import Testing
         let allow = F.rule(.allow, server: .domain("slack.com"), created: F.t0.addingTimeInterval(100))
         let deny = F.rule(.deny, server: .domain("slack.com"))
         #expect(F.engine([allow, deny]).evaluate(F.req()).action == .deny)
-        #expect(F.engine([deny, allow]).evaluate(F.req()).action == .deny)   // order independent
+        #expect(F.engine([deny, allow]).evaluate(F.req()).action == .deny)
     }
 
     @Test func newestBreaksRemainingTies() {
@@ -94,7 +94,6 @@ import Testing
         let groups = [F.group, privacy]
         #expect(F.engine([denyAll], groups: groups, profile: homeProfile, mode: .silentAllow).evaluate(F.req()).action == .allow)
         #expect(F.engine([denyAll], groups: groups, profile: strictProfile, mode: .silentAllow).evaluate(F.req()).action == .deny)
-        // No active profile: every enabled group applies.
         #expect(F.engine([denyAll], groups: groups, profile: nil, mode: .silentAllow).evaluate(F.req()).action == .deny)
     }
 
@@ -155,7 +154,6 @@ import Testing
         let bySig = F.rule(.allow, app: .app(F.slack.ref(by: .signature)))
         #expect(F.engine([bySig], mode: .silentDeny).evaluate(F.req()).action == .allow)
         #expect(F.engine([bySig], mode: .silentDeny).evaluate(F.req(F.safari)).action == .deny)
-        // ad-hoc tools fall back to path identification
         let nodeRule = F.rule(.allow, app: .app(F.node.ref()))
         #expect(F.engine([nodeRule], mode: .silentDeny).evaluate(F.req(F.node)).action == .allow)
         var moved = F.node; moved.path = "/usr/local/bin/node"; moved.id = moved.path
@@ -202,7 +200,7 @@ import Testing
 
     @Test func broaderUserAllowLosesToBlocklist() {
         let bl = F.blocklist(["*.tracker.example"])
-        let broad = F.rule(.allow, app: .app(F.safari.ref()))   // Allow Safari -> any server
+        let broad = F.rule(.allow, app: .app(F.safari.ref()))
         let e = F.engine([broad], blocklists: [bl], mode: .silentAllow)
         let v = e.evaluate(F.req(F.safari, host: "ads.tracker.example"))
         #expect(v.action == .deny)

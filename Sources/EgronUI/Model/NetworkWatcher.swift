@@ -4,7 +4,7 @@ import CoreWLAN
 import CoreLocation
 import EgronCore
 
-/// Whether macOS lets Egron read the Wi-Fi network name. macOS ties the name to Location access.
+/// Whether macOS lets Egron read the Wi-Fi network name, which it ties to Location access.
 public enum WiFiNameAccess: Sendable, Hashable {
     case notDetermined, denied, authorised
 
@@ -17,10 +17,8 @@ public enum WiFiNameAccess: Sendable, Hashable {
     }
 }
 
-/// Reports which network the Mac is on, for automatic profile switching: Ethernet from the system's path monitor and
-/// the Wi-Fi name from CoreWLAN, which macOS only gives to apps with Location access. Egron reads only the network
-/// name, never the location. It asks for the access only when `requestAccess()` is called (from a button), never
-/// at launch, and re-reads the network when the authorisation changes.
+/// Reports the current network for automatic profile switching. Only the network name is read, never the location;
+/// Location access is requested only from `requestAccess()`, never at launch.
 final class NetworkWatcher: NSObject, CLLocationManagerDelegate {
     private let monitor = NWPathMonitor()
     private let queue = DispatchQueue(label: "io.egron.network-watcher")
@@ -29,8 +27,7 @@ final class NetworkWatcher: NSObject, CLLocationManagerDelegate {
     private let onAccess: @MainActor (WiFiNameAccess) -> Void
     private var path: NWPath?
 
-    /// Calls `onChange` with the current network, now and after every change, and `onAccess` with the current
-    /// authorisation, now and after every change (both on the main actor).
+    /// Calls `onChange` and `onAccess` on the main actor, now and after every change.
     init(onChange: @escaping @MainActor (NetworkContext) -> Void, onAccess: @escaping @MainActor (WiFiNameAccess) -> Void) {
         self.onChange = onChange
         self.onAccess = onAccess
@@ -48,7 +45,6 @@ final class NetworkWatcher: NSObject, CLLocationManagerDelegate {
 
     deinit { monitor.cancel() }
 
-    /// Shows the system's Location permission prompt (only while the state is undetermined).
     func requestAccess() { manager.requestWhenInUseAuthorization() }
 
     private func report() {

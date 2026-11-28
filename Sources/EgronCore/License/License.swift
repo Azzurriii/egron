@@ -1,23 +1,17 @@
 import Foundation
 
-/// An activated Egron Pro license on this Mac.
+/// An Egron Pro license key from Polar, activated on this Mac.
 ///
-/// Egron has no account and no server of its own: a license is a key sold through Polar (polar.sh, the merchant
-/// of record). Activating it reserves one of the key's device slots and returns an activation id that is stored
-/// with the key. Egron talks to Polar only to activate, re-check and deactivate.
+/// Activation reserves one of the key's device slots; the returned activation ID is stored with the key.
 public struct LicenseRecord: Sendable, Codable, Hashable {
-    /// The full key the buyer pasted ("EGRON-...").
     public var key: String
-    /// The key as Polar shows it, with most characters hidden ("****-4F2A").
+    /// The key with most characters hidden, as Polar shows it.
     public var displayKey: String
-    /// The device slot this Mac holds.
     public var activationID: String
-    /// The name the slot was given (the Mac's name), as shown in Polar's customer portal.
+    /// The slot's name in Polar's customer portal (the Mac's name).
     public var deviceLabel: String
-    /// The buyer's email when Polar reports one.
     public var customerEmail: String?
     public var activatedAt: Date
-    /// When Polar last confirmed the key and this activation.
     public var lastValidatedAt: Date
 
     public init(key: String, displayKey: String, activationID: String, deviceLabel: String, customerEmail: String?,
@@ -27,18 +21,16 @@ public struct LicenseRecord: Sendable, Codable, Hashable {
     }
 }
 
-/// Why a license operation failed. Only `.invalidKey` from a re-check means the license is gone; everything else
-/// (no network, Polar down, rate limited) leaves a stored license as it is.
+/// Why a license operation failed.
+///
+/// Only `.invalidKey` from a re-check means the license is gone; other failures leave a stored license alone.
 public enum LicenseError: Error, Sendable, Hashable, LocalizedError {
-    /// Polar does not know the key, or it was revoked, disabled or refunded, or this activation was removed.
+    /// The key is unknown, revoked or refunded, or this activation was removed.
     case invalidKey
-    /// The key exists but cannot be activated here: usually every device slot is in use.
+    /// The key cannot be activated here, usually because every device slot is in use.
     case notPermitted(String)
-    /// Polar rejected the request itself (malformed key).
     case rejected(String)
-    /// Polar could not be reached.
     case unreachable(String)
-    /// Polar answered with an unexpected status.
     case server(Int)
 
     public var errorDescription: String? {
@@ -53,7 +45,7 @@ public enum LicenseError: Error, Sendable, Hashable, LocalizedError {
         }
     }
 
-    /// True when the failure says nothing about the license (network, server trouble).
+    /// True when the failure says nothing about the license itself.
     public var isTransient: Bool {
         switch self {
         case .unreachable, .server: true
@@ -65,33 +57,28 @@ public enum LicenseError: Error, Sendable, Hashable, LocalizedError {
 /// Activates, re-checks and deactivates license keys.
 public protocol LicenseService: Sendable {
     func activate(key: String, deviceLabel: String, now: Date) async throws(LicenseError) -> LicenseRecord
-    /// Confirms the key and its activation; returns the record with `lastValidatedAt` updated.
+    /// Confirms the key and its activation, returning the record with `lastValidatedAt` updated.
     func validate(_ record: LicenseRecord, now: Date) async throws(LicenseError) -> LicenseRecord
-    /// Frees this Mac's device slot.
     func deactivate(_ record: LicenseRecord) async throws(LicenseError)
 }
 
-/// Where the activated license is kept on this Mac.
 public protocol LicenseVault: Sendable {
     func load() -> LicenseRecord?
     func save(_ record: LicenseRecord) throws
     func remove() throws
 }
 
-/// Egron's store on Polar.
 public enum EgronStore {
     /// Public identifier of the Egron organization on Polar (not a secret).
     public static let polarOrganizationID = "4b6bfd24-b10f-43db-8ff0-758a297d41e0"
-    /// Polar checkout for Egron Pro.
     public static let checkoutURL = URL(string: "https://buy.polar.sh/polar_cl_xqKHayvZ1l63g1rfw8oWFRNT3RQUw9O50AtLe1S9zfj")!
-    /// Polar's customer portal: receipts, the key, and the devices it is activated on.
     public static let customerPortalURL = URL(string: "https://polar.sh/egron/portal")!
     /// The only host Egron contacts for licensing.
     public static let licenseHost = "api.polar.sh"
 }
 
-/// Polar's public customer-portal license endpoints. They need no access token (nothing secret ships in the app),
-/// only the organization id and the buyer's key.
+/// Polar's public customer-portal license endpoints. They need only the organization ID and the buyer's key, so
+/// no secret ships in the app.
 public struct PolarLicenseService: LicenseService {
     public let baseURL: URL
     public let organizationID: String
@@ -135,10 +122,10 @@ public struct PolarLicenseService: LicenseService {
     public func deactivate(_ record: LicenseRecord) async throws(LicenseError) {
         let body = ValidateBody(key: record.key, organization_id: organizationID, activation_id: record.activationID)
         do { _ = try await post("deactivate", body: body, expecting: 204) }
-        catch LicenseError.invalidKey { return }   // already gone on Polar's side: nothing left to free
+        catch LicenseError.invalidKey { return }   // already removed on Polar's side
     }
 
-    // MARK: Transport
+    // MARK: - Transport
 
     private func post(_ action: String, body: some Encodable, expecting success: Int) async throws(LicenseError) -> Data {
         var request = URLRequest(url: baseURL.appendingPathComponent("v1/customer-portal/license-keys/\(action)"))
@@ -177,12 +164,12 @@ public struct PolarLicenseService: LicenseService {
     }
 }
 
-/// Keeps the license in the login keychain (a generic password owned by Egron).
+/// Stores the license as a generic password in the login keychain.
 public struct KeychainLicenseVault: LicenseVault {
     public let service: String
     public let account: String
 
-    public init(service: String = "io.egron.app.license", account: String = "Egron Pro") {
+    public init(service: String = FilterIPC.appBundleID + ".license", account: String = "Egron Pro") {
         self.service = service; self.account = account
     }
 

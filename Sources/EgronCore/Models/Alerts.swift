@@ -9,7 +9,6 @@ public struct PendingAlert: Sendable, Codable, Hashable, Identifiable {
     public var direction: TrafficDirection
     public var interface: NetworkInterface
     public var pid: Int32?
-    /// How many identical attempts were folded into this alert.
     public var attemptCount: Int
 
     public init(id: UUID = UUID(), createdAt: Date = Date(), app: AppIdentity, endpoint: Endpoint,
@@ -18,13 +17,11 @@ public struct PendingAlert: Sendable, Codable, Hashable, Identifiable {
         self.interface = interface; self.pid = pid; self.attemptCount = attemptCount
     }
 
-    /// Alerts with the same key are folded into one and answered together, so the key holds everything the answer
-    /// is about: the application, the server, the port, the direction and the protocol on the wire.
+    /// Alerts with the same key are folded into one and answered together, so the key covers the application, server, port, direction and wire protocol.
     public var dedupeKey: String {
         "\(app.id)|\(endpoint.displayHost)|\(endpoint.port)|\(direction.rawValue)|\(endpoint.transport.wireProtocol.rawValue)"
     }
 
-    /// "Outgoing, TCP port 443 (https), via Slack Helper"
     public var detailLine: String {
         var s = "\(direction.title), \(endpoint.transport.title) port \(PortServices.display(endpoint.port))"
         if let helper = app.helperName { s += ", via \(helper)" }
@@ -43,17 +40,13 @@ public struct AlertDecision: Sendable, Codable, Hashable {
         public var title: String { switch self { case .once: "Once"; case .untilQuit: "Until Quit"; case .forever: "Forever" } }
     }
 
-    /// Who decided. Only `.user` is an answer; the others are Egron releasing a connection nobody could be asked
-    /// about, and the record of that connection says so.
+    /// Who decided. Only `.user` is an answer; the others are Egron releasing a connection nobody could be asked about.
     public enum Origin: String, Sendable, Codable, Hashable {
         case user
-        /// Alerts are switched off in Settings.
         case alertsOff
-        /// The alert queue was full.
         case queueFull
     }
 
-    /// `.allow` or `.deny`.
     public var action: RuleAction
     public var serverScope: ServerScope
     public var portScope: PortScope
@@ -65,7 +58,6 @@ public struct AlertDecision: Sendable, Codable, Hashable {
         self.action = action; self.serverScope = serverScope; self.portScope = portScope; self.remember = remember; self.origin = origin
     }
 
-    /// The alert's default scope: domain, this port, forever.
     public static func quick(_ action: RuleAction) -> AlertDecision { AlertDecision(action: action) }
 
     /// The rule this decision creates, or `nil` for `.once` (which only affects the one connection).
@@ -86,7 +78,6 @@ public struct AlertDecision: Sendable, Codable, Hashable {
         return Rule(action: action, condition: cond, createdAt: now, lifetime: remember == .untilQuit ? .untilQuit : .forever, groupID: groupID)
     }
 
-    /// "Your choice applies to Slack → any server in slack.com, on port 443, from now on."
     public func summary(for alert: PendingAlert) -> String {
         let server: String
         switch serverScope {

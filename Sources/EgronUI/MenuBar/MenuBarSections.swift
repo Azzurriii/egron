@@ -4,8 +4,6 @@ import EgronCore
 
 // MARK: - Shared chrome
 
-/// Rounded, softly filled container used by the panel's sections (adapts to light and dark, sits on the window material).
-/// It has a fixed height: the content is laid out from the top and never changes the card's size.
 private struct PanelCard<Content: View>: View {
     let height: CGFloat
     var padding = EdgeInsets(top: MenuBarMetrics.cardInsetTop, leading: 12, bottom: MenuBarMetrics.cardInsetBottom, trailing: 12)
@@ -20,7 +18,6 @@ private struct PanelCard<Content: View>: View {
     }
 }
 
-/// "2 min ago", "just now".
 private func agoText(_ date: Date) -> String {
     let s = Formatting.relativeTime(from: date, nowLabel: "just now")
     return s == "just now" ? s : "\(s) ago"
@@ -28,15 +25,12 @@ private func agoText(_ date: Date) -> String {
 
 // MARK: - Header
 
-/// Mark, honest status line and the filter switch. The status line reserves two lines, so a long reason
-/// ("Filter unavailable: ...") or "Protection is off" never changes the header's height. The longer explanation
-/// is the tooltip and the accessibility hint.
+/// The status line reserves two lines so the header height never changes.
 struct MenuBarHeader: View {
     @Environment(AppModel.self) private var model
 
     private var isProtecting: Bool { model.status.isFiltering && model.filterEnabled }
 
-    /// What is not happening and what happens to the rules, for the tooltip and VoiceOver.
     private var detail: String? {
         switch model.status {
         case .unavailable: "Egron can’t filter connections right now. Your rules are saved and apply once the filter is available."
@@ -106,7 +100,6 @@ struct MenuBarTrafficCard: View {
     }
 }
 
-/// Arrow, value and unit in fixed-width columns with tabular digits: neither label moves when the numbers change.
 private struct RateLabel: View {
     let rate: Double, direction: String, symbol: String, color: Color
 
@@ -130,7 +123,6 @@ private struct RateLabel: View {
 
 // MARK: - Mode
 
-/// Three large circular buttons (Alert / Silent Allow / Silent Deny) and the description of the selected mode.
 struct MenuBarModeCard: View {
     @Environment(AppModel.self) private var model
 
@@ -189,8 +181,6 @@ private struct ModeButton: View {
 
 // MARK: - Profile
 
-/// The active profile with a menu to switch. Always present (disabled with a short line when no profile exists) and
-/// always one fixed height: both text lines are single lines.
 struct MenuBarProfileRow: View {
     @Environment(AppModel.self) private var model
 
@@ -240,8 +230,7 @@ struct MenuBarProfileRow: View {
 
 // MARK: - Fixed-row list
 
-/// Exactly `MenuBarMetrics.rowCount` slots of one height: missing items leave their slot empty, and with no items
-/// at all a single secondary line is centred over the same area.
+/// Exactly `MenuBarMetrics.rowCount` slots; missing items leave their slot empty.
 private struct FixedRows<Item: Identifiable, Row: View>: View {
     let items: [Item]
     let rowHeight: CGFloat
@@ -265,7 +254,6 @@ private struct FixedRows<Item: Identifiable, Row: View>: View {
     }
 }
 
-/// Section title line of a card: fixed height, optional trailing accessory.
 private struct CardTitle<Accessory: View>: View {
     let title: String
     @ViewBuilder let accessory: Accessory

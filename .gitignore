@@ -12,3 +12,6 @@ xcuserdata/
 
 # Local tooling
 .claude/
+
+# Local signing overrides
+App/Local.xcconfig

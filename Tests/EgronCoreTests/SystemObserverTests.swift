@@ -33,7 +33,6 @@ struct SystemObserverTests {
         #expect(merged[1].bytesIn == 7)
     }
 
-    /// Runs the real observer against this machine for a few seconds.
     @Test func observesThisMachine() async {
         let backend = SystemObserverBackend()
         await backend.start()
@@ -56,8 +55,7 @@ struct SystemObserverTests {
         print("observer opened events:", opened)
     }
 
-    /// Manual accuracy check (set EGRON_TRAFFIC_CHECK=1): prints the bytes the observer attributes to all apps over
-    /// 20 seconds, for comparison with the system's own per-process counters over the same interval.
+    /// Manual accuracy check (EGRON_TRAFFIC_CHECK=1): prints bytes attributed to all apps over 20 seconds, to compare with the system's per-process counters.
     @Test func trafficTotalsOverTwentySeconds() async {
         guard ProcessInfo.processInfo.environment["EGRON_TRAFFIC_CHECK"] != nil else { return }
         let backend = SystemObserverBackend()

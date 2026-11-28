@@ -1,9 +1,6 @@
 import SwiftUI
 import EgronCore
 
-/// Traffic analytics: totals, data over time, top applications, destinations and countries for a time range,
-/// optionally for one application. Everything comes from `AppModel.trafficReport(range:appID:)`, which the model
-/// caches and refreshes about once a second for any view that reads it.
 struct TrafficScreen: View {
     @Environment(AppModel.self) private var model
     @State private var range: TrafficRange = .h24
@@ -39,7 +36,7 @@ struct TrafficScreen: View {
             }
     }
 
-    // MARK: Content
+    // MARK: - Content
 
     @ViewBuilder private var content: some View {
         let report = report
@@ -75,7 +72,6 @@ struct TrafficScreen: View {
         return text
     }
 
-    /// Three columns when there is room, two plus a full-width row, or a single column.
     /// The countries panel is left out when the user turned locations off.
     private func panels(_ report: TrafficReport) -> some View {
         let apps = TopApplicationsCard(apps: report.topApps, canFilter: appID == nil, onOpen: { openMonitor(search: $0.app.name) },
@@ -101,7 +97,7 @@ struct TrafficScreen: View {
 
     private func openMonitor(search: String) { model.navigate(to: .networkMonitor, search: search) }
 
-    // MARK: Toolbar
+    // MARK: - Toolbar
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem {
@@ -144,7 +140,7 @@ struct TrafficScreen: View {
         }
     }
 
-    // MARK: Data
+    // MARK: - Data
 
     /// The range picker's selection: a locked range keeps the current one and shows the Egron Pro sheet.
     private var rangeSelection: Binding<TrafficRange> {
@@ -159,7 +155,6 @@ struct TrafficScreen: View {
     }
 }
 
-/// Downloaded, uploaded, connections, allowed and denied.
 private struct TrafficStatTiles: View {
     let totals: TrafficTotals
     let scope: String

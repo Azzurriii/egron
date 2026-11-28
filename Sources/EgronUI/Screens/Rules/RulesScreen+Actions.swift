@@ -3,7 +3,6 @@ import AppKit
 import EgronCore
 
 extension RulesScreen {
-    // MARK: Selection
 
     /// Selects a rule and makes sure the table shows it (clears filters that would hide it).
     func reveal(_ id: UUID) {
@@ -23,8 +22,6 @@ extension RulesScreen {
     func orderedRules(_ ids: Set<UUID>) -> [Rule] {
         model.rules.filter { ids.contains($0.id) }
     }
-
-    // MARK: Commands
 
     func edit(_ ids: Set<UUID>) {
         guard let rule = orderedRules(ids).first else { return }
@@ -83,8 +80,6 @@ extension RulesScreen {
         }
     }
 
-    // MARK: Drag and drop
-
     /// A drop between table rows: reorder inside a group, or move into the group of the row it was dropped at.
     func dropOnTable(at offset: Int, payloads: [String], rows: [RuleRow]) {
         guard canReorder, !rows.isEmpty else { return }
@@ -101,8 +96,6 @@ extension RulesScreen {
         let destination = target.flatMap { t in ordered.firstIndex { $0.id == t.id } } ?? ordered.count
         model.moveRules(in: group, fromOffsets: sources, toOffset: destination)
     }
-
-    // MARK: Groups
 
     func beginGroupPrompt(_ prompt: GroupPrompt) {
         if case .new = prompt, !model.requirePro(.ruleGroups) { return }
@@ -124,13 +117,10 @@ extension RulesScreen {
         }
     }
 
-    /// A colour no existing group uses yet (cycles once all are taken).
     func nextGroupColor() -> GroupColor {
         let used = model.groups.map(\.color)
         return GroupColor.allCases.first { !used.contains($0) } ?? GroupColor.allCases[model.groups.count % GroupColor.allCases.count]
     }
-
-    // MARK: Import and export
 
     func chooseImport() {
         guard model.requirePro(.rulesTransfer) else { return }

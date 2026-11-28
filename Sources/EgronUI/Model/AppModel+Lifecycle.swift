@@ -1,11 +1,8 @@
 import Foundation
 import EgronCore
 
-// MARK: - Loading, starting, events
-
 extension AppModel {
-    /// Loads persisted state, then starts the backend (if any) and begins consuming its streams.
-    /// Idempotent; the app shell calls it at launch and `RootView` calls it again harmlessly.
+    /// Idempotent.
     public func start() async {
         guard !started else { return }
         started = true
@@ -36,7 +33,6 @@ extension AppModel {
         await backend.apply(configuration: engineConfiguration)
     }
 
-    /// Stops consuming events and flushes pending writes. Call when the app terminates.
     public func stop() async {
         tasks.forEach { $0.cancel() }
         tasks.removeAll()
@@ -53,7 +49,7 @@ extension AppModel {
             let snapshot = try await store.loadSnapshot(connectionsSince: retention)
             rules = snapshot.rules; groups = snapshot.groups; appGroups = snapshot.appGroups
             profiles = snapshot.profiles; blocklists = snapshot.blocklists
-            // Nothing stored is open any more: whatever was live when the app last ran has ended since.
+            // Whatever was live when the app last ran has ended since.
             flows = Dictionary(snapshot.connections.map { c in
                 var c = c
                 c.isLive = false
@@ -79,8 +75,6 @@ extension AppModel {
         isLoaded = true
     }
 
-    /// First run: creates the one rule group ("My Rules", where new rules go) and one profile ("Default", the fallback)
-    /// so rules can be created. These are real configuration, not sample data; nothing else is created.
     func bootstrapDefaults() {
         if groups.isEmpty {
             let g = RuleGroup(name: "My Rules", color: .blue, sortOrder: 0)
@@ -100,7 +94,6 @@ extension AppModel {
         }
     }
 
-    /// Exactly one profile is the fallback: stored data with none (or several) is repaired, keeping the first by order.
     func enforceSingleFallback() {
         guard !profiles.isEmpty, profiles.filter(\.isFallback).count != 1 else { return }
         let keep = (profiles.filter(\.isFallback).isEmpty ? profiles : profiles.filter(\.isFallback))
@@ -111,7 +104,6 @@ extension AppModel {
         }
     }
 
-    /// "Blocked today" counts since local midnight: when the day has changed, the counters start again at zero.
     func resetDailyCounters(now: Date) {
         let start = Int(Calendar.current.startOfDay(for: now).timeIntervalSince1970)
         guard blockedTodayStart != start else { return }
@@ -123,16 +115,15 @@ extension AppModel {
         persist(.setting(StoreKey.blockedTodayStart, String(start)))
     }
 
-    /// Queues a new alert and, when it is a new one (not folded into a queued alert) and the settings ask for it,
-    /// plays the system alert sound (once per burst). The floating panel shows the queue only while `settings.showAlerts` is on.
+    /// Plays the alert sound once per burst of new alerts.
     func enqueueAlert(_ alert: PendingAlert) {
         guard let queue = alertQueue else { return }
-        // Alerts are switched off: there is nobody to ask, so the connection is not left waiting.
+        // Alerts are off and nobody can be asked, so do not leave the connection waiting.
         guard settings.showAlerts else { releaseUnasked([alert]); return }
         let before = queue.alerts.count
         queue.enqueue(alert)
         if queue.alerts.count > before {
-            overflowNoticed = false   // there was room again
+            overflowNoticed = false
             let now = Date()
             if settings.playAlertSound, now.timeIntervalSince(lastAlertSoundAt) >= Self.alertSoundInterval {
                 lastAlertSoundAt = now
@@ -141,8 +132,7 @@ extension AppModel {
         }
     }
 
-    /// The alert queue is full and cannot ask about `alert`: its connection is denied once, and the user is told
-    /// the first time (not for every connection while the queue stays full).
+    /// Denies the connection once, and tells the user only the first time the queue is full.
     public func alertQueueOverflowed(_ alert: PendingAlert) {
         if !overflowNoticed {
             overflowNoticed = true
@@ -154,16 +144,14 @@ extension AppModel {
         Task { await backend.resolve(alert: alert, decision: AlertDecision(action: .deny, remember: .once, origin: .queueFull)) }
     }
 
-    /// Lets held connections through once, without a rule, when no alert will be shown for them. This is what the
-    /// filter does itself when Egron is not running to ask; holding them would only end in a timeout.
+    /// Lets held connections through once when no alert will be shown; holding them would only time out.
     func releaseUnasked(_ alerts: [PendingAlert]) {
         guard let backend, !alerts.isEmpty else { return }
         let decision = AlertDecision(action: .allow, remember: .once, origin: .alertsOff)
         Task { for a in alerts { await backend.resolve(alert: a, decision: decision) } }
     }
 
-    /// Removes rules that cannot be alive any more: expired dates, "until quit" rules from a previous run, and
-    /// "until restart" rules after a reboot.
+    /// Removes expired rules, "until quit" rules from a previous run, and "until restart" rules after a reboot.
     func purgeSessionRules() async {
         let now = Date()
         let boot = Int(now.timeIntervalSince1970 - ProcessInfo.processInfo.systemUptime)
@@ -184,7 +172,7 @@ extension AppModel {
         persist(.deleteRules(Array(ids)))
     }
 
-    // MARK: Events
+    // MARK: - Events
 
     func handle(_ event: ConnectionEvent) {
         switch event {
@@ -222,15 +210,12 @@ extension AppModel {
         }
     }
 
-    /// Records that a flow in `flows` was added or changed: it is written to the store by the next flush and placed
-    /// in `connections` by the next `refreshConnections()`. `listedAt` is the `lastSeen` the flow had before the
-    /// change (`nil` for a new flow), which is where the list still holds it.
+    /// `listedAt` is the `lastSeen` the flow had before the change (`nil` for a new flow): where the list still holds it.
     func flowChanged(_ id: String, listedAt previous: Date?) {
         dirtyFlowIDs.insert(id)
         flowChanges.note(id, listedAt: previous)
     }
 
-    /// Application-level traffic: history buckets and live rates.
     func handle(_ t: TrafficSampleEvent) {
         ledger.record(app: t.app, at: t.at, bytesIn: t.bytesIn, bytesOut: t.bytesOut)
         accumulatedIn += Double(t.bytesIn); accumulatedOut += Double(t.bytesOut)
@@ -247,10 +232,7 @@ extension AppModel {
         }
     }
 
-    /// Brings `connections` up to date with the flow table. Only the flows changed since the last call are moved:
-    /// they are taken out of the sorted list and merged back in, so the cost follows what changed and how far down
-    /// the list it was, not how much history is stored. Falls back to `rebuildConnections()` when most of the list
-    /// changed or the list and the table disagree.
+    /// Moves only changed flows within the sorted list; falls back to `rebuildConnections()` when most changed or it disagrees.
     func refreshConnections() {
         let changes = flowChanges
         flowChanges = FlowChanges()
@@ -262,11 +244,7 @@ extension AppModel {
         dataVersion &+= 1
     }
 
-    /// The new start of `list` after `changes`: `rows` replaces `list[..<cut]`, and everything from `cut` on keeps
-    /// its place (no changed flow was there and none belongs there now). `nil` when the list does not hold a
-    /// changed flow where `changes` says it is.
     nonisolated static func mergedHead(of list: [Connection], changes: FlowChanges, flows: [String: Connection]) -> (cut: Int, rows: [Connection])? {
-        // Where the changed flows sit now, and their new values in list order.
         var stale: [Int] = []
         stale.reserveCapacity(changes.listed.count)
         var changed: [Connection] = []
@@ -299,20 +277,16 @@ extension AppModel {
         return (cut, rows)
     }
 
-    /// Rebuilds `connections` from the whole flow table (launch, and whenever the incremental path does not apply).
     func rebuildConnections() {
         flowChanges = FlowChanges()
         connections = flows.values.sorted(by: Self.listedBefore)
         dataVersion &+= 1
     }
 
-    /// The order of `connections`: newest activity first, ties by id.
     nonisolated static func listedBefore(_ a: Connection, _ b: Connection) -> Bool {
         a.lastSeen != b.lastSeen ? a.lastSeen > b.lastSeen : a.id < b.id
     }
 
-    /// Index in `list` (ordered by `listedBefore`) of the flow with this `lastSeen` and `id`, or where it would be
-    /// inserted. Binary search.
     nonisolated static func listIndex(lastSeen: Date, id: String, in list: [Connection]) -> Int {
         var low = 0, high = list.count
         while low < high {
@@ -323,8 +297,7 @@ extension AppModel {
         return low
     }
 
-    /// Runs once a second: rates, list refresh, periodic flush and housekeeping. Observable state is written only
-    /// when its value changed, so a second in which nothing happened redraws nothing.
+    /// Observable state is written only when it changed, so an idle second redraws nothing.
     func secondTick(_ n: Int) {
         let now = Date()
         let dt = max(0.25, now.timeIntervalSince(lastTick))
@@ -336,8 +309,7 @@ extension AppModel {
         if appRates != rates { appRates = rates }
         accumulatedIn = 0; accumulatedOut = 0; accumulatedByApp.removeAll(keepingCapacity: true)
         if !flowChanges.isEmpty { refreshConnections() }
-        // The traffic views read history up to "now": they need a new pass when data arrived, and when the newest
-        // 10-second bucket rolled over (then the reports cached for the previous window are dropped too).
+        // Refresh traffic views when data arrived or the 10-second bucket rolled over.
         let bucket = TrafficLedger.bucketStart(clock(), .tenSeconds)
         if bucket != tickedBucket { dataVersion &+= 1 }
         if dataVersion != tickedDataVersion {
@@ -359,7 +331,6 @@ extension AppModel {
         }
         let cutoffs = ledger.prune(now: now)
         persist(.prune(now: now, retentionDays: settings.historyRetentionDays, cutoffs: cutoffs))
-        // The list is ordered by last activity, so the flows past retention are its tail.
         let keep = now.addingTimeInterval(-Double(max(1, settings.historyRetentionDays)) * 86_400)
         refreshConnections()
         let kept = connectionsSince(keep).count
@@ -372,15 +343,12 @@ extension AppModel {
 
 /// The flows changed since `AppModel.connections` was last brought up to date.
 nonisolated struct FlowChanges {
-    /// Changed flows that are in the list, with the `lastSeen` they are listed under (their position in it).
     private(set) var listed: [String: Date] = [:]
-    /// Flows that are not in the list yet.
     private(set) var added: Set<String> = []
 
     var isEmpty: Bool { listed.isEmpty && added.isEmpty }
 
-    /// Notes a change. `previous` is the flow's `lastSeen` before the change, `nil` when the flow is new. Only the
-    /// first change since the last refresh matters: that is the value the list still holds.
+    /// Only the first change since the last refresh matters: `previous` is what the list still holds.
     mutating func note(_ id: String, listedAt previous: Date?) {
         guard listed[id] == nil, !added.contains(id) else { return }
         if let previous { listed[id] = previous } else { added.insert(id) }

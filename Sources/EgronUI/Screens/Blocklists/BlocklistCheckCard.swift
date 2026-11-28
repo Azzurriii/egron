@@ -8,7 +8,6 @@ struct BlocklistCheckCard: View {
     @State private var result: BlocklistCheck = .empty
     @FocusState private var fieldFocused: Bool
 
-    /// Selects the list with this id in the table / inspector.
     var onShowList: (UUID) -> Void
 
     private struct TaskKey: Hashable { var query: String; var lists: Int }

@@ -1,12 +1,7 @@
 import Foundation
 
-/// A real, read-only view of this Mac's network activity, with no special entitlements.
-///
-/// It runs the system tool `/usr/bin/nettop` in logging mode and turns its once-a-second samples into
-/// connection and traffic events: every process's sockets, their remote endpoints and byte counters.
-/// It **cannot block anything** (its status is always `.monitoringOnly`) and it has no access to host names
-/// (only addresses), unless reverse DNS is switched on. The Network Extension backend replaces it once the
-/// filter extension is installed and approved.
+/// Read-only view of network activity via `/usr/bin/nettop`, needing no special entitlements.
+/// It cannot block anything (status is always `.monitoringOnly`) and sees addresses rather than host names unless reverse DNS is enabled.
 public actor SystemObserverBackend: FilterBackend {
     public nonisolated let id = "system-observer"
     public nonisolated let statusStream: AsyncStream<FilterStatus>
@@ -50,8 +45,7 @@ public actor SystemObserverBackend: FilterBackend {
         (pendingAlerts, alerts) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
     }
 
-    /// Whether to ask the system resolver for the host name of each new remote address (a PTR query to the
-    /// configured DNS server). Off by default: without it, servers are listed by address.
+    /// Resolves host names of new remote addresses with PTR queries (off by default).
     public func setReverseDNS(_ enabled: Bool) { reverseDNS = enabled }
 
     public func start() async {
@@ -65,7 +59,6 @@ public actor SystemObserverBackend: FilterBackend {
         reader?.cancel(); reader = nil
         if let process, process.isRunning { process.terminate() }
         process = nil
-        // Everything we reported as live is no longer being watched.
         let now = Date()
         for id in liveConnectionRefs.keys { events.yield(.closed(id: id, at: now)) }
         sockets.removeAll(); liveConnectionRefs.removeAll(); knownPIDs.removeAll(); firstSample = true
@@ -73,9 +66,7 @@ public actor SystemObserverBackend: FilterBackend {
 
     /// Observation cannot enforce rules: the configuration is not used.
     public func apply(configuration: FilterConfiguration) async {}
-    /// Observation cannot filter, so there is nothing to switch. The status stays `.monitoringOnly`.
     public func setEnabled(_ enabled: Bool) async { if running { status.yield(.monitoringOnly) } }
-    /// This backend never raises alerts.
     public func resolve(alert: PendingAlert, decision: AlertDecision) async {}
 
     // MARK: - nettop process
@@ -197,7 +188,6 @@ public actor SystemObserverBackend: FilterBackend {
             }
         }
 
-        // Sockets that went away.
         for (key, state) in sockets where !seenSockets.contains(key) {
             sockets[key] = nil
             guard let id = state.connectionID else { continue }
@@ -223,8 +213,7 @@ public actor SystemObserverBackend: FilterBackend {
         firstSample = false
     }
 
-    /// A process can hold several sockets that print identically (unconnected UDP sockets all read `*:*<->*:*`).
-    /// They cannot be told apart between samples, so their counters are summed and tracked as one.
+    /// Unconnected UDP sockets of one process print identically, so their counters are summed and tracked as one.
     static func merged(_ sockets: [SocketSample]) -> [SocketSample] {
         var order: [String] = []
         var byKey: [String: SocketSample] = [:]
@@ -240,7 +229,6 @@ public actor SystemObserverBackend: FilterBackend {
         return order.compactMap { byKey[$0] }
     }
 
-    /// The remote endpoint worth reporting: connected, not loopback, not unspecified.
     private func reportableRemote(_ socket: SocketSample) -> (ip: String, port: UInt16)? {
         guard !socket.isListening, socket.interface != "lo0",
               let ip = socket.remoteAddress, let port = socket.remotePort, port != 0,

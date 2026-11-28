@@ -1,13 +1,6 @@
 import Foundation
 
-/// `GeoIPResolving` backed by a local MaxMind-format database (DB-IP Lite, GeoLite2, …).
-///
-/// * City-level databases give city, country and coordinates.
-/// * Country-level databases give the country only; the coordinates then come from the country's label point in
-///   the offline `WorldMap`, and `GeoLocation.city` is empty.
-/// * Private, loopback, link-local and multicast addresses resolve to `GeoLocation.local` without a lookup.
-///
-/// Lookups are cached; the type is thread-safe.
+/// `GeoIPResolving` backed by a local MaxMind-format database (DB-IP Lite, GeoLite2). Country-level databases give no city; coordinates then come from the country's label point in `WorldMap`. Lookups are cached and thread-safe.
 public final class MMDBGeoIP: GeoIPResolving, @unchecked Sendable {
     public let reader: MMDBReader
     private let worldMap: WorldMap
@@ -24,10 +17,8 @@ public final class MMDBGeoIP: GeoIPResolving, @unchecked Sendable {
         try self.init(reader: MMDBReader(url: databaseURL), worldMap: worldMap)
     }
 
-    /// "DBIP-Country-Lite", "DBIP-City-Lite", "GeoLite2-City"…
     public var databaseType: String { reader.metadata.databaseType }
     public var buildDate: Date { reader.metadata.buildEpoch }
-    /// True when the database can name cities.
     public var isCityLevel: Bool { databaseType.localizedCaseInsensitiveContains("city") }
 
     public func lookup(ip: String) -> GeoLocation? {
@@ -55,8 +46,7 @@ public final class MMDBGeoIP: GeoIPResolving, @unchecked Sendable {
         if let lat = record["location"]?["latitude"]?.doubleValue, let lon = record["location"]?["longitude"]?.doubleValue {
             return GeoLocation(city: city, country: name, countryCode: code, latitude: lat, longitude: lon)
         }
-        // Country-level database: place the result on the country's label point. Countries missing from the
-        // outline data set still resolve (for the lists) but carry no coordinates (`GeoLocation.hasCoordinates` is false).
+        // Country-level database: place the result on the country's label point. Countries missing from the outline data still resolve but carry no coordinates (`GeoLocation.hasCoordinates` is false).
         let point = shape?.labelPoint
         return GeoLocation(city: city, country: name, countryCode: code,
                            latitude: point?.latitude ?? 0, longitude: point?.longitude ?? 0)

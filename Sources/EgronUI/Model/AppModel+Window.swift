@@ -1,21 +1,15 @@
 import SwiftUI
 import AppKit
 
-// MARK: - Opening the main window from the menu bar and from alerts
-
 extension AppModel {
     /// The scene id of the main window. The app's `WindowGroup(id:)` must use it.
     public static let mainWindowID = "main"
 
-    /// Makes `windowOpener` bring the main window to the front, creating it with `openWindow` when it was closed.
-    /// `MenuBarLabel` and `MenuBarContent` call this from their own `openWindow` environment, so the opener exists
-    /// without the main window ever having appeared.
+    /// Makes `windowOpener` front the main window, or create it with `openWindow` if closed.
     public func installWindowOpener(_ openWindow: OpenWindowAction) {
         installWindowOpener { openWindow(id: $0) }
     }
 
-    /// Same, with a closure that opens the scene with the given id (for the app delegate or any code that has
-    /// access to an `openWindow` action).
     public func installWindowOpener(_ open: @escaping @MainActor (String) -> Void) {
         windowOpener = {
             NSApp.activate(ignoringOtherApps: true)
@@ -29,8 +23,7 @@ extension AppModel {
     }
 }
 
-/// The menu bar icon plus the installation of the model's window opener. Use it as the label of the app's
-/// `MenuBarExtra`: that label exists from launch, whether or not the main window is open.
+/// The menu bar icon; also installs the model's window opener.
 public struct MenuBarLabel: View {
     private let model: AppModel
     @Environment(\.openWindow) private var openWindow
@@ -43,9 +36,7 @@ public struct MenuBarLabel: View {
     }
 }
 
-/// A "Show Egron" item in the Window menu that opens (or fronts) the main window, and the installation of the
-/// model's window opener. Menu commands exist from launch, so the opener is available even when the menu bar icon
-/// is hidden and the main window was never shown. Add it to the main scene: `.commands { WindowCommands(model: model) }`.
+/// A "Show Egron" Window menu item that also installs the opener, so it exists even when the menu bar icon is hidden.
 public struct WindowCommands: Commands {
     private let model: AppModel
     @Environment(\.openWindow) private var openWindow

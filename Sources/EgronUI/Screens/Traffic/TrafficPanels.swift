@@ -1,8 +1,6 @@
 import SwiftUI
 import EgronCore
 
-// MARK: - Top applications
-
 struct TopApplicationsCard: View {
     let apps: [AppTraffic]
     let canFilter: Bool
@@ -72,8 +70,6 @@ private struct AppTrafficRow: View {
     }
 }
 
-// MARK: - Top destinations
-
 struct TopDestinationsCard: View {
     let destinations: [DestinationStat]
     let onOpen: (DestinationStat) -> Void
@@ -110,8 +106,6 @@ struct TopDestinationsCard: View {
         }
     }
 }
-
-// MARK: - Countries
 
 struct CountriesCard: View {
     let countries: [CountryStat]

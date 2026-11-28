@@ -1,8 +1,8 @@
 import Foundation
 import EgronCore
 
-/// The editor's working copy of a rule. Text the user types (server, ports) is kept as text, because half-typed
-/// input cannot exist inside a `Rule`; `build` turns it into a rule or into readable errors, never a silent fallback.
+/// Working copy of a rule. User-typed text (server, ports) stays text until `build` turns it into a rule or into
+/// readable errors, never a silent fallback.
 struct RuleDraft {
     enum AppKind: Hashable { case any, app, group }
     enum ServerKind: Hashable { case any, domain, host, address }
@@ -10,7 +10,7 @@ struct RuleDraft {
     enum InterfaceKind: Hashable { case any, kind, named }
     enum LifetimeChoice: Hashable { case forever, untilQuit, untilRestart, hour, until }
 
-    /// The rule being edited: identity, creation date, statistics and flags the editor does not change.
+    /// Identity, statistics and flags the editor does not change.
     var base: Rule
 
     var action: RuleAction
@@ -77,13 +77,11 @@ struct RuleDraft {
         isEnabled = rule.isEnabled
     }
 
-    /// The generated name shown as the name field's placeholder.
     func generatedTitle(appGroups: [AppGroup], now: Date = Date()) -> String {
         guard case .success(let r) = build(now: now) else { return "" }
         return r.title(appGroups: appGroups)
     }
 
-    /// Phrase for the lifetime in the live sentence ("for 1 hour" for the relative choice).
     var lifetimePhrase: String? { lifetime == .hour ? "for 1 hour" : nil }
 
     func build(now: Date = Date()) -> Result<Rule, DraftErrors> {

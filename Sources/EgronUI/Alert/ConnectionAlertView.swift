@@ -2,12 +2,9 @@ import SwiftUI
 import AppKit
 import EgronCore
 
-/// The floating alert card for the current pending connection. The hosting panel is transparent and sizes itself to
-/// this view, so the card draws its own glass surface. Renders nothing when no alert is pending (the controller
-/// hides the panel then). Works whether or not the main window exists: everything goes through `AppModel`.
+/// The floating alert card for the current pending connection; it draws its own glass surface.
 struct ConnectionAlertView: View {
     @Environment(AppModel.self) private var model
-    /// Called with the card's own size whenever it changes. The panel sizes itself from this, outside of layout.
     var onCardSize: (CGSize) -> Void = { _ in }
 
     var body: some View {
@@ -15,15 +12,13 @@ struct ConnectionAlertView: View {
             // `.id` gives every alert fresh scope controls and a collapsed details section.
             AlertCard(alert: alert, settings: model.settings)
                 .id(alert.id)
-                // Always its ideal height, whatever the window's current height, so the measured size is the one
-                // the panel should take.
+                // Measure the ideal height, whatever the window's current height.
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { onCardSize($0) }
         }
     }
 }
 
-/// One alert with its own rule-scope state.
 private struct AlertCard: View {
     @Environment(AppModel.self) private var model
     let alert: PendingAlert
@@ -33,10 +28,8 @@ private struct AlertCard: View {
     @State private var remember: AlertDecision.Remember
     @State private var showDetails = false
     @State private var isResolving = false
-    /// Set while "Allow All" / "Deny All" waits for its confirmation in the footer.
     @State private var confirmingAll: RuleAction?
-    /// ⏎ and ⌘D answer the alert only once it has been on screen for a moment, so a key the user was pressing
-    /// for another app when the panel appeared cannot answer it by accident.
+    /// ⏎ and ⌘D answer only after a short delay, so a key held for another app cannot answer the alert.
     @State private var keyboardArmed = false
 
     init(alert: PendingAlert, settings: AppSettings) {
@@ -46,15 +39,13 @@ private struct AlertCard: View {
         _remember = State(initialValue: settings.defaultAlertRemember)
     }
 
-    // MARK: Derived
+    // MARK: - Derived
 
-    /// The server scopes that make sense for this connection: an exact host, the base domain (only when it differs
-    /// from the host and the host is a name, not an address) and any server.
     static func serverScopes(for alert: PendingAlert) -> [AlertDecision.ServerScope] {
         guard let host = alert.endpoint.host else { return [.host, .any] }
         let base = DomainName.baseDomain(of: host)
         if IPAddress(host) != nil { return [.host, .any] }
-        // A bare registrable domain ("slack.com"): "domain" already covers it and its subdomains.
+        // A bare registrable domain: `.domain` already covers it and its subdomains.
         return base == host ? [.domain, .any] : [.host, .domain, .any]
     }
 
@@ -89,7 +80,7 @@ private struct AlertCard: View {
 
     private var identifier: String? { alert.app.helperBundleID ?? alert.app.bundleID }
 
-    // MARK: Body
+    // MARK: - Body
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -106,7 +97,7 @@ private struct AlertCard: View {
         .accessibilityLabel("New connection alert")
     }
 
-    // MARK: Header
+    // MARK: - Header
 
     private var header: some View {
         HStack(spacing: 6) {
@@ -129,8 +120,6 @@ private struct AlertCard: View {
         }
     }
 
-    /// Answers every queued alert at once with this card's Server, Port and Remember choices, each for its own
-    /// app and server.
     private var answerAllMenu: some View {
         let count = model.pendingAlerts.count
         return Menu {
@@ -146,7 +135,7 @@ private struct AlertCard: View {
         .accessibilityLabel("Answer all alerts")
     }
 
-    // MARK: Subject
+    // MARK: - Subject
 
     private var subject: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -162,8 +151,7 @@ private struct AlertCard: View {
                         .accessibilityHidden(true)
                 }
             VStack(alignment: .leading, spacing: 4) {
-                // Every line keeps its space even when empty or short, so the card is the same height for every
-                // alert in the queue and the panel does not jump while stepping through it.
+                // Lines reserve their space so every alert has the same height and the panel does not jump.
                 Text(title)
                     .font(.title3.weight(.bold))
                     .lineLimit(2, reservesSpace: true)
@@ -177,7 +165,7 @@ private struct AlertCard: View {
         }
     }
 
-    // MARK: Details
+    // MARK: - Details
 
     private var detailsCard: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -237,7 +225,7 @@ private struct AlertCard: View {
         }
     }
 
-    // MARK: Scope
+    // MARK: - Scope
 
     private var scopeControls: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -256,14 +244,13 @@ private struct AlertCard: View {
         }
     }
 
-    // MARK: Footer
+    // MARK: - Footer
 
     @ViewBuilder private var footer: some View {
         if let action = confirmingAll { confirmAllFooter(action) } else { answerFooter }
     }
 
-    /// Replaces the Allow / Deny buttons while "Allow All" / "Deny All" is being confirmed: the answer covers apps
-    /// and servers that are not on this card, so it names them first.
+    /// Replaces Allow and Deny while "Allow All" or "Deny All" is confirmed; the answer covers items not on this card.
     private func confirmAllFooter(_ action: RuleAction) -> some View {
         let alerts = model.pendingAlerts
         var seen = Set<String>()
@@ -289,7 +276,6 @@ private struct AlertCard: View {
     private var answerFooter: some View {
         HStack(spacing: 8) {
             Button("More Options…") {
-                // The alert stays pending until the rule is saved in the editor.
                 model.presentNewRuleEditor(for: alert, decision: decision)
             }
             .buttonStyle(.plain)
@@ -341,7 +327,6 @@ private struct AlertCard: View {
 
 // MARK: - Pieces
 
-/// "Label ........ value" row of the details card, label column left, value left aligned.
 private struct DetailRow<Value: View>: View {
     let label: String
     let value: Value
@@ -358,7 +343,6 @@ private struct DetailRow<Value: View>: View {
     }
 }
 
-/// Small caption above a native segmented control.
 private struct ScopePicker<Value: Hashable>: View {
     let title: String
     let options: [(Value, String)]

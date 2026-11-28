@@ -2,14 +2,8 @@ import Foundation
 import Observation
 import EgronCore
 
-/// The queue of connections waiting for the user's decision (Alert mode).
-///
-/// * Alerts are shown oldest first; `currentIndex` is the one on screen ("1 of N").
-/// * An alert for the same application, server and port as a queued one is folded into it: the queued alert's
-///   `attemptCount` grows and the duplicate is remembered, so one answer resolves every held connection.
-/// * Resolving keeps the user on the same position in the queue (the next alert slides in), clamped to the end.
-/// * The queue is bounded: beyond `capacity` distinct alerts, new ones are rejected through `onOverflow`, so the
-///   backend can release the held connection with the mode's fallback instead of holding it forever.
+/// Connections waiting for the user's decision. An alert for the same application, server and port as a queued one is
+/// folded into it so one answer resolves every held connection. Beyond `capacity`, new alerts go to `onOverflow`.
 @Observable
 public final class AlertQueue: AlertQueueing {
     public private(set) var alerts: [PendingAlert] = []
@@ -17,10 +11,8 @@ public final class AlertQueue: AlertQueueing {
 
     @ObservationIgnored private var duplicates: [UUID: [PendingAlert]] = [:]
     @ObservationIgnored private var indexByKey: [String: UUID] = [:]
-    /// Every alert id currently held, queued or folded, so a redelivered alert is spotted without scanning.
     @ObservationIgnored private var knownIDs: Set<UUID> = []
     @ObservationIgnored public let capacity: Int
-    /// Called with an alert that could not be queued because the queue is full.
     @ObservationIgnored public var onOverflow: ((PendingAlert) -> Void)?
 
     public init(capacity: Int = 200) { self.capacity = max(1, capacity) }
@@ -28,7 +20,6 @@ public final class AlertQueue: AlertQueueing {
     public var current: PendingAlert? { alerts.indices.contains(currentIndex) ? alerts[currentIndex] : nil }
 
     public func enqueue(_ alert: PendingAlert) {
-        // The same alert delivered twice (for example after an IPC reconnect) is ignored.
         guard !knownIDs.contains(alert.id) else { return }
         let key = alert.dedupeKey
         if let primaryID = indexByKey[key], let i = alerts.firstIndex(where: { $0.id == primaryID }) {
@@ -46,7 +37,6 @@ public final class AlertQueue: AlertQueueing {
     @discardableResult
     public func resolve(_ alert: PendingAlert) -> [PendingAlert] {
         guard let i = alerts.firstIndex(where: { $0.id == alert.id }) else {
-            // Not a queued primary: it may be a folded duplicate, or already answered.
             for (primaryID, list) in duplicates {
                 if let j = list.firstIndex(where: { $0.id == alert.id }) {
                     duplicates[primaryID]?.remove(at: j)
@@ -67,8 +57,7 @@ public final class AlertQueue: AlertQueueing {
         return [primary] + folded
     }
 
-    /// The backend released this one held connection itself. A folded duplicate just stops counting; a queued alert
-    /// with duplicates still waiting hands its place to the oldest of them, so they can still be answered.
+    /// A folded duplicate stops counting; a queued alert with duplicates hands its place to the oldest of them.
     public func withdraw(id: UUID) {
         guard let i = alerts.firstIndex(where: { $0.id == id }) else {
             if let folded = duplicates.values.joined().first(where: { $0.id == id }) { resolve(folded) }
@@ -84,8 +73,6 @@ public final class AlertQueue: AlertQueueing {
         alerts[i] = next
     }
 
-    /// Removes every queued alert that `matches` now decides (a rule was created elsewhere, or the app quit) and
-    /// returns them, duplicates included, so the backend can be told.
     @discardableResult
     public func resolveAll(where matches: (PendingAlert) -> Bool) -> [PendingAlert] {
         alerts.filter(matches).flatMap { resolve($0) }

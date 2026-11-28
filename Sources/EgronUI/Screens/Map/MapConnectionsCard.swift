@@ -1,8 +1,6 @@
 import SwiftUI
 import EgronCore
 
-/// "Connections to <country>": the flows behind the selected country, with the rule badge and a row action that
-/// opens the flow in the Network Monitor.
 struct MapConnectionsCard: View {
     let countryName: String?
     let rows: [Connection]
@@ -11,7 +9,6 @@ struct MapConnectionsCard: View {
 
     @State private var selectedRow: Connection.ID?
     @State private var columns = TableColumnCustomization<Connection>()
-    /// Width of the table: City is dropped when there is no room for it (inspector open at the minimum window size).
     @State private var tableWidth: CGFloat = 10_000
 
     private var hasCities: Bool { rows.contains { $0.endpoint.geo?.hasCity == true } }
@@ -47,7 +44,6 @@ struct MapConnectionsCard: View {
         .onChange(of: tableWidth) { updateCityColumn() }
     }
 
-    /// The selected row, otherwise the busiest one.
     private var target: Connection? { rows.first { $0.id == selectedRow } ?? rows.first }
 
     /// A country-level GeoIP database never knows the city: hide the column instead of showing blanks.

@@ -4,8 +4,7 @@ import Testing
 import EgronCore
 @testable import EgronUI
 
-/// Projection, viewport, hit-testing and aggregation behind the Map screen. The real Natural Earth file is read
-/// from the repository (test input only: the screen itself only reads `AppModel.worldMap`).
+/// Projection, viewport, hit-testing and aggregation behind the Map screen, using the real Natural Earth file.
 @MainActor
 @Suite("Map") struct MapGeometryTests {
     static let worldMap: WorldMap = {
@@ -14,8 +13,6 @@ import EgronCore
     }()
     static let geometry = MapGeometry(worldMap)
     static let size = CGSize(width: 720, height: 284)   // exactly 2 points per base unit at zoom 1
-
-    // MARK: Projection
 
     @Test func projectionCornersAndRoundTrip() throws {
         #expect(MapProjection.project(latitude: 84, longitude: -180) == CGPoint(x: 0, y: 0))
@@ -30,8 +27,6 @@ import EgronCore
         #expect(MapProjection.project(latitude: 10, longitude: .infinity) == nil)
         #expect(MapProjection.project(latitude: 120, longitude: 0) == nil)
     }
-
-    // MARK: Viewport
 
     @Test func fitScaleAndTransformAgree() {
         let vp = MapViewport()
@@ -57,7 +52,7 @@ import EgronCore
         var vp = MapViewport().zoomed(by: 4, about: CGPoint(x: 360, y: 142), in: size)
         vp = vp.panned(by: CGSize(width: 100_000, height: 100_000), in: size)
         let topLeft = vp.toScreen(.zero, in: size)
-        #expect(topLeft.x <= 1e-6 && topLeft.y <= 1e-6)            // map edge never passes the view edge
+        #expect(topLeft.x <= 1e-6 && topLeft.y <= 1e-6)
         vp = vp.panned(by: CGSize(width: -100_000, height: -100_000), in: size)
         let bottomRight = vp.toScreen(CGPoint(x: 360, y: 142), in: size)
         #expect(bottomRight.x >= size.width - 1e-6 && bottomRight.y >= size.height - 1e-6)
@@ -75,7 +70,7 @@ import EgronCore
         #expect(CGRect(origin: .zero, size: size).contains(moved.toScreen(far, in: size)))
     }
 
-    // MARK: Geometry and hit-testing (real outlines)
+    // MARK: - Geometry and hit-testing (real outlines)
 
     @Test func worldMapProjectsAndFindsCountries() throws {
         try #require(!Self.worldMap.isEmpty)
@@ -86,7 +81,7 @@ import EgronCore
         #expect(code(lat: 39, lon: -98) == "US")
         #expect(code(lat: 51, lon: 10) == "DE")
         #expect(code(lat: -25, lon: 133) == "AU")
-        #expect(code(lat: 0, lon: -30) == nil)               // mid-Atlantic
+        #expect(code(lat: 0, lon: -30) == nil)
         #expect(code(lat: -29.6, lon: 28.2) == "LS")         // enclave wins over South Africa
         #expect(code(lat: -30.5, lon: 24) == "ZA")
     }
@@ -97,18 +92,13 @@ import EgronCore
         let berlin = try #require(MapProjection.project(latitude: 51, longitude: 10))
         let pin = MapPinMark(id: "DE/", countryCode: "DE", base: berlin, connections: 10, isDenied: false)
         let screen = vp.toScreen(berlin, in: size)
-        // On the pin: the pin, and it carries its country.
         #expect(MapHitTesting.hit(at: screen, in: size, viewport: vp, pins: [pin], geometry: Self.geometry, maximumConnections: 10) == .pin(id: "DE/", countryCode: "DE"))
-        // Well outside the pin's radius but still inside Germany at high zoom: the country.
         let zoomed = vp.zoomed(by: 20, about: screen, in: size)
         let nearby = zoomed.toScreen(CGPoint(x: berlin.x + 0.6, y: berlin.y), in: size)
         #expect(MapHitTesting.hit(at: nearby, in: size, viewport: zoomed, pins: [pin], geometry: Self.geometry, maximumConnections: 10) == .country(code: "DE"))
-        // Open sea.
         let sea = try #require(MapProjection.project(latitude: 0, longitude: -30))
         #expect(MapHitTesting.hit(at: vp.toScreen(sea, in: size), in: size, viewport: vp, pins: [pin], geometry: Self.geometry, maximumConnections: 10) == nil)
     }
-
-    // MARK: Pins, flags
 
     @Test func pinSizingAndLabels() {
         #expect(MapPinMark.diameter(connections: 100, maximum: 100) == 42)
@@ -124,8 +114,6 @@ import EgronCore
         #expect(CountryFlag.emoji(for: "U1") == nil)
         #expect(CountryFlag.emoji(for: "") == nil)
     }
-
-    // MARK: Aggregation
 
     static let app = AppIdentity(name: "Chat", bundleID: "com.example.chat", path: "/Applications/Chat.app/Contents/MacOS/Chat", signing: .apple)
     static let other = AppIdentity(name: "Browser", bundleID: "com.example.browser", path: "/Applications/Browser.app/Contents/MacOS/Browser", signing: .apple)
