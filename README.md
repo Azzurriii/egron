@@ -1,81 +1,134 @@
 <p align="center">
-  <img src=".github/assets/logo.png" width="128" height="128" alt="Egron">
+  <img src=".github/assets/logo.png" width="128" height="128" alt="Egron logo">
 </p>
 
 <h1 align="center">Egron</h1>
 
 <p align="center">
-  See every connection your Mac makes, and decide which ones go out.<br>
-  A native network monitor and application firewall for macOS.
+  <strong>An open source application firewall and network monitor for macOS.</strong><br>
+  See every connection your Mac makes, and decide which ones go out.
 </p>
 
 <p align="center">
-  <a href="https://getegron.com">Website</a>&nbsp;&nbsp;&nbsp;
-  <a href="https://github.com/Azzurriii/egron/releases">Download</a>&nbsp;&nbsp;&nbsp;
-  <a href="https://github.com/Azzurriii/egron/issues">Issues</a>
+  <a href="https://github.com/Azzurriii/egron/releases/latest"><img src="https://img.shields.io/github/v/release/Azzurriii/egron?label=release" alt="Latest release"></a>
+  <a href="https://github.com/Azzurriii/egron/releases"><img src="https://img.shields.io/github/downloads/Azzurriii/egron/total" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/macOS-15%2B-black?logo=apple" alt="macOS 15+">
+  <img src="https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white" alt="Swift and SwiftUI">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue" alt="License: AGPL-3.0-or-later"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Azzurriii/egron/releases"><img src="https://img.shields.io/github/v/release/Azzurriii/egron" alt="Release"></a>
-  <a href="https://www.gnu.org/licenses/agpl-3.0"><img src="https://img.shields.io/badge/License-AGPL_v3-blue.svg" alt="License: AGPL v3"></a>
-  <img src="https://img.shields.io/badge/macOS-15%2B-black" alt="macOS 15+">
+  <a href="https://github.com/Azzurriii/egron/releases/latest"><strong>Download</strong></a> ·
+  <a href="https://getegron.com">Website</a> ·
+  <a href="docs/RULES.md">Rules guide</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="https://github.com/Azzurriii/egron/issues">Report a bug</a>
+</p>
+
+<p align="center">
+  <img src=".github/assets/map.png" width="860" alt="Egron Network Monitor showing live connections grouped by app">
 </p>
 
 ---
 
-## About
-
-Every app on your Mac talks to the network: updates, analytics, sync, ads, things you never asked for. Egron shows you all of it as it happens, and lets you allow or block each connection with rules you can read.
-
-Egron is written in Swift and SwiftUI and filters traffic with Apple's Network Extension framework. Your rules and history stay on your Mac. There is no account and no Egron server; the only connection Egron makes for itself is to Polar (api.polar.sh) to activate and check an Egron Pro license.
+Egron is a network monitor and application firewall for macOS, written in Swift and SwiftUI. It uses a Network Extension content filter to log outbound and inbound connections per process and to allow or deny them by rule.
 
 ## Features
 
-- **Network Monitor.** Live list of every connection, grouped by app or server, with traffic, state and the rule that decided it.
-- **Alerts.** In Alert mode, a connection no rule covers waits for your answer. Allow or deny it once, until the app quits, or forever.
-- **Rules.** Match by app, app group, host, domain, IP range, port, protocol, direction and interface. Precedence is deterministic: the most specific rule wins, and you can always see why. See [docs/RULES.md](docs/RULES.md).
-- **Tidy Up.** Finds rules that are redundant, never match, or point at apps that are gone.
-- **Blocklists.** Import plain text lists of domains, addresses and ranges, and add exceptions for the entries you need.
-- **Profiles.** Turn rule groups and blocklists on per profile, and switch profiles automatically by Wi-Fi network.
-- **Map and Traffic.** Where your connections go, by country, and how much each app sends and receives over time.
-- **Menu bar.** Current traffic and recent connections without opening the main window.
+- **Network Monitor**: live connections grouped by app or server, with traffic, state and the matching rule.
+- **Alerts**: in Alert mode, connections no rule covers are held until you allow or deny them (once, until the app quits, or permanently).
+- **Rules**: match by app, app group, host, domain, IP range, port, protocol, direction and interface. Precedence is deterministic: the most specific rule wins. See [docs/RULES.md](docs/RULES.md).
+- **Tidy Up**: finds redundant rules, rules that never match, and rules for apps that are no longer installed.
+- **Blocklists**: import plain text lists of domains, addresses and ranges, with per-entry exceptions.
+- **Profiles**: enable rule groups and blocklists per profile; switch automatically by Wi-Fi network.
+- **Map and Traffic**: connections by destination country, and per-app bytes sent and received over time.
+- **Menu bar**: current traffic and recent connections.
 
 ## Install
 
-1. Download the latest `Egron-<version>.dmg` from [Releases](https://github.com/Azzurriii/egron/releases).
-2. Drag Egron into Applications. macOS only runs the filter extension from `/Applications`.
-3. Open Egron and allow the extension in System Settings > General > Login Items & Extensions > Network Extensions, then allow the content filter.
+**Requirements:** macOS 15 Sequoia or later. On macOS 26, Egron uses Liquid Glass; on macOS 15, the standard controls.
 
-Egron needs macOS 15 Sequoia or later. On macOS 26 it uses Liquid Glass; on macOS 15 it uses the standard controls.
+1. Download `Egron-<version>.dmg` from the [latest release](https://github.com/Azzurriii/egron/releases/latest).
+2. Drag **Egron** into **Applications**. macOS only runs the filter extension from `/Applications`.
+3. Open Egron, then allow the extension in **System Settings › General › Login Items & Extensions › Network Extensions**, and allow the content filter when prompted.
 
-Until the extension is approved, Egron runs in monitor only mode: it shows connections but cannot block them. The status always says which mode it is in.
+Until the extension is approved, Egron runs in monitor only mode: it shows connections but cannot block them. The status indicator shows the current mode.
 
-## Why Egron
+## Privacy
 
-Mac firewalls today are either polished and closed source, or open source and minimal. Egron aims for both: a full rule engine, profiles, blocklists and a live monitor in a native app whose source you can read. For software that sees all of your traffic, being able to check what it does is the point.
+- Rules, history and settings are stored locally.
+- No account, no analytics, no Egron server.
+- The only connection Egron makes itself is to Polar (`api.polar.sh`) to activate and check an Egron Pro license. Builds without a license never make it.
 
-## Build and contribute
+## How it works
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for building from source, the project layout and how to send changes. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the pieces fit together.
+Egron has two parts: the app you interact with, and a content filter that runs as a system extension using Apple's [Network Extension](https://developer.apple.com/documentation/networkextension) framework. The filter sees each new connection, checks it against your rules and either allows it, blocks it, or holds it while the app asks you. Rule evaluation is deterministic, so the same connection always gets the same answer.
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the components and how they talk to each other. [docs/RULES.md](docs/RULES.md) covers rule matching and precedence in detail.
 
 ## Free and Pro
 
-Protection is free: the Network Monitor, alerts, rules and blocking, rule groups, Tidy Up, the map, the menu bar and 12 months of traffic history.
+| | Free | Pro |
+|---|:---:|:---:|
+| Network Monitor, alerts, rules and blocking | Yes | Yes |
+| Rule groups and Tidy Up | Yes | Yes |
+| Map, menu bar, 12 months of traffic history | Yes | Yes |
+| Profiles, with switching by Wi-Fi network | | Yes |
+| Blocklists | | Yes |
+| Application groups | | Yes |
+| Rules import and export | | Yes |
+| Traffic export | | Yes |
 
-Egron Pro is a one-time purchase (up to 5 Macs, no subscription, no account) that adds profiles with switching by network, blocklists, traffic export, application groups, and rules import and export. You get a license key by email; paste it in Settings. Losing or removing a license never changes what Egron enforces: existing profiles, blocklists and application groups keep working.
+Egron Pro is a one-time purchase for up to 5 Macs, with no subscription and no account. The license key is sent by email and entered in Settings.
 
-Building from source unlocks everything. Buying a license gets you the signed, notarized app with updates, and funds development.
+Removing or losing a license does not change what Egron enforces: existing profiles, blocklists and application groups keep working.
+
+Building from source unlocks all features. A license provides the signed, notarized app with updates.
+
+## FAQ
+
+<details>
+<summary><strong>Why does Egron have to be in /Applications?</strong></summary>
+
+macOS only loads system extensions, including network content filters, from apps in `/Applications`. If Egron runs from anywhere else, it can monitor but not filter.
+</details>
+
+<details>
+<summary><strong>Egron says "monitor only". What do I do?</strong></summary>
+
+The content filter hasn't been approved yet. Go to System Settings › General › Login Items & Extensions › Network Extensions, enable Egron, and allow the content filter.
+</details>
+
+<details>
+<summary><strong>Can I use every feature without paying?</strong></summary>
+
+Yes. Building from source unlocks all features.
+</details>
+
+<details>
+<summary><strong>What happens if my license expires or I remove it?</strong></summary>
+
+Pro licenses don't expire. If one is removed, Egron keeps enforcing existing profiles, blocklists and application groups.
+</details>
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for building from source, the project layout and how to send changes. For larger changes, open an issue first.
+
+Bug reports should include your macOS version, Egron version and steps to reproduce.
+
+Report security issues privately as described in [SECURITY.md](SECURITY.md), not in public issues.
 
 ## Support development
 
-Egron is built by one developer. Buying Egron Pro is the most direct support. Using it, [reporting bugs](https://github.com/Azzurriii/egron/issues) and starring the repository help too.
+Egron is maintained by one developer. Buying [Egron Pro](https://getegron.com) is the most direct way to support it.
 
 ## Credits
 
-- IP geolocation by [DB-IP](https://db-ip.com) (CC BY 4.0).
-- Map outlines from [Natural Earth](https://www.naturalearthdata.com) (public domain).
-- [Public Suffix List](https://publicsuffix.org) (MPL 2.0, unmodified).
+- IP geolocation by [DB-IP](https://db-ip.com) (CC BY 4.0)
+- Map outlines from [Natural Earth](https://www.naturalearthdata.com) (public domain)
+- [Public Suffix List](https://publicsuffix.org) (MPL 2.0, unmodified)
 
 ## License
 
-Egron is licensed under the [GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)](LICENSE). The Egron name and icon are covered separately by [TRADEMARKS.md](TRADEMARKS.md).
+Egron is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). The Egron name and icon are not covered by that license; see [TRADEMARKS.md](TRADEMARKS.md).
