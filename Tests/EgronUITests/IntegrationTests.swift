@@ -402,7 +402,7 @@ private final class Counter: @unchecked Sendable {
         #expect(m.pendingAlerts.count == 1)
     }
 
-    @Test func newAlertsPlayTheSoundOnlyWhenAskedAndOnlyOncePerQueuedAlert() throws {
+    @Test func newAlertsPlayTheSoundOnlyWhenAskedOncePerQueuedAlertAndOncePerBurst() throws {
         let m = try evaluatingModel(alertQueue: AlertQueue())
         let plays = Counter()
         m.alertSound = { plays.bump() }
@@ -414,9 +414,14 @@ private final class Counter: @unchecked Sendable {
         #expect(plays.value == 0)
         m.enqueueAlert(PendingAlert(app: T.browser, endpoint: ep))
         #expect(plays.value == 1)
+        m.enqueueAlert(PendingAlert(app: T.slack, endpoint: Endpoint(host: "burst.example", ip: "203.0.113.7", port: 443, transport: .tcp)))
+        #expect(plays.value == 1)   // a burst of new alerts plays the sound once
+        m.lastAlertSoundAt = .distantPast
+        m.enqueueAlert(PendingAlert(app: T.slack, endpoint: Endpoint(host: "later.example", ip: "203.0.113.8", port: 443, transport: .tcp)))
+        #expect(plays.value == 2)   // and again once the burst is over
         m.updateSettings { $0.showAlerts = false }
         m.enqueueAlert(PendingAlert(app: T.browser, endpoint: Endpoint(host: "other.example", ip: "203.0.113.9", port: 443, transport: .tcp)))
-        #expect(plays.value == 1)
+        #expect(plays.value == 2)   // alerts off: nothing is asked, nothing plays
     }
 
     // MARK: Blocklists

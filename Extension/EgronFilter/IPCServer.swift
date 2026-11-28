@@ -19,6 +19,8 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
     var onEnabled: (@Sendable (Bool) -> Void)?
     var onResolve: (@Sendable (UUID, Bool, AlertDecision.Origin) -> Void)?
     var isEnabled: (@Sendable () -> Bool)?
+    /// The alerts whose connections are still held, oldest first.
+    var waitingAlerts: (@Sendable () -> [PendingAlert])?
 
     var hasClient: Bool { queue.sync { connection != nil } }
 
@@ -74,12 +76,12 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
     // MARK: Extension → app
 
     func send(_ event: FilterIPC.Event) {
-        queue.async {
+        queue.async { [self] in
             if self.buffer.count >= Self.bufferLimit { self.buffer.removeFirst(self.buffer.count - Self.bufferLimit + 1) }
             self.buffer.append(event)
             guard !self.flushScheduled else { return }
             self.flushScheduled = true
-            self.queue.asyncAfter(deadline: .now() + .milliseconds(200)) { [weak self] in self?.flush() }
+            self.queue.asyncAfter(deadline: .now() + .milliseconds(200)) { self.flush() }
         }
     }
 
@@ -97,7 +99,13 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
 
     func register(reply: @escaping @Sendable (Bool) -> Void) {
         reply(isEnabled?() ?? true)
-        queue.async { self.flush() }
+        // Alerts already sent to an app that then quit or crashed were lost with it, and their connections are
+        // still held. Send every waiting alert again so the app can ask; it ignores the ones it already has.
+        // Read on this queue: a connection released after this point queues its "closed" event behind the alert.
+        queue.async { [self] in
+            buffer.append(contentsOf: (waitingAlerts?() ?? []).map { .alert($0) })
+            flush()
+        }
     }
 
     func apply(configuration: Data, reply: @escaping @Sendable (Bool) -> Void) {

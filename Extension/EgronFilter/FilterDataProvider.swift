@@ -25,7 +25,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private var engine = RuleEngine(FilterConfiguration())
     private var enabled = true
 
-    private struct Held { var flow: NEFilterSocketFlow; var connection: Connection }
+    private struct Held { var flow: NEFilterSocketFlow; var connection: Connection; var alert: PendingAlert }
     private var held: [UUID: Held] = [:]
     /// Flows we are accounting for, by the flow's identifier.
     private var tracked: [UUID: Connection] = [:]
@@ -44,6 +44,10 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         server.onEnabled = { [weak self] on in self?.lock.withLock { self?.enabled = on } }
         server.onResolve = { [weak self] id, allow, origin in self?.resolve(id, allow: allow, origin: origin) }
         server.isEnabled = { [weak self] in self?.lock.withLock { self?.enabled ?? true } ?? true }
+        server.waitingAlerts = { [weak self] in
+            guard let self else { return [] }
+            return self.lock.withLock { self.held.values.map(\.alert) }.sorted { $0.createdAt < $1.createdAt }
+        }
 
         // Send every flow to handleNewFlow.
         let settings = NEFilterSettings(rules: [], defaultAction: .filterData)
@@ -128,7 +132,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
                 return allowAndTrack(flow, connection)
             }
             let alert = PendingAlert(createdAt: now, app: app, endpoint: endpoint, direction: direction, interface: interface, pid: connection.pid)
-            lock.withLock { held[alert.id] = Held(flow: socketFlow, connection: connection) }
+            lock.withLock { held[alert.id] = Held(flow: socketFlow, connection: connection, alert: alert) }
             IPCServer.shared.send(.alert(alert))
             DispatchQueue.global().asyncAfter(deadline: .now() + Self.alertTimeout) { [weak self] in
                 self?.finish(alert.id, verdict: Verdict(action: .deny, source: .oneTimeDecision, reason: "Denied because the alert was not answered in time"))

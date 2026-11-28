@@ -135,6 +135,9 @@ public final class AppModel {
     @ObservationIgnored var overflowNoticed = false
     /// Plays the "new alert" sound; replaced in tests.
     @ObservationIgnored var alertSound: @MainActor () -> Void = { NSSound.beep() }
+    /// When the alert sound last played. A burst of new alerts (Alert mode just turned on) plays it once.
+    @ObservationIgnored var lastAlertSoundAt: Date = .distantPast
+    static let alertSoundInterval: TimeInterval = 2
     /// Reads and changes the system's login-item registration; replaced in tests.
     @ObservationIgnored var loginItem: any LoginItemControlling = SystemLoginItem()
     @ObservationIgnored var monitorExpansionSeeded = false

@@ -123,7 +123,7 @@ extension AppModel {
     }
 
     /// Queues a new alert and, when it is a new one (not folded into a queued alert) and the settings ask for it,
-    /// plays the system alert sound. The floating panel shows the queue only while `settings.showAlerts` is on.
+    /// plays the system alert sound (once per burst). The floating panel shows the queue only while `settings.showAlerts` is on.
     func enqueueAlert(_ alert: PendingAlert) {
         guard let queue = alertQueue else { return }
         // Alerts are switched off: there is nobody to ask, so the connection is not left waiting.
@@ -132,7 +132,11 @@ extension AppModel {
         queue.enqueue(alert)
         if queue.alerts.count > before {
             overflowNoticed = false   // there was room again
-            if settings.playAlertSound { alertSound() }
+            let now = Date()
+            if settings.playAlertSound, now.timeIntervalSince(lastAlertSoundAt) >= Self.alertSoundInterval {
+                lastAlertSoundAt = now
+                alertSound()
+            }
         }
     }
 
