@@ -123,6 +123,28 @@ import Testing
         #expect(F.engine([], profile: p, mode: .silentDeny).evaluate(incoming).action == .allow)
     }
 
+    @Test func systemDHCPRepliesAreAllowedOverIncomingDenyAndRules() {
+        let configd = AppIdentity(name: "configd", path: "/usr/libexec/configd", signing: .apple)
+        let p = Profile(name: "Home", incomingDefault: .deny, enabledGroupIDs: [F.group.id])
+        let denyAll = F.rule(.deny, direction: .both)
+        let e = F.engine([denyAll], profile: p, mode: .silentDeny)
+        let offer = F.req(configd, host: nil, ip: "172.20.10.1", port: 67, transport: .udp, direction: .incoming)
+        #expect(e.evaluate(offer).action == .allow)
+        #expect(e.evaluate(offer).source == .systemEssential)
+        #expect(e.evaluate(F.req(configd, host: nil, ip: "ff02::1:2", port: 547, transport: .udp)).action == .allow)
+    }
+
+    @Test func dhcpExemptionNeedsTheSignedSystemDaemon() {
+        let p = Profile(name: "Home", incomingDefault: .deny, enabledGroupIDs: [F.group.id])
+        let e = F.engine([], profile: p, mode: .silentDeny)
+        let impostor = AppIdentity(name: "configd", path: "/usr/libexec/configd", signing: .adHoc)
+        #expect(e.evaluate(F.req(impostor, host: nil, ip: "172.20.10.1", port: 67, transport: .udp, direction: .incoming)).action == .deny)
+        #expect(e.evaluate(F.req(F.node, host: nil, ip: "172.20.10.1", port: 67, transport: .udp, direction: .incoming)).action == .deny)
+        let configd = AppIdentity(name: "configd", path: "/usr/libexec/configd", signing: .apple)
+        #expect(e.evaluate(F.req(configd, host: nil, ip: "172.20.10.1", port: 53, transport: .udp)).action == .deny)
+        #expect(e.evaluate(F.req(configd, host: nil, ip: "172.20.10.1", port: 67, transport: .tcp)).action == .deny)
+    }
+
     @Test func directionConditionIsRespected() {
         let outOnly = F.rule(.allow, direction: .outgoing)
         #expect(F.engine([outOnly], mode: .silentDeny).evaluate(F.req(direction: .incoming)).action == .deny)

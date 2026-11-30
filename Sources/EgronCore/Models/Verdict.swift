@@ -10,6 +10,8 @@ public struct Verdict: Sendable, Codable, Hashable {
         /// The user answered an alert with "Once": applies to that connection only, no rule exists.
         case oneTimeDecision
         case filterDisabled
+        /// Traffic the Mac needs to join a network (the system DHCP client), never filtered.
+        case systemEssential
     }
 
     public var action: RuleAction

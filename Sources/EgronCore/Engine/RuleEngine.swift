@@ -21,6 +21,9 @@ import Foundation
 /// 3. **Deny beats ask beats allow.**
 /// 4. Newest `createdAt`, then rule id (so the result is total and stable).
 ///
+/// The system DHCP client is allowed before any of this (`Verdict.Source.systemEssential`): its server replies
+/// arrive as incoming flows, and denying them leaves the Mac with no IPv4 address on a network it joins.
+///
 /// If nothing applies the default is: outgoing → the `OperatingMode` (ask / allow / deny); incoming → the active
 /// profile's incoming default (deny if there is no profile).
 public struct RuleEngine: Sendable {
@@ -70,6 +73,9 @@ public struct RuleEngine: Sendable {
         guard cfg.filterEnabled else {
             return Verdict(action: .allow, source: .filterDisabled, reason: "Filter is off, connection not evaluated")
         }
+        if Self.isSystemDHCP(request) {
+            return Verdict(action: .allow, source: .systemEssential, reason: "Network address setup by macOS, always allowed")
+        }
         var best: Candidate?
         for rule in applicableRules(for: request, now: now) {
             let c = Candidate(rule: rule, spec: rule.condition.specificity)
@@ -101,6 +107,15 @@ public struct RuleEngine: Sendable {
         case .silentDeny: reason = "No rule matched: Silent Deny blocks it"
         }
         return Verdict(action: cfg.mode.defaultAction, source: .modeDefault(cfg.mode), reason: reason)
+    }
+
+    static let systemDHCPClientPath = "/usr/libexec/configd"
+
+    /// DHCP between the Apple-signed system network daemon and a DHCP server: UDP with the server on port 67
+    /// (IPv4) or 547 (DHCPv6), either direction.
+    static func isSystemDHCP(_ r: ConnectionRequest) -> Bool {
+        r.app.path == systemDHCPClientPath && r.app.signing.kind == .appleSystem
+            && r.transport == .udp && (r.port == 67 || r.port == 547)
     }
 
     /// Rules that pass the enabled / group / profile / expiry filters and whose conditions match.
