@@ -13,12 +13,15 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var defaultAlertRemember: AlertDecision.Remember = .forever
     /// Monitoring-only mode sees addresses, not names. When on, Egron resolves the host name of each new remote address with a reverse DNS query to the configured DNS server. Off by default.
     public var resolveHostNames: Bool = false
+    /// Incoming connections no rule decides are allowed from the local network.
+    public var allowIncomingFromLocalNetwork: Bool = true
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case showMenuBarIcon, launchAtLogin, showAlerts, playAlertSound, historyRetentionDays
         case switchProfilesAutomatically, showLocations, defaultAlertScope, defaultAlertRemember, resolveHostNames
+        case allowIncomingFromLocalNetwork
     }
 
     /// Tolerant decoding: keys added in later versions fall back to their defaults.
@@ -35,5 +38,6 @@ public struct AppSettings: Sendable, Codable, Hashable {
         defaultAlertScope = try c.decodeIfPresent(AlertDecision.ServerScope.self, forKey: .defaultAlertScope) ?? defaultAlertScope
         defaultAlertRemember = try c.decodeIfPresent(AlertDecision.Remember.self, forKey: .defaultAlertRemember) ?? defaultAlertRemember
         resolveHostNames = try c.decodeIfPresent(Bool.self, forKey: .resolveHostNames) ?? resolveHostNames
+        allowIncomingFromLocalNetwork = try c.decodeIfPresent(Bool.self, forKey: .allowIncomingFromLocalNetwork) ?? allowIncomingFromLocalNetwork
     }
 }

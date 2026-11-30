@@ -136,7 +136,7 @@ import Testing
 
     @Test func dhcpExemptionNeedsTheSignedSystemDaemon() {
         let p = Profile(name: "Home", incomingDefault: .deny, enabledGroupIDs: [F.group.id])
-        let e = F.engine([], profile: p, mode: .silentDeny)
+        let e = RuleEngine(groups: [F.group], profile: p, mode: .silentDeny, allowIncomingFromLocalNetwork: false)
         let impostor = AppIdentity(name: "configd", path: "/usr/libexec/configd", signing: .adHoc)
         #expect(e.evaluate(F.req(impostor, host: nil, ip: "172.20.10.1", port: 67, transport: .udp, direction: .incoming)).action == .deny)
         #expect(e.evaluate(F.req(F.node, host: nil, ip: "172.20.10.1", port: 67, transport: .udp, direction: .incoming)).action == .deny)
@@ -146,10 +146,18 @@ import Testing
     }
 
     @Test func directionConditionIsRespected() {
+        let denyIncoming = Profile(name: "Home", incomingDefault: .deny, enabledGroupIDs: [F.group.id])
         let outOnly = F.rule(.allow, direction: .outgoing)
-        #expect(F.engine([outOnly], mode: .silentDeny).evaluate(F.req(direction: .incoming)).action == .deny)
+        #expect(F.engine([outOnly], profile: denyIncoming, mode: .silentDeny).evaluate(F.req(direction: .incoming)).action == .deny)
         let both = F.rule(.allow, direction: .both)
-        #expect(F.engine([both], mode: .silentDeny).evaluate(F.req(direction: .incoming)).action == .allow)
+        #expect(F.engine([both], profile: denyIncoming, mode: .silentDeny).evaluate(F.req(direction: .incoming)).action == .allow)
+    }
+
+    @Test func incomingIsAllowedUnlessTheUserChoosesDeny() {
+        let incoming = F.req(direction: .incoming)
+        #expect(F.engine([], mode: .silentDeny).evaluate(incoming).action == .allow)
+        #expect(Profile(name: "New").incomingDefault == .allow)
+        #expect(F.engine([], profile: Profile(name: "New", enabledGroupIDs: [F.group.id]), mode: .silentDeny).evaluate(incoming).action == .allow)
     }
 
     @Test func quicMatchesUDPRules() {

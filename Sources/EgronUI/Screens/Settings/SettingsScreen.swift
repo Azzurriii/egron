@@ -18,6 +18,7 @@ struct SettingsScreen: View {
             if model.licensingEnabled { licenseSection }
             generalSection
             alertsSection
+            incomingSection
             monitoringSection
             locationsSection
             historySection
@@ -199,6 +200,18 @@ struct SettingsScreen: View {
             Text("History & Privacy")
         } footer: {
             Text("Rules, profiles and history are stored in ~/Library/Application Support/Egron.")
+        }
+    }
+
+    // MARK: - Incoming
+
+    private var incomingSection: some View {
+        Section {
+            Toggle("Allow incoming connections from the local network", isOn: setting(\.allowIncomingFromLocalNetwork))
+        } header: {
+            Text("Incoming Connections")
+        } footer: {
+            Text("Applies when no rule matches, before the profile's default for incoming connections. The local network covers private addresses, your own subnets, Bonjour and broadcast, so devices such as printers, AirPlay speakers and your iPhone keep working. On public Wi-Fi it also includes everyone else on that network. Your own rules always come first.")
         }
     }
 

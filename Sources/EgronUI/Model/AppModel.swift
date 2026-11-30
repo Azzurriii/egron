@@ -195,7 +195,8 @@ extension AppModel {
 
     public var engineConfiguration: RuleEngine.Configuration {
         RuleEngine.Configuration(rules: rules, groups: groups, blocklists: blocklists, appGroups: appGroups,
-                                 profile: activeProfile, mode: mode, filterEnabled: filterEnabled)
+                                 profile: activeProfile, mode: mode, filterEnabled: filterEnabled,
+                                 allowIncomingFromLocalNetwork: settings.allowIncomingFromLocalNetwork)
     }
 
     public func evaluate(_ flow: FlowDescriptor, now: Date = Date()) -> Verdict? {

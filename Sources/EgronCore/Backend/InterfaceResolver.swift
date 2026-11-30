@@ -8,6 +8,7 @@ import CoreWLAN
 public final class InterfaceResolver: @unchecked Sendable {
     private let lock = NSLock()
     private var byAddress: [String: String] = [:]
+    private var subnets: [CIDR] = []
     private var routes: [String: (name: String?, at: Date)] = [:]
     private var wifiNames: Set<String> = []
     private var loadedAt = Date.distantPast
@@ -22,6 +23,29 @@ public final class InterfaceResolver: @unchecked Sendable {
         refreshIfNeeded()
         let name = lock.withLock { byAddress[address.description] }
         return name.map(interface(named:))
+    }
+
+    /// Whether `remoteAddress` is inside the subnet of one of this Mac's physical interfaces (Wi-Fi, Ethernet, bridges).
+    /// VPN tunnels and loopback do not count, so a VPN's address range is not treated as the local network.
+    public func isOnLocalSubnet(_ remoteAddress: String) -> Bool {
+        guard let address = IPAddress(remoteAddress) else { return false }
+        refreshIfNeeded()
+        return lock.withLock { subnets.contains { $0.contains(address) } }
+    }
+
+    static func isTunnelOrLoopback(_ name: String) -> Bool {
+        ["lo", "utun", "ipsec", "ppp", "tun", "tap"].contains(where: name.hasPrefix)
+    }
+
+    /// The prefix length of a contiguous netmask, or `nil` for a non-contiguous one.
+    static func prefixLength(ofMask mask: [UInt8]) -> Int? {
+        var length = 0, ended = false
+        for byte in mask {
+            for bit in (0..<8).reversed() {
+                if byte & (1 << bit) != 0 { if ended { return nil }; length += 1 } else { ended = true }
+            }
+        }
+        return length
     }
 
     /// The interface the kernel routes traffic for `remoteAddress` through.
@@ -57,6 +81,7 @@ public final class InterfaceResolver: @unchecked Sendable {
         let stale = lock.withLock { Date().timeIntervalSince(loadedAt) > Self.maxAge }
         guard stale else { return }
         var table: [String: String] = [:]
+        var nets: [CIDR] = []
         var list: UnsafeMutablePointer<ifaddrs>?
         if getifaddrs(&list) == 0, let first = list {
             defer { freeifaddrs(list) }
@@ -71,11 +96,29 @@ public final class InterfaceResolver: @unchecked Sendable {
                 guard getnameinfo(sa, length, &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
                 var text = String(decoding: host.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
                 if let zone = text.firstIndex(of: "%") { text = String(text[..<zone]) }
-                if let address = IPAddress(text) { table[address.description] = String(cString: entry.pointee.ifa_name) }
+                guard let address = IPAddress(text) else { continue }
+                let name = String(cString: entry.pointee.ifa_name)
+                table[address.description] = name
+                if !Self.isTunnelOrLoopback(name), let maskAddress = entry.pointee.ifa_netmask,
+                   let prefix = Self.prefixLength(ofMask: Self.addressBytes(maskAddress, family: family)), prefix > 0,
+                   let net = CIDR("\(address)/\(prefix)") {
+                    nets.append(net)
+                }
             }
         }
         let wifi = Set(CWWiFiClient.shared().interfaceNames() ?? [])
-        lock.withLock { byAddress = table; wifiNames = wifi; loadedAt = Date() }
+        lock.withLock { byAddress = table; subnets = nets; wifiNames = wifi; loadedAt = Date() }
+    }
+
+    /// The raw address bytes of a netmask sockaddr. Netmask sockaddrs can be shorter than a full sockaddr_in(6);
+    /// missing bytes are zero.
+    private static func addressBytes(_ sa: UnsafeMutablePointer<sockaddr>, family: Int32) -> [UInt8] {
+        let length = Int(sa.pointee.sa_len)
+        let raw = UnsafeRawPointer(sa)
+        let (offset, count) = family == AF_INET
+            ? (MemoryLayout<sockaddr_in>.offset(of: \sockaddr_in.sin_addr)!, 4)
+            : (MemoryLayout<sockaddr_in6>.offset(of: \sockaddr_in6.sin6_addr)!, 16)
+        return (0..<count).map { i in offset + i < length ? raw.load(fromByteOffset: offset + i, as: UInt8.self) : 0 }
     }
 
     /// Asks the routing table (`RTM_GET` on a `PF_ROUTE` socket) which interface serves `address`.

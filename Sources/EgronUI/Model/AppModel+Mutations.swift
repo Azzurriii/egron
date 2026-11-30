@@ -529,7 +529,9 @@ extension AppModel {
             if !updated.showLocations && monitorGrouping == .countries { monitorGrouping = .apps }
         }
         let alertsSwitchedOff = settings.showAlerts && !updated.showAlerts
+        let allowancesChanged = updated.allowIncomingFromLocalNetwork != settings.allowIncomingFromLocalNetwork
         settings = updated
+        if allowancesChanged { pushConfiguration() }
         if alertsSwitchedOff, let queue = alertQueue {
             releaseUnasked(queue.alerts.flatMap { queue.resolve($0) })
         }

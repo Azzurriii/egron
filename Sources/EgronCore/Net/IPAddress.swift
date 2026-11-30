@@ -58,6 +58,16 @@ public struct IPAddress: Sendable, Hashable, CustomStringConvertible {
         return bytes == [UInt8](repeating: 0, count: 15) + [1]
             || (bytes[0] & 0xfe) == 0xfc || (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80)
     }
+
+    /// 224.0.0.0/4 or ff00::/8.
+    public var isMulticast: Bool { isIPv4 ? (bytes[0] & 0xf0) == 0xe0 : bytes[0] == 0xff }
+
+    /// The limited broadcast address 255.255.255.255.
+    public var isBroadcast: Bool { bytes == [255, 255, 255, 255] }
+
+    /// The local network as Little Snitch defines it: private, link-local and loopback addresses, plus multicast
+    /// (Bonjour) and broadcast.
+    public var isLocalNetwork: Bool { isLocal || isMulticast || isBroadcast }
 }
 
 /// An address range in CIDR notation.

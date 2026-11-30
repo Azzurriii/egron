@@ -54,7 +54,7 @@ public struct Profile: Sendable, Codable, Hashable, Identifiable {
     public var sortOrder: Int
 
     public init(id: UUID = UUID(), name: String, symbolName: String = "person.crop.circle", mode: OperatingMode = .alert,
-                incomingDefault: IncomingDefault = .deny, wifiNetworks: [String] = [],
+                incomingDefault: IncomingDefault = .allow, wifiNetworks: [String] = [],
                 activatesOnEthernet: Bool = false, isFallback: Bool = false, autoSwitch: Bool = true,
                 enabledGroupIDs: Set<UUID> = [], enabledBlocklistIDs: Set<UUID> = [], sortOrder: Int = 0) {
         self.id = id; self.name = name; self.symbolName = symbolName; self.mode = mode

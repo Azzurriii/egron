@@ -24,8 +24,9 @@ import Foundation
 /// The system DHCP client is allowed before any of this (`Verdict.Source.systemEssential`): its server replies
 /// arrive as incoming flows, and denying them leaves the Mac with no IPv4 address on a network it joins.
 ///
-/// If nothing applies the default is: outgoing → the `OperatingMode` (ask / allow / deny); incoming → the active
-/// profile's incoming default (deny if there is no profile).
+/// If nothing applies the default is: outgoing → the `OperatingMode` (ask / allow / deny); incoming → allowed
+/// when it comes from the local network and `allowIncomingFromLocalNetwork` is on (as Little Snitch's factory rules
+/// do), else the active profile's incoming default (allow if there is no profile).
 public struct RuleEngine: Sendable {
     public struct Configuration: Sendable, Codable {
         public var rules: [Rule]
@@ -36,11 +37,29 @@ public struct RuleEngine: Sendable {
         public var mode: OperatingMode
         /// When false the engine allows everything (`Verdict.Source.filterDisabled`).
         public var filterEnabled: Bool
+        /// Incoming connections no rule decides are allowed from the local network (`ConnectionRequest.isFromLocalNetwork`).
+        public var allowIncomingFromLocalNetwork: Bool
 
         public init(rules: [Rule] = [], groups: [RuleGroup] = [], blocklists: [Blocklist] = [], appGroups: [AppGroup] = [],
-                    profile: Profile? = nil, mode: OperatingMode = .alert, filterEnabled: Bool = true) {
+                    profile: Profile? = nil, mode: OperatingMode = .alert, filterEnabled: Bool = true,
+                    allowIncomingFromLocalNetwork: Bool = true) {
             self.rules = rules; self.groups = groups; self.blocklists = blocklists; self.appGroups = appGroups
             self.profile = profile; self.mode = mode; self.filterEnabled = filterEnabled
+            self.allowIncomingFromLocalNetwork = allowIncomingFromLocalNetwork
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case rules, groups, blocklists, appGroups, profile, mode, filterEnabled, allowIncomingFromLocalNetwork
+        }
+
+        /// Tolerant decoding: a configuration saved by an older version allows the local network.
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(rules: try c.decode([Rule].self, forKey: .rules), groups: try c.decode([RuleGroup].self, forKey: .groups),
+                      blocklists: try c.decode([Blocklist].self, forKey: .blocklists), appGroups: try c.decode([AppGroup].self, forKey: .appGroups),
+                      profile: try c.decodeIfPresent(Profile.self, forKey: .profile), mode: try c.decode(OperatingMode.self, forKey: .mode),
+                      filterEnabled: try c.decode(Bool.self, forKey: .filterEnabled),
+                      allowIncomingFromLocalNetwork: try c.decodeIfPresent(Bool.self, forKey: .allowIncomingFromLocalNetwork) ?? true)
         }
     }
 
@@ -63,9 +82,11 @@ public struct RuleEngine: Sendable {
     }
 
     public init(rules: [Rule] = [], groups: [RuleGroup] = [], blocklists: [Blocklist] = [], appGroups: [AppGroup] = [],
-                profile: Profile? = nil, mode: OperatingMode = .alert, filterEnabled: Bool = true) {
+                profile: Profile? = nil, mode: OperatingMode = .alert, filterEnabled: Bool = true,
+                allowIncomingFromLocalNetwork: Bool = true) {
         self.init(Configuration(rules: rules, groups: groups, blocklists: blocklists, appGroups: appGroups,
-                                profile: profile, mode: mode, filterEnabled: filterEnabled))
+                                profile: profile, mode: mode, filterEnabled: filterEnabled,
+                                allowIncomingFromLocalNetwork: allowIncomingFromLocalNetwork))
     }
 
     public func evaluate(_ request: ConnectionRequest, now: Date = Date()) -> Verdict {
@@ -96,7 +117,11 @@ public struct RuleEngine: Sendable {
             }
         }
         if request.direction == .incoming {
-            let a = cfg.profile?.incomingDefault.action ?? .deny
+            if cfg.allowIncomingFromLocalNetwork && request.isFromLocalNetwork {
+                return Verdict(action: .allow, source: .localNetworkIncoming,
+                               reason: "No rule matched: incoming connections from the local network are allowed")
+            }
+            let a = cfg.profile?.incomingDefault.action ?? .allow
             return Verdict(action: a, source: .incomingDefault,
                            reason: "No rule matched: incoming connections are \(a == .allow ? "allowed" : "denied") by default")
         }

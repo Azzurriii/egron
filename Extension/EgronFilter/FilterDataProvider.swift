@@ -196,7 +196,8 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         }
         let host = flow.remoteHostname.flatMap { $0.isEmpty || IPAddress($0) != nil ? nil : $0 }
             ?? (direction == .outgoing ? lock.withLock { names.name(for: remote.ip, at: now, scope: app.id) } : nil)
-        let endpoint = Endpoint(host: host, ip: remote.ip, port: remote.port, transport: transport)
+        let endpoint = Endpoint(host: host, ip: remote.ip, port: remote.port, transport: transport,
+                                onLocalSubnet: direction == .incoming ? interfaces.isOnLocalSubnet(remote.ip) : nil)
         // New outgoing flows are usually not bound to a local address yet; the route says where they will go.
         let interface = Self.localAddress(of: flow).flatMap { interfaces.interface(forLocalAddress: $0) }
             ?? interfaces.interface(routingTo: remote.ip)

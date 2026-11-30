@@ -12,6 +12,8 @@ public struct Verdict: Sendable, Codable, Hashable {
         case filterDisabled
         /// Traffic the Mac needs to join a network (the system DHCP client), never filtered.
         case systemEssential
+        /// An incoming connection no rule decides, from the local network (Settings can switch this off).
+        case localNetworkIncoming
     }
 
     public var action: RuleAction
@@ -36,15 +38,22 @@ public struct ConnectionRequest: Sendable, Hashable {
     public var transport: TransportProtocol
     public var direction: TrafficDirection
     public var interface: NetworkInterface
+    /// The remote address is inside a subnet of one of this Mac's own network interfaces.
+    public var onLocalSubnet: Bool
 
     public init(app: AppIdentity, host: String?, ip: String?, port: UInt16, transport: TransportProtocol = .tcp,
-                direction: TrafficDirection = .outgoing, interface: NetworkInterface = .wifi) {
+                direction: TrafficDirection = .outgoing, interface: NetworkInterface = .wifi, onLocalSubnet: Bool = false) {
         self.app = app; self.host = host.map(DomainName.normalize); self.ip = ip; self.port = port
-        self.transport = transport; self.direction = direction; self.interface = interface
+        self.transport = transport; self.direction = direction; self.interface = interface; self.onLocalSubnet = onLocalSubnet
+    }
+
+    /// Private, link-local, loopback, multicast (Bonjour) or broadcast, or inside one of this Mac's own subnets.
+    public var isFromLocalNetwork: Bool {
+        onLocalSubnet || (ip.flatMap(IPAddress.init)?.isLocalNetwork ?? false)
     }
 
     public init(app: AppIdentity, endpoint: Endpoint, direction: TrafficDirection = .outgoing, interface: NetworkInterface = .wifi) {
         self.init(app: app, host: endpoint.host, ip: endpoint.ip, port: endpoint.port, transport: endpoint.transport,
-                  direction: direction, interface: interface)
+                  direction: direction, interface: interface, onLocalSubnet: endpoint.onLocalSubnet ?? false)
     }
 }

@@ -70,9 +70,12 @@ public struct Endpoint: Sendable, Codable, Hashable {
     public var port: UInt16
     public var transport: TransportProtocol
     public var geo: GeoLocation?
+    /// Whether `ip` was inside a subnet of one of this Mac's interfaces when the connection was seen; `nil` when not checked.
+    public var onLocalSubnet: Bool?
 
-    public init(host: String?, ip: String, port: UInt16, transport: TransportProtocol, geo: GeoLocation? = nil) {
+    public init(host: String?, ip: String, port: UInt16, transport: TransportProtocol, geo: GeoLocation? = nil, onLocalSubnet: Bool? = nil) {
         self.host = host.map(DomainName.normalize); self.ip = ip; self.port = port; self.transport = transport; self.geo = geo
+        self.onLocalSubnet = onLocalSubnet
     }
 
     public var displayHost: String { host ?? ip }
