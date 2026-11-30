@@ -235,18 +235,46 @@ struct SettingsScreen: View {
             LabeledContent("Location database") {
                 Text(model.geoDatabaseDescription ?? "None loaded").foregroundStyle(.secondary)
             }
-            LabeledContent("City-level database") {
+            if model.canDownloadCityDatabase {
+                LabeledContent {
+                    HStack(spacing: Theme.Spacing.s) {
+                        CityDatabaseActions()
+                        if model.hasDownloadedCityDatabase && !model.isDownloadingCityDatabase {
+                            Button("Remove") { model.removeCityDatabase() }
+                        }
+                    }
+                } label: {
+                    Text("City database")
+                    Text(cityDatabaseStatus)
+                }
+                Toggle(isOn: setting(\.updateCityDatabaseMonthly)) {
+                    Text("Update the city database monthly")
+                    Text("When a new month’s release is out, Egron downloads it in the background.")
+                }
+                .disabled(!model.hasDownloadedCityDatabase)
+            }
+            LabeledContent("Your own database") {
                 Button("Reveal in Finder") { model.revealGeoIPFolder() }
             }
         } header: {
             Text("Locations")
         } footer: {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                Text("For city-level locations, put a city-level .mmdb file in ~/Library/Application Support/Egron/GeoIP. Egron uses it instead of the bundled country database the next time it starts.")
+                Text("The city database is DB-IP City Lite (about 60 MB) from \(CityDatabase.host). Egron contacts it only when you download or update it; every lookup stays on this Mac.")
+                Text("To use another city-level .mmdb file (such as GeoLite2 City), put it in ~/Library/Application Support/Egron/GeoIP. The newest city database there is used.")
                 Text("IP geolocation by DB-IP (CC BY 4.0)")
                 Text("Map outlines: Natural Earth (public domain)")
             }
         }
+    }
+
+    private var cityDatabaseStatus: String {
+        if case .failed(let reason) = model.cityDatabaseActivity { return reason }
+        if let reason = model.cityDatabaseUpdateError, model.settings.updateCityDatabaseMonthly { return "Monthly update failed: \(reason)" }
+        guard let db = model.geoDatabase, db.isDownloaded else {
+            return model.geoDatabase?.isCityLevel == true ? "Using your own city database" : "Not downloaded, locations are by country"
+        }
+        return "Downloaded, \(db.buildDate.formatted(.dateTime.month(.wide).year())) release"
     }
 
     private var retentionOptions: [Int] {

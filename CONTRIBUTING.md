@@ -42,7 +42,7 @@ Without the extension, Egron observes connections through the system's `nettop` 
 - Rule precedence is deterministic and documented in [docs/RULES.md](docs/RULES.md).
 - In Alert mode a connection no rule decides is held until you answer. Unanswered alerts are denied after two minutes. If the app is not running to ask, such connections are allowed.
 - The status never says "Filter active" unless the extension is installed, enabled and connected.
-- Locations come from the bundled country level database. Put a city level `.mmdb` (DB-IP City Lite, GeoLite2 City) in `~/Library/Application Support/Egron/GeoIP/` to get cities.
+- Locations come from the bundled country level database. Settings (or the prompt on the Map) downloads DB-IP City Lite into `~/Library/Application Support/Egron/GeoIP/`; any other city level `.mmdb` (GeoLite2 City) placed there works too. The GeoIP tests that need a city database run when `EGRON_CITY_DB_GZ` points to a downloaded `dbip-city-lite-YYYY-MM.mmdb.gz`.
 - There is no sample or demo data anywhere. With nothing recorded, every screen shows its empty state.
 
 ## Pull requests

@@ -93,7 +93,7 @@ private struct ConnectionInspector: View {
 
     private func remote(_ c: Connection) -> String {
         guard model.settings.showLocations, let geo = c.endpoint.geo else { return c.endpoint.ip }
-        return "\(c.endpoint.ip) (\(geo.isLocal ? "Local network" : geo.shortName))"
+        return "\(c.endpoint.ip) (\(geo.isLocal ? "Local network" : geo.placeName))"
     }
 
     private func showMatch(_ m: MatchedRuleInfo) {

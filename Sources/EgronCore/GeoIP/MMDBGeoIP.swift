@@ -43,8 +43,10 @@ public final class MMDBGeoIP: GeoIPResolving, @unchecked Sendable {
         let name = country["names"]?["en"]?.stringValue ?? shape?.name
             ?? Locale(identifier: "en_US").localizedString(forRegionCode: code) ?? code
         let city = record["city"]?["names"]?["en"]?.stringValue ?? ""
+        var region: String?
+        if case .array(let subdivisions)? = record["subdivisions"] { region = subdivisions.first?["names"]?["en"]?.stringValue }
         if let lat = record["location"]?["latitude"]?.doubleValue, let lon = record["location"]?["longitude"]?.doubleValue {
-            return GeoLocation(city: city, country: name, countryCode: code, latitude: lat, longitude: lon)
+            return GeoLocation(city: city, country: name, countryCode: code, latitude: lat, longitude: lon, region: region)
         }
         // Country-level database: place the result on the country's label point. Countries missing from the outline data still resolve but carry no coordinates (`GeoLocation.hasCoordinates` is false).
         let point = shape?.labelPoint

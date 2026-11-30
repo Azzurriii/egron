@@ -15,13 +15,15 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var resolveHostNames: Bool = false
     /// Incoming connections no rule decides are allowed from the local network.
     public var allowIncomingFromLocalNetwork: Bool = true
+    /// Fetch the new DB-IP City Lite release each month. Only applies once the user downloaded it. Off by default.
+    public var updateCityDatabaseMonthly: Bool = false
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case showMenuBarIcon, launchAtLogin, showAlerts, playAlertSound, historyRetentionDays
         case switchProfilesAutomatically, showLocations, defaultAlertScope, defaultAlertRemember, resolveHostNames
-        case allowIncomingFromLocalNetwork
+        case allowIncomingFromLocalNetwork, updateCityDatabaseMonthly
     }
 
     /// Tolerant decoding: keys added in later versions fall back to their defaults.
@@ -39,5 +41,6 @@ public struct AppSettings: Sendable, Codable, Hashable {
         defaultAlertRemember = try c.decodeIfPresent(AlertDecision.Remember.self, forKey: .defaultAlertRemember) ?? defaultAlertRemember
         resolveHostNames = try c.decodeIfPresent(Bool.self, forKey: .resolveHostNames) ?? resolveHostNames
         allowIncomingFromLocalNetwork = try c.decodeIfPresent(Bool.self, forKey: .allowIncomingFromLocalNetwork) ?? allowIncomingFromLocalNetwork
+        updateCityDatabaseMonthly = try c.decodeIfPresent(Bool.self, forKey: .updateCityDatabaseMonthly) ?? updateCityDatabaseMonthly
     }
 }

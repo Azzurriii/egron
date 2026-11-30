@@ -12,7 +12,7 @@ extension AppModel {
         Task { await backend.apply(configuration: config) }
     }
 
-    private func fail(_ title: String, _ message: String) { lastError = ModelError(title: title, message: message) }
+    func fail(_ title: String, _ message: String) { lastError = ModelError(title: title, message: message) }
 
     // MARK: - Mode, filter, profile
 

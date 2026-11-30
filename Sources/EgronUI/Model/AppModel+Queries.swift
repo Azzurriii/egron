@@ -51,11 +51,7 @@ extension AppModel {
             case .domains: title = k
             case .countries: title = first.endpoint.geo?.country ?? "Unknown location"
             }
-            let countries = Set(cs.compactMap { $0.endpoint.geo?.countryCode })
-            let location: String
-            if grouping == .countries { location = "\(cs.count) \(cs.count == 1 ? "server" : "servers")" }
-            else if countries.count > 1 { location = "\(countries.count) countries" }
-            else { location = first.endpoint.geo?.longName.components(separatedBy: ", ").last ?? "Unknown" }
+            let location = GroupLocation.text(for: cs, groupedByCountry: grouping == .countries)
             return ConnectionGroup(id: "\(grouping.rawValue):\(k)", grouping: grouping, title: title,
                                    app: grouping == .apps ? first.app : nil, countryCode: grouping == .countries ? k : nil, connections: cs,
                                    bytesSent: cs.reduce(0) { $0 + $1.bytesSent }, bytesReceived: cs.reduce(0) { $0 + $1.bytesReceived },
@@ -207,7 +203,7 @@ extension AppModel {
         var acc: [String: MapPin] = [:]
         for c in connectionsInRange(range, now: now) where appID == nil || c.app.id == appID {
             guard let g = c.endpoint.geo, g.hasCoordinates else { continue }
-            var p = acc[g.id] ?? MapPin(id: g.id, city: g.city, country: g.country, countryCode: g.countryCode, latitude: g.latitude, longitude: g.longitude, connections: 0, denied: 0)
+            var p = acc[g.id] ?? MapPin(id: g.id, city: g.city, region: g.region, country: g.country, countryCode: g.countryCode, latitude: g.latitude, longitude: g.longitude, connections: 0, denied: 0)
             p.connections += c.connectionCount
             if c.isDenied { p.denied += c.connectionCount }
             acc[g.id] = p

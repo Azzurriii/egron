@@ -47,9 +47,11 @@ public struct ApplicationSummary: Identifiable, Hashable, Sendable {
     public var verdict: RuleBadge.Kind
 }
 
+/// One place on the map: a city, or a whole country when the GeoIP database only knows countries. `id` is `GeoLocation.id`.
 public struct MapPin: Identifiable, Hashable, Sendable {
     public var id: String
     public var city: String
+    public var region: String? = nil
     public var country: String
     public var countryCode: String
     public var latitude: Double
@@ -57,6 +59,13 @@ public struct MapPin: Identifiable, Hashable, Sendable {
     public var connections: Int
     public var denied: Int
     public var allDenied: Bool { connections > 0 && denied >= connections }
+    public var hasCity: Bool { !city.isEmpty }
+    /// "Springfield, Illinois" or "Paris"; the country name when no city is known.
+    public var placeName: String {
+        guard hasCity else { return country }
+        if let region, region != city { return "\(city), \(region)" }
+        return city
+    }
 }
 
 public enum BlocklistCheck: Hashable, Sendable {
@@ -144,4 +153,24 @@ struct TrafficCache {
     var version = -1
     var reports: [Key: TrafficReport] = [:]
     var appChoices: [TrafficRange: [AppIdentity]] = [:]
+}
+
+/// The location column of a group of connections: one city when they all share it, else the country, else a count.
+nonisolated enum GroupLocation {
+    static func text(for connections: [Connection], groupedByCountry: Bool) -> String {
+        let geos = connections.compactMap(\.endpoint.geo)
+        let cities = Set(geos.filter(\.hasCity).map(\.id))
+        if groupedByCountry {
+            let n = connections.count
+            var text = "\(n) \(n == 1 ? "server" : "servers")"
+            if cities.count > 1 { text += ", \(cities.count) cities" }
+            return text
+        }
+        let countries = Set(geos.map(\.countryCode))
+        if countries.count > 1 { return "\(countries.count) countries" }
+        guard let first = geos.first else { return "Unknown" }
+        if first.isLocal { return "Local network" }
+        if cities.count == 1, geos.count == connections.count, geos.allSatisfy({ $0.id == first.id }) { return first.shortName }
+        return first.country
+    }
 }

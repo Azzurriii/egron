@@ -1,5 +1,7 @@
 import AppKit
 import SwiftUI
+import MapKit
+import ScreenCaptureKit
 import Testing
 import EgronCore
 @testable import EgronUI
@@ -20,6 +22,27 @@ import EgronCore
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
         host.cacheDisplay(in: host.bounds, to: rep)
         try rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    /// Apple Maps draws with Metal, which `cacheDisplay` cannot capture: the window is shown on screen, given time to
+    /// load imagery from Apple, and captured with ScreenCaptureKit (needs Screen Recording permission and network).
+    /// Opt in with EGRON_APPLE_MAPS=1.
+    static func renderOnScreen<V: View>(_ view: V, size: CGSize, appearance: NSAppearance.Name, wait: TimeInterval, to url: URL) async throws {
+        _ = NSApplication.shared
+        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: appearance)
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        try await Task.sleep(for: .seconds(wait))
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        guard let scWindow = content.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) }) else { return }
+        let config = SCStreamConfiguration()
+        config.width = Int(size.width * 2); config.height = Int(size.height * 2)
+        let image = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: scWindow), configuration: config)
+        try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
     }
 
     @Test func renderScreens() throws {
@@ -68,24 +91,73 @@ import EgronCore
         guard let dir = env["EGRON_SNAPSHOT_DIR"], let db = env["EGRON_SNAPSHOT_DB"] else { return }
         let out = URL(fileURLWithPath: dir)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        let model = AppModel(store: try Store(location: .file(URL(fileURLWithPath: db))), evaluator: CachedRuleEvaluator())
+        // EGRON_GEOIP_DIR: a folder of .mmdb files (a city database there wins), so locations are looked up again.
+        var library: GeoIPLibrary?
+        var worldMap = WorldMap.empty
         if let resources = env["EGRON_RESOURCES"] {
             let map = URL(fileURLWithPath: resources).appendingPathComponent("Map/ne_110m_admin_0_countries.geojson")
-            model.worldMap = (try? WorldMap(url: map)) ?? .empty
+            worldMap = (try? WorldMap(url: map)) ?? .empty
+            if let geoDir = env["EGRON_GEOIP_DIR"] {
+                library = GeoIPLibrary(userFolder: URL(fileURLWithPath: geoDir),
+                                       bundledFiles: [URL(fileURLWithPath: resources).appendingPathComponent("GeoIP/dbip-country-lite.mmdb")],
+                                       worldMap: worldMap)
+            }
         }
+        let model = AppModel(store: try Store(location: .file(URL(fileURLWithPath: db))), evaluator: CachedRuleEvaluator(), geoIP: library)
+        model.worldMap = worldMap
+        if let library { model.attachGeoLibrary(library) }
         await model.load()
+        if let library {
+            model.applyLocations(model.connections.reduce(into: [:]) { $0[$1.id] = library.lookup(ip: $1.endpoint.ip) })
+        }
         model.selectedConnectionID = model.connections.first?.id
         model.selectedCountryCode = model.connections.compactMap { $0.endpoint.geo?.countryCode }.first { $0 != "LAN" }
         let size = CGSize(width: 1056, height: 740)
+        // Apple Maps draws with Metal, which these offscreen renders cannot capture; render the offline outlines.
+        UserDefaults.standard.set(MapStyleChoice.outlines.rawValue, forKey: "map.style")
+        defer { UserDefaults.standard.removeObject(forKey: "map.style") }
+        if let resources = env["EGRON_RESOURCES"] {
+            // Zoomed into Europe, where city labels, groups splitting and the 1:50m outlines show.
+            let detail = (try? WorldMap(url: URL(fileURLWithPath: resources).appendingPathComponent("Map/ne_50m_admin_0_countries.geojson"))).map(MapGeometry.init)
+            let aggregate = MapAggregate.make(from: model.connectionsInRange(.h24))
+            let europe = CGRect(x: 180 - 10, y: 84 - 60, width: 30, height: 20)
+            let canvasSize = CGSize(width: 900, height: 560)
+            for (scheme, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+                let canvas = MapCanvasView(geometry: MapGeometry(worldMap), detail: detail, aggregate: aggregate, home: nil, showLines: false,
+                                           selection: MapSelection(), initialViewport: .fitting(europe, in: canvasSize), onSelect: { _ in })
+                try Self.render(canvas, size: canvasSize, appearance: scheme, to: out.appendingPathComponent("data-map-zoomed-\(name).png"))
+            }
+        }
+        if env["EGRON_APPLE_MAPS"] == "1", let resources = env["EGRON_RESOURCES"] {
+            let map = (try? WorldMap(url: URL(fileURLWithPath: resources).appendingPathComponent("Map/ne_110m_admin_0_countries.geojson"))) ?? .empty
+            let aggregate = MapAggregate.make(from: model.connectionsInRange(.h24))
+            let home = CLLocationCoordinate2D(latitude: 14.06, longitude: 108.28)
+            let selected = MapSelection(countryCode: aggregate.countries.first?.countryCode)
+            for style in [MapStyleChoice.satellite, .standard] {
+                let view = AppleMapView(style: style, geometry: MapGeometry(map), aggregate: aggregate, home: home, showLines: true,
+                                        selection: selected, onSelect: { _ in })
+                do {
+                    try await Self.renderOnScreen(view, size: CGSize(width: 1000, height: 600), appearance: .darkAqua, wait: 10,
+                                                  to: out.appendingPathComponent("data-applemap-\(style.rawValue).png"))
+                } catch {
+                    print("Apple Maps capture skipped (grant Screen Recording to the terminal to enable it): \(error.localizedDescription)")
+                    break
+                }
+            }
+        }
         for (scheme, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
             try Self.render(NetworkMonitorScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-monitor-\(name).png"))
             try Self.render(TrafficScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-traffic-\(name).png"))
             try Self.render(MapScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-map-\(name).png"))
+            UserDefaults.standard.set(false, forKey: "map.connectionsPanel")
+            try Self.render(MapScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-map-collapsed-\(name).png"))
+            UserDefaults.standard.removeObject(forKey: "map.connectionsPanel")
             try Self.render(RulesScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-rules-\(name).png"))
             try Self.render(ApplicationsScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-applications-\(name).png"))
             try Self.render(ProfilesScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-profiles-\(name).png"))
             try Self.render(BlocklistsScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-blocklists-\(name).png"))
             try Self.render(SettingsScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-settings-\(name).png"))
+            try Self.render(SettingsScreen().environment(model), size: CGSize(width: size.width, height: 2600), appearance: scheme, to: out.appendingPathComponent("data-settings-full-\(name).png"))
             try Self.render(MenuBarPanel().environment(model).padding(), size: CGSize(width: MenuBarMetrics.width + 40, height: MenuBarMetrics.height + 40), appearance: scheme, to: out.appendingPathComponent("data-menubar-\(name).png"))
         }
     }
