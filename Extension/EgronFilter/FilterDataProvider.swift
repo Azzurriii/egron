@@ -16,6 +16,8 @@ import os
 /// - A flow whose remote address is not known yet (an unconnected UDP socket) is decided when its first data
 ///   moves, never allowed unchecked.
 /// - The only payload read is plain DNS on UDP port 53, to learn which name a connection to a bare address is for.
+/// - A UDP flow macOS reports as inbound is judged as outgoing when it comes from a server the same process sent UDP
+///   to recently (`RecentUDPPeers`): it is a reply, such as QUIC, not a new incoming connection.
 final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private let log = Logger(subsystem: FilterIPC.extensionBundleID, category: "filter")
     private let resolver = AppIdentityResolver()
@@ -47,6 +49,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private var undecided: Set<UUID> = []
     private var lookups: [UUID: Lookups] = [:]
     private var names = HostNameCache()
+    private var udpPeers = RecentUDPPeers()
 
     private static let maxQueriesPerFlow = 64
     private static let systemResolverPath = "/usr/sbin/mDNSResponder"
@@ -186,7 +189,12 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         let currentEngine = lock.withLock { engine }
         let now = Date()
         let app = identity(of: flow)
-        let direction: TrafficDirection = flow.direction == .inbound ? .incoming : .outgoing
+        let pid = Self.pid(of: flow)
+        var direction: TrafficDirection = flow.direction == .inbound ? .incoming : .outgoing
+        if direction == .incoming, flow.socketProtocol == IPPROTO_UDP, let pid,
+           lock.withLock({ udpPeers.isReply(pid: pid, from: remote.ip, port: remote.port, at: now) }) {
+            direction = .outgoing
+        }
         let transport: TransportProtocol
         switch flow.socketProtocol {
         case IPPROTO_TCP: transport = .tcp
@@ -207,7 +215,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         var connection = Connection(app: app, endpoint: endpoint, direction: direction, interface: interface,
                                     state: transport == .tcp ? .established : .datagram, firstSeen: now,
                                     establishedAt: transport == .tcp ? now : nil, isLive: true,
-                                    pid: Self.pid(of: flow), verdict: verdict)
+                                    pid: pid, verdict: verdict)
         switch verdict.action {
         case .allow:
             return .allow(connection)
@@ -235,7 +243,10 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     }
 
     private func track(_ flow: NEFilterFlow, _ connection: Connection) {
-        lock.withLock { tracked[flow.identifier] = connection }
+        lock.withLock {
+            tracked[flow.identifier] = connection
+            noteSent(connection, at: Date())
+        }
         IPCServer.shared.send(.opened(connection))
     }
 
@@ -243,6 +254,13 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         var blocked = connection
         blocked.state = .blocked; blocked.isLive = false; blocked.establishedAt = nil
         IPCServer.shared.send(.opened(blocked))
+    }
+
+    /// Remembers the server of an allowed outgoing UDP flow so its replies are recognized. Call with `lock` held.
+    private func noteSent(_ connection: Connection, at now: Date) {
+        guard connection.direction == .outgoing, connection.endpoint.transport == .udp || connection.endpoint.transport == .quic,
+              let pid = connection.pid else { return }
+        udpPeers.recordSent(pid: pid, ip: connection.endpoint.ip, port: connection.endpoint.port, at: now)
     }
 
     private func startInspectingLookups(of flow: NEFilterFlow, by app: AppIdentity) {
@@ -305,7 +323,12 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         case .statistics, .flowClosed:
             let closing = report.event == .flowClosed
             if closing { lock.withLock { undecided.remove(id); lookups[id] = nil } }
-            guard let connection = lock.withLock({ closing ? tracked.removeValue(forKey: id) : tracked[id] }) else { return }
+            guard let connection = lock.withLock({ () -> Connection? in
+                let connection = closing ? tracked.removeValue(forKey: id) : tracked[id]
+                // Still in use: replies may keep arriving for a while after the last report.
+                if let connection { noteSent(connection, at: now) }
+                return connection
+            }) else { return }
             let totalIn = UInt64(max(0, report.bytesInboundCount)), totalOut = UInt64(max(0, report.bytesOutboundCount))
             let last = lock.withLock { () -> (received: UInt64, sent: UInt64) in
                 let previous = counters[id] ?? (0, 0)
