@@ -11,6 +11,7 @@
 		E00000000000000000000102 /* EgronUI in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000302 /* EgronUI */; };
 		E00000000000000000000103 /* EgronCore in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000303 /* EgronCore */; };
 		E00000000000000000000104 /* io.egron.app.filter.systemextension in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = E00000000000000000000202 /* io.egron.app.filter.systemextension */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E00000000000000000000105 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000304 /* Sparkle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -39,7 +40,7 @@
 
 /* Begin PBXFileReference section */
 		E00000000000000000000201 /* Egron.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Egron.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		E00000000000000000000202 /* io.egron.app.filter.systemextension */ = {isa = PBXFileReference; explicitFileType = "wrapper.system-extension"; includeInIndex = 0; path = "$(EGRON_BUNDLE_PREFIX).app.filter.systemextension"; sourceTree = BUILT_PRODUCTS_DIR; };
+		E00000000000000000000202 /* io.egron.app.filter.systemextension */ = {isa = PBXFileReference; explicitFileType = "wrapper.system-extension"; includeInIndex = 0; path = io.egron.app.filter.systemextension; sourceTree = BUILT_PRODUCTS_DIR; };
 		E00000000000000000000203 /* Egron.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Egron.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -71,6 +72,7 @@
 			files = (
 				E00000000000000000000101 /* EgronCore in Frameworks */,
 				E00000000000000000000102 /* EgronUI in Frameworks */,
+				E00000000000000000000105 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -130,6 +132,7 @@
 			packageProductDependencies = (
 				E00000000000000000000301 /* EgronCore */,
 				E00000000000000000000302 /* EgronUI */,
+				E00000000000000000000304 /* Sparkle */,
 			);
 			productName = Egron;
 			productReference = E00000000000000000000201 /* Egron.app */;
@@ -186,6 +189,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				E00000000000000000000E01 /* XCLocalSwiftPackageReference ".." */,
+				E00000000000000000000E02 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = E00000000000000000000902 /* Products */;
@@ -389,6 +393,17 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		E00000000000000000000E02 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.10.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		E00000000000000000000301 /* EgronCore */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -401,6 +416,11 @@
 		E00000000000000000000303 /* EgronCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = EgronCore;
+		};
+		E00000000000000000000304 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E00000000000000000000E02 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

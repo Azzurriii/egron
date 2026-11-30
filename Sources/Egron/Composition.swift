@@ -22,6 +22,10 @@ enum Composition {
         queue.onOverflow = { [weak model] alert in model?.alertQueueOverflowed(alert) }
         if LicenseEdition.isOfficialBuild() {
             model.enableLicensing(service: PolarLicenseService(), vault: KeychainLicenseVault())
+            #if canImport(Sparkle)
+            // Builds signed by another team would be replaced by the official build, so only official ones update.
+            model.softwareUpdater = SparkleUpdater()
+            #endif
         }
         model.worldMap = worldMap
         // Natural Earth 1:50m, drawn once the map is zoomed in; parsed only when the map is first shown.

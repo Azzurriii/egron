@@ -13,7 +13,7 @@ EGRON_BUNDLE_PREFIX = com.example.egron
 
 Use a prefix you can register. The app becomes `<prefix>.app` and the filter extension `<prefix>.app.filter`; the code reads both from Info.plist, so nothing else needs editing. Your team needs the Network Extension (content filter) and System Extension capabilities.
 
-Builds signed by a team other than the official one have every Egron Pro feature unlocked.
+Builds signed by a team other than the official one have every Egron Pro feature unlocked, and have no software updater: Sparkle (fetched by Xcode as a Swift package) only runs in official builds.
 
 `swift build` and `swift test` build and test the package targets without Xcode. Zero compiler warnings is the bar.
 
@@ -35,7 +35,7 @@ Without the extension, Egron observes connections through the system's `nettop` 
 | `Extension/EgronFilter` | Content filter system extension (`NEFilterDataProvider`) |
 | `Resources/` | App icon, DB-IP Country Lite (CC BY 4.0), Natural Earth 110m country outlines (public domain), Public Suffix List (MPL 2.0, unmodified) |
 | `Tests/` | Unit and integration tests |
-| `docs/` | `ARCHITECTURE.md`, `RULES.md` (rule precedence) |
+| `docs/` | `ARCHITECTURE.md`, `RULES.md` (rule precedence), `RELEASING.md` (signing, notarizing and publishing updates) |
 
 ## Behavior worth knowing
 

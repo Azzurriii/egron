@@ -12,4 +12,10 @@
 DEVELOPMENT_TEAM = 2X8CQ6FBH2
 EGRON_BUNDLE_PREFIX = io.egron
 
+// Software updates (Sparkle). The feed is the appcast.xml attached to the latest GitHub release, and the key is
+// the public half of the EdDSA key that signs each update (see docs/RELEASING.md). The updater only runs in
+// builds signed by the official team, and only when both values are set.
+EGRON_UPDATE_FEED_URL = https:/$()/github.com/Azzurriii/egron/releases/latest/download/appcast.xml
+EGRON_UPDATE_PUBLIC_KEY = eLroXVIbbU5GXOre8SBOpFTGBdUoqSY3pjkrel/jzgY=
+
 #include? "Local.xcconfig"

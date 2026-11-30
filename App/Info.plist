@@ -19,5 +19,7 @@
 	<key>NSLocationUsageDescription</key><string>Egron reads the name of the Wi-Fi network you are on to switch profiles automatically. macOS only provides network names to apps with Location access. Egron never reads or stores your location.</string>
 	<key>NSLocationWhenInUseUsageDescription</key><string>Egron reads the name of the Wi-Fi network you are on to switch profiles automatically. macOS only provides network names to apps with Location access. Egron never reads or stores your location.</string>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>SUFeedURL</key><string>$(EGRON_UPDATE_FEED_URL)</string>
+	<key>SUPublicEDKey</key><string>$(EGRON_UPDATE_PUBLIC_KEY)</string>
 </dict>
 </plist>

@@ -23,6 +23,7 @@ struct SettingsScreen: View {
             locationsSection
             historySection
             rulesSection
+            if let updater = model.softwareUpdater { updatesSection(updater) }
             aboutSection
         }
         .formStyle(.grouped)
@@ -358,6 +359,25 @@ struct SettingsScreen: View {
             notice = SettingsNotice(title: "Import finished", message: text)
         } catch {
             notice = SettingsNotice(title: "Couldn’t import the rules", message: "Nothing was changed. \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: - Updates
+
+    private func updatesSection(_ updater: any SoftwareUpdater) -> some View {
+        Section {
+            Toggle("Check for updates automatically", isOn: Binding(get: { updater.automaticallyChecksForUpdates },
+                                                                    set: { updater.automaticallyChecksForUpdates = $0 }))
+            LabeledContent {
+                Button("Check Now") { updater.checkForUpdates() }.disabled(!updater.canCheckForUpdates)
+            } label: {
+                Text("Software update")
+                Text(updater.lastUpdateCheckDate.map { "Last checked \($0.formatted(.relative(presentation: .named)))" } ?? "Never checked")
+            }
+        } header: {
+            Text("Updates")
+        } footer: {
+            Text("Egron looks for a new release on github.com about once a day, and downloads it from release-assets.githubusercontent.com. An update is installed only if it is signed with Egron’s update key.")
         }
     }
 

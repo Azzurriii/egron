@@ -58,8 +58,9 @@ Until the extension is approved, Egron runs in monitor only mode: it shows conne
 
 - Rules, history and settings are stored locally.
 - No account, no analytics, no Egron server.
-- Egron makes only two connections itself, and neither carries your data:
+- Egron makes only three connections itself, and none carries your data:
   - Polar (`api.polar.sh`), to activate and check an Egron Pro license. Builds without a license never make it.
+  - GitHub (`github.com`, and `release-assets.githubusercontent.com` for the download), to check for and download updates in the official app. Egron asks before checking automatically, and Settings can turn it off. Builds from source never make it.
   - DB-IP (`download.db-ip.com`), only if you download the city database for the Map, and once a month if you turn on its monthly update. All lookups stay on your Mac.
 - The Map uses Apple Maps by default, which loads map imagery from Apple for the area on screen. Choose the Outlines style to keep the Map fully offline: Egron then draws it from bundled data.
 

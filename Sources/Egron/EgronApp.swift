@@ -92,6 +92,9 @@ struct EgronCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            if let updater = model.softwareUpdater { CheckForUpdatesButton(updater: updater) }
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Rule…") { model.presentNewRuleEditor() }.keyboardShortcut("n", modifiers: .command)
         }
