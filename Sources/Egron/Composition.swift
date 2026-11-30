@@ -24,10 +24,9 @@ enum Composition {
             model.enableLicensing(service: PolarLicenseService(), vault: KeychainLicenseVault())
         }
         model.worldMap = worldMap
-        if let geo {
-            let month = geo.buildDate.formatted(.dateTime.month(.wide).year())
-            model.geoDatabaseDescription = "\(geo.databaseType), \(month)"
-        }
+        // Natural Earth 1:50m, drawn once the map is zoomed in; parsed only when the map is first shown.
+        model.detailedWorldMapURL = mapFiles(scale: "50m").first
+        model.attachGeoLibrary(geo)
         // "You" on the map is the system region's country; nothing is looked up online.
         if let region = Locale.current.region?.identifier, let country = worldMap.country(code: region) {
             model.setHomeLocation(GeoLocation(country: country.name, countryCode: country.code,
@@ -84,19 +83,23 @@ enum Composition {
         }
     }
 
+    /// Natural Earth 1:110m outlines, used for the world view and lookups.
     private static func loadWorldMap() -> WorldMap {
-        for url in files(in: "Map", withExtension: "geojson", roots: resourceRoots) {
+        for url in mapFiles(scale: "110m") {
             if let map = try? WorldMap(url: url), !map.isEmpty { return map }
         }
         return .empty
     }
 
-    /// Prefers a database in `~/Library/Application Support/Egron/GeoIP` over the bundled one, and city level
-    /// over country level.
-    private static func loadGeoIP(worldMap: WorldMap) -> MMDBGeoIP? {
-        let userDir = Store.defaultURL().deletingLastPathComponent()
-        let candidates = files(in: "GeoIP", withExtension: "mmdb", roots: [userDir]) + files(in: "GeoIP", withExtension: "mmdb", roots: resourceRoots)
-        let loaded = candidates.compactMap { try? MMDBGeoIP(databaseURL: $0, worldMap: worldMap) }
-        return loaded.first(where: \.isCityLevel) ?? loaded.first
+    private static func mapFiles(scale: String) -> [URL] {
+        files(in: "Map", withExtension: "geojson", roots: resourceRoots).filter { $0.lastPathComponent.contains("_\(scale)_") }
+    }
+
+    /// Databases in `~/Library/Application Support/Egron/GeoIP` (downloaded or the user's own) win over the
+    /// bundled country database; see `GeoIPLibrary`.
+    private static func loadGeoIP(worldMap: WorldMap) -> GeoIPLibrary {
+        let userDir = Store.defaultURL().deletingLastPathComponent().appendingPathComponent("GeoIP", isDirectory: true)
+        return GeoIPLibrary(userFolder: userDir, bundledFiles: files(in: "GeoIP", withExtension: "mmdb", roots: resourceRoots),
+                            worldMap: worldMap)
     }
 }

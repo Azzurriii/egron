@@ -30,7 +30,8 @@ nonisolated enum MapProjection {
 
 nonisolated struct MapViewport: Equatable, Sendable {
     static let minZoom: CGFloat = 1
-    static let maxZoom: CGFloat = 40
+    /// Deep enough (about 1000 points per degree) that cities a few kilometres apart get markers of their own.
+    static let maxZoom: CGFloat = 400
 
     var zoom: CGFloat = 1
     var center: CGPoint = MapProjection.center
@@ -89,6 +90,20 @@ nonisolated struct MapViewport: Equatable, Sendable {
         guard s > 0 else { return self }
         var v = self
         v.center = CGPoint(x: center.x - delta.width / s, y: center.y - delta.height / s)
+        return v.clamped(in: size)
+    }
+
+    /// The view that shows all of `rect` (base space) with `margin` points around it, zoomed in no further than
+    /// `maxZoom` so a single place does not fill the screen.
+    static func fitting(_ rect: CGRect, in size: CGSize, margin: CGFloat = 48, maxZoom: CGFloat = 12) -> MapViewport {
+        guard !rect.isNull, size.width > 2 * margin, size.height > 2 * margin else { return MapViewport() }
+        let fit = fitScale(in: size)
+        guard fit > 0 else { return MapViewport() }
+        let w = max(rect.width, 1e-6), h = max(rect.height, 1e-6)
+        let scale = min((size.width - 2 * margin) / w, (size.height - 2 * margin) / h)
+        var v = MapViewport()
+        v.zoom = min(max(scale / fit, minZoom), min(maxZoom, Self.maxZoom))
+        v.center = CGPoint(x: rect.midX, y: rect.midY)
         return v.clamped(in: size)
     }
 
@@ -189,16 +204,31 @@ nonisolated struct MapGeometry {
 final class MapGeometryCache {
     private var key: [String] = []
     private var cached = MapGeometry.empty
+    private var detailKey: [String] = []
+    private var detailCached: MapGeometry?
 
     func geometry(for map: WorldMap) -> MapGeometry {
-        let k = [String(map.countries.count), map.countries.first?.code ?? "", map.countries.last?.code ?? "",
-                 String(map.countries.reduce(0) { $0 + $1.rings.count })]
+        let k = Self.key(map)
         if k != key { cached = MapGeometry(map); key = k }
         return cached
+    }
+
+    /// The finer outlines drawn when zoomed in, or nil until they are loaded.
+    func detail(for map: WorldMap?) -> MapGeometry? {
+        guard let map, !map.isEmpty else { return nil }
+        let k = Self.key(map)
+        if k != detailKey { detailCached = MapGeometry(map); detailKey = k }
+        return detailCached
+    }
+
+    private static func key(_ map: WorldMap) -> [String] {
+        [String(map.countries.count), map.countries.first?.code ?? "", map.countries.last?.code ?? "",
+         String(map.countries.reduce(0) { $0 + $1.rings.count })]
     }
 }
 
 nonisolated enum MapHit: Equatable {
+    /// A place or a group of nearby places; `id` is a `MapCluster.id`, `countryCode` that of its largest place.
     case pin(id: String, countryCode: String)
     case country(code: String)
 
@@ -213,6 +243,9 @@ nonisolated struct MapPinMark: Identifiable, Equatable {
     let base: CGPoint
     let connections: Int
     let isDenied: Bool
+    var denied: Int = 0
+    /// City name, or empty for a country-level place.
+    var name: String = ""
 
     static func diameter(connections: Int, maximum: Int) -> CGFloat {
         guard maximum > 0 else { return 12 }
@@ -224,22 +257,98 @@ nonisolated struct MapPinMark: Identifiable, Equatable {
     }
 }
 
+/// Places drawn as one marker because they would overlap at the current zoom. A lone place is a cluster of one.
+nonisolated struct MapCluster: Identifiable, Equatable {
+    /// The largest member's id when alone, so selection survives zooming; "group:" plus it otherwise.
+    let id: String
+    /// Members, largest first. The marker sits on the first.
+    let members: [MapPinMark]
+    let connections: Int
+    let denied: Int
+
+    init(members: [MapPinMark]) {
+        self.members = members
+        connections = members.reduce(0) { $0 + $1.connections }
+        denied = members.reduce(0) { $0 + $1.denied }
+        id = members.count == 1 ? members[0].id : "group:\(members[0].id)"
+    }
+
+    var leader: MapPinMark { members[0] }
+    var base: CGPoint { leader.base }
+    var isGroup: Bool { members.count > 1 }
+    var isDenied: Bool { members.allSatisfy(\.isDenied) }
+    var countryCode: String { leader.countryCode }
+    /// Countries of the members, in member order, without repeats.
+    var countryCodes: [String] {
+        var seen = Set<String>()
+        return members.map(\.countryCode).filter { seen.insert($0).inserted }
+    }
+    /// Base-space box around every member.
+    var bounds: CGRect { members.reduce(CGRect.null) { $0.union(CGRect(origin: $1.base, size: .zero)) } }
+
+    func contains(placeID: String?) -> Bool { placeID.map { id in members.contains { $0.id == id } } ?? false }
+}
+
+nonisolated enum MapClustering {
+    /// Groups places closer than `radius` screen points at `scale` (points per base unit). Places are taken largest
+    /// first (ties by id) and each joins the nearest existing marker within reach, else starts its own, so the result
+    /// depends only on the zoom, never on the pan, and repeats exactly for the same input. Largest cluster first.
+    static func cluster(_ marks: [MapPinMark], scale: CGFloat, radius: CGFloat = 24) -> [MapCluster] {
+        guard scale > 0, !marks.isEmpty else { return [] }
+        let reach = radius / scale
+        let ordered = marks.sorted { $0.connections != $1.connections ? $0.connections > $1.connections : $0.id < $1.id }
+        struct Cell: Hashable { var x: Int; var y: Int }
+        func cell(_ p: CGPoint) -> Cell { Cell(x: Int((p.x / reach).rounded(.down)), y: Int((p.y / reach).rounded(.down))) }
+        var groups: [[MapPinMark]] = []
+        var grid: [Cell: [Int]] = [:]
+        for mark in ordered {
+            let home = cell(mark.base)
+            var best: (index: Int, distance: CGFloat)?
+            for dx in -1...1 {
+                for dy in -1...1 {
+                    for i in grid[Cell(x: home.x + dx, y: home.y + dy)] ?? [] {
+                        let leader = groups[i][0].base
+                        let d = hypot(leader.x - mark.base.x, leader.y - mark.base.y)
+                        guard d <= reach else { continue }
+                        if best == nil || d < best!.distance || (d == best!.distance && i < best!.index) { best = (i, d) }
+                    }
+                }
+            }
+            if let best {
+                groups[best.index].append(mark)
+            } else {
+                grid[home, default: []].append(groups.count)
+                groups.append([mark])
+            }
+        }
+        return groups.map(MapCluster.init(members:))
+            .sorted { $0.connections != $1.connections ? $0.connections > $1.connections : $0.id < $1.id }
+    }
+}
+
 nonisolated enum MapHitTesting {
-    /// Pins win over countries (a pin sits on top). Among overlapping pins the nearest centre wins (ties go to the
-    /// later, smaller pin, which is drawn on top). Screen-space radius, so zoom does not matter.
-    static func hit(at point: CGPoint, in size: CGSize, viewport: MapViewport, pins: [MapPinMark], geometry: MapGeometry,
+    /// Markers win over countries (a marker sits on top). Among overlapping markers the nearest centre wins (ties go
+    /// to the later, smaller one, which is drawn on top). Screen-space radius, so zoom does not matter.
+    static func hit(at point: CGPoint, in size: CGSize, viewport: MapViewport, clusters: [MapCluster], geometry: MapGeometry,
                     maximumConnections: Int, slop: CGFloat = 2) -> MapHit? {
-        var best: (mark: MapPinMark, distance: CGFloat)?
-        for mark in pins {
-            let c = viewport.toScreen(mark.base, in: size)
-            let r = MapPinMark.diameter(connections: mark.connections, maximum: maximumConnections) / 2 + slop
+        var best: (cluster: MapCluster, distance: CGFloat)?
+        for cluster in clusters {
+            let c = viewport.toScreen(cluster.base, in: size)
+            let r = MapPinMark.diameter(connections: cluster.connections, maximum: maximumConnections) / 2 + slop
             let d = hypot(c.x - point.x, c.y - point.y)
             guard d <= r else { continue }
-            if best == nil || d <= best!.distance { best = (mark, d) }
+            if best == nil || d <= best!.distance { best = (cluster, d) }
         }
-        if let best { return .pin(id: best.mark.id, countryCode: best.mark.countryCode) }
+        if let best { return .pin(id: best.cluster.id, countryCode: best.cluster.countryCode) }
         let base = viewport.toBase(point, in: size)
         return geometry.countryCode(at: base).map { .country(code: $0) }
+    }
+
+    /// Pins as clusters of one, for callers that do not group.
+    static func hit(at point: CGPoint, in size: CGSize, viewport: MapViewport, pins: [MapPinMark], geometry: MapGeometry,
+                    maximumConnections: Int, slop: CGFloat = 2) -> MapHit? {
+        hit(at: point, in: size, viewport: viewport, clusters: pins.map { MapCluster(members: [$0]) }, geometry: geometry,
+            maximumConnections: maximumConnections, slop: slop)
     }
 }
 

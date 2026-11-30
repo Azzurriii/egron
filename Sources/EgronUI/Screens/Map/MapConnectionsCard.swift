@@ -2,46 +2,86 @@ import SwiftUI
 import EgronCore
 
 struct MapConnectionsCard: View {
-    let countryName: String?
+    /// "Paris, France" or "France"; nil with nothing selected.
+    let placeName: String?
     let rows: [Connection]
-    let selectedCode: String?
+    let selection: MapSelection
     let onShowInMonitor: (Connection) -> Void
+    /// Collapsed, the card is only its header bar, from which it opens again.
+    @Binding var isExpanded: Bool
 
     @State private var selectedRow: Connection.ID?
     @State private var columns = TableColumnCustomization<Connection>()
     @State private var tableWidth: CGFloat = 10_000
 
-    private var hasCities: Bool { rows.contains { $0.endpoint.geo?.hasCity == true } }
+    /// The city column is useless once one city is selected, and blank with a country-level database.
+    private var hasCities: Bool { selection.cityID == nil && rows.contains { $0.endpoint.geo?.hasCity == true } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(countryName.map { "Connections to \($0)" } ?? "Connections").font(.egSectionTitle)
-                Spacer()
-                Button("Show in Network Monitor") { if let row = target { onShowInMonitor(row) } }
-                    .buttonStyle(.link)
-                    .disabled(target == nil)
-                    .help("Open the selected connection (or the busiest one) in the Network Monitor")
-            }
-            .padding(.horizontal, Theme.Spacing.l).padding(.vertical, Theme.Spacing.s)
-            Divider()
-            if selectedCode == nil {
-                ContentUnavailableView("No country selected", systemImage: "hand.tap",
-                                       description: Text("Click a country or pin on the map to see its connections."))
-            } else if rows.isEmpty {
-                ContentUnavailableView("No connections", systemImage: "network.slash",
-                                       description: Text("No connections to \(countryName ?? "this country") match the current filters."))
-            } else {
-                table
+            header
+            if isExpanded {
+                Divider()
+                content
             }
         }
         .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .onChange(of: selectedCode) { selectedRow = nil }
+        .onChange(of: selection) { selectedRow = nil }
         .onAppear { updateCityColumn() }
         .onChange(of: hasCities) { updateCityColumn() }
         .onChange(of: tableWidth) { updateCityColumn() }
+    }
+
+    private var title: String { placeName.map { "Connections to \($0)" } ?? "Connections" }
+
+    /// Like a disclosure group: the chevron and the title both open and close the panel.
+    private var header: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            Button { withAnimation(.smooth(duration: 0.25)) { isExpanded.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        .frame(width: 12)
+                    Text(title).font(.egSectionTitle)
+                    if !isExpanded, !rows.isEmpty {
+                        Text(Formatting.count(rows.count)).font(.caption).foregroundStyle(.secondary).tabularNumbers()
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(isExpanded ? "Hide the connections panel" : "Show the connections panel")
+            .accessibilityLabel(title)
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+            .accessibilityHint(isExpanded ? "Hides the connections panel" : "Shows the connections panel")
+            Spacer()
+            Button("Show in Network Monitor") { if let row = target { onShowInMonitor(row) } }
+                .buttonStyle(.link)
+                .disabled(target == nil)
+                .help("Open the selected connection (or the busiest one) in the Network Monitor")
+        }
+        .padding(.horizontal, Theme.Spacing.l).padding(.vertical, Theme.Spacing.s)
+    }
+
+    @ViewBuilder private var content: some View {
+        Group {
+            if selection.countryCode == nil {
+                ContentUnavailableView("Nothing selected", systemImage: "hand.tap",
+                                       description: Text("Click a country or pin on the map to see its connections."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if rows.isEmpty {
+                ContentUnavailableView("No connections", systemImage: "network.slash",
+                                       description: Text("No connections to \(placeName ?? "this place") match the current filters."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                table
+            }
+        }
+        .frame(maxHeight: .infinity)
     }
 
     private var target: Connection? { rows.first { $0.id == selectedRow } ?? rows.first }

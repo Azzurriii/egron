@@ -174,6 +174,129 @@ import EgronCore
         #expect(agg.countries == m.countryStats())
         #expect(agg.pins == m.mapPins())
     }
+
+    // MARK: - Cities
+
+    static let springfieldIL = GeoLocation(city: "Springfield", country: "United States", countryCode: "US", latitude: 39.8, longitude: -89.6, region: "Illinois")
+    static let springfieldMA = GeoLocation(city: "Springfield", country: "United States", countryCode: "US", latitude: 42.1, longitude: -72.6, region: "Massachusetts")
+    static let paris = GeoLocation(city: "Paris", country: "France", countryCode: "FR", latitude: 48.86, longitude: 2.35, region: "Île-de-France")
+    static let lyon = GeoLocation(city: "Lyon", country: "France", countryCode: "FR", latitude: 45.76, longitude: 4.84, region: "Auvergne-Rhône-Alpes")
+
+    @Test func sameNamedCitiesInDifferentRegionsStayApart() {
+        let flows = [Self.flow(Self.app, host: "a.example", geo: Self.springfieldIL, count: 2),
+                     Self.flow(Self.other, host: "b.example", geo: Self.springfieldMA, count: 1),
+                     Self.flow(Self.other, host: "c.example", geo: Self.springfieldMA, count: 4)]
+        let agg = MapAggregate.make(from: flows)
+        #expect(agg.pins.count == 2)
+        #expect(agg.pins.map(\.placeName) == ["Springfield, Massachusetts", "Springfield, Illinois"])
+        #expect(agg.pinApps[Self.springfieldMA.id] == 1 && agg.countryApps["US"] == 2)
+        #expect(agg.cities(in: "US").count == 2 && agg.cities(in: "FR").isEmpty)
+    }
+
+    @Test func selectionNarrowsToACity() {
+        let inParis = Self.flow(Self.app, host: "a.example", geo: Self.paris)
+        let inLyon = Self.flow(Self.app, host: "b.example", geo: Self.lyon)
+        let inBerlin = Self.flow(Self.app, host: "c.example", geo: Self.germany)
+        let country = MapSelection(countryCode: "FR")
+        #expect(country.includes(inParis) && country.includes(inLyon) && !country.includes(inBerlin))
+        let city = MapSelection(countryCode: "FR", cityID: Self.paris.id)
+        #expect(city.includes(inParis) && !city.includes(inLyon))
+        #expect(!MapSelection().includes(inParis))
+    }
+
+    @Test func modelClearsTheCityWhenTheCountryChanges() {
+        let m = AppModel.preview
+        m.selectedCountryCode = "FR"
+        m.selectedCityID = Self.paris.id
+        m.selectedCountryCode = "FR"
+        #expect(m.selectedCityID == Self.paris.id)
+        m.selectedCountryCode = "DE"
+        #expect(m.selectedCityID == nil)
+    }
+
+    static func mark(_ id: String, _ code: String, lat: Double, lon: Double, connections: Int, denied: Int = 0) -> MapPinMark {
+        MapPinMark(id: id, countryCode: code, base: MapProjection.project(latitude: lat, longitude: lon)!, connections: connections,
+                   isDenied: denied >= connections, denied: denied, name: id)
+    }
+
+    @Test func nearbyPlacesGroupAtLowZoomAndSplitWhenZoomedIn() {
+        let marks = [Self.mark("Paris", "FR", lat: 48.86, lon: 2.35, connections: 10),
+                     Self.mark("Brussels", "BE", lat: 50.85, lon: 4.35, connections: 4, denied: 4),
+                     Self.mark("Tokyo", "JP", lat: 35.68, lon: 139.69, connections: 6)]
+        let world = MapClustering.cluster(marks, scale: 2)
+        #expect(world.count == 2)
+        let europe = world[0]
+        #expect(europe.isGroup && europe.id == "group:Paris" && europe.connections == 14 && europe.denied == 4)
+        #expect(europe.leader.id == "Paris" && europe.countryCodes == ["FR", "BE"] && !europe.isDenied)
+        #expect(world[1].id == "Tokyo" && !world[1].isGroup)
+
+        let zoomed = MapClustering.cluster(marks, scale: 40)
+        #expect(zoomed.count == 3 && zoomed.allSatisfy { !$0.isGroup })
+        #expect(zoomed.first { $0.id == "Brussels" }?.isDenied == true)
+        // Same input, same zoom, same answer, whatever order the marks come in.
+        #expect(MapClustering.cluster(marks.reversed(), scale: 2) == world)
+    }
+
+    @Test func citiesAFewKilometresApartSplitAtFullZoom() {
+        // Hong Kong districts, 7 to 10 km apart.
+        let marks = [Self.mark("Kowloon", "HK", lat: 22.3193, lon: 114.169, connections: 40),
+                     Self.mark("Chai Wan", "HK", lat: 22.2678, lon: 114.236, connections: 5),
+                     Self.mark("Tseung Kwan O", "HK", lat: 22.3119, lon: 114.257, connections: 2)]
+        let size = CGSize(width: 900, height: 500)
+        #expect(MapClustering.cluster(marks, scale: MapViewport().scale(in: size)).count == 1)
+        let deepest = MapViewport().zoomed(by: .infinity, about: .zero, in: size)
+        #expect(MapClustering.cluster(marks, scale: deepest.scale(in: size)).count == 3)
+    }
+
+    @Test func clusterHitTestingUsesTheGroupMarker() throws {
+        let marks = [Self.mark("Paris", "FR", lat: 48.86, lon: 2.35, connections: 10),
+                     Self.mark("Brussels", "BE", lat: 50.85, lon: 4.35, connections: 4)]
+        let vp = MapViewport()
+        let clusters = MapClustering.cluster(marks, scale: vp.scale(in: Self.size))
+        try #require(clusters.count == 1)
+        let at = vp.toScreen(clusters[0].base, in: Self.size)
+        #expect(MapHitTesting.hit(at: at, in: Self.size, viewport: vp, clusters: clusters, geometry: Self.geometry,
+                                  maximumConnections: 14) == .pin(id: "group:Paris", countryCode: "FR"))
+    }
+
+    @Test func fittingShowsEveryPlace() throws {
+        let a = try #require(MapProjection.project(latitude: 48.86, longitude: 2.35))
+        let b = try #require(MapProjection.project(latitude: 35.68, longitude: 139.69))
+        let rect = CGRect(origin: a, size: .zero).union(CGRect(origin: b, size: .zero))
+        let size = CGSize(width: 900, height: 500)
+        let vp = MapViewport.fitting(rect, in: size)
+        let inside = CGRect(origin: .zero, size: size).insetBy(dx: 47, dy: 47)
+        #expect(inside.contains(vp.toScreen(a, in: size)) && inside.contains(vp.toScreen(b, in: size)))
+        #expect(vp.zoom > 1)
+        // One place zooms in, but not all the way.
+        let single = MapViewport.fitting(CGRect(origin: a, size: .zero), in: size)
+        #expect(single.zoom == 12)
+        #expect(MapViewport.fitting(.null, in: size) == MapViewport())
+    }
+
+    @Test func groupLocationNamesTheSharedCity() {
+        let two = [Self.flow(Self.app, host: "a", geo: Self.paris), Self.flow(Self.other, host: "b", geo: Self.paris)]
+        #expect(GroupLocation.text(for: two, groupedByCountry: false) == "Paris, FR")
+        let france = [Self.flow(Self.app, host: "a", geo: Self.paris), Self.flow(Self.app, host: "b", geo: Self.lyon)]
+        #expect(GroupLocation.text(for: france, groupedByCountry: false) == "France")
+        #expect(GroupLocation.text(for: france, groupedByCountry: true) == "2 servers, 2 cities")
+        let mixed = france + [Self.flow(Self.app, host: "c", geo: Self.germany)]
+        #expect(GroupLocation.text(for: mixed, groupedByCountry: false) == "2 countries")
+        #expect(GroupLocation.text(for: [Self.flow(Self.app, host: "d", geo: nil)], groupedByCountry: false) == "Unknown")
+        #expect(Self.springfieldIL.placeName == "Springfield, Illinois, United States")
+    }
+
+    @Test func newDatabaseMovesHistoryToCities() {
+        let m = AppModel.preview
+        let saved = Self.flow(Self.app, host: "a.example", geo: Self.germany)
+        m.handle(.opened(saved))
+        m.refreshConnections()
+        let id = m.connections[0].id
+        let berlin = GeoLocation(city: "Berlin", country: "Germany", countryCode: "DE", latitude: 52.52, longitude: 13.4, region: "Land Berlin")
+        m.applyLocations([id: berlin, "gone": berlin])
+        #expect(m.connections[0].endpoint.geo == berlin)
+        #expect(MapAggregate.make(from: m.connections).pins.map(\.city) == ["Berlin"])
+    }
 }
 
 private extension CGPoint {

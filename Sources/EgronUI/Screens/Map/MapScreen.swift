@@ -1,4 +1,5 @@
 import SwiftUI
+import MapKit
 import EgronCore
 
 struct MapScreen: View {
@@ -7,6 +8,11 @@ struct MapScreen: View {
     @AppStorage("map.show") private var show: MapShow = .all
     @AppStorage("map.lines") private var showLines = true
     @AppStorage("map.panel") private var showPanel = true
+    @AppStorage("map.cityPromptDismissed") private var cityPromptDismissed = false
+    @AppStorage("map.style") private var style: MapStyleChoice = .standard
+    @AppStorage("map.connectionsPanel") private var showConnections = true
+    @AppStorage("map.connectionsHeight") private var connectionsHeight: Double = 240
+    @State private var resizeStart: Double?
     @State private var appID: String?
     @State private var geometryCache = MapGeometryCache()
 
@@ -15,23 +21,34 @@ struct MapScreen: View {
         let connections = model.settings.showLocations ? model.connectionsInRange(range) : []
         let aggregate = MapAggregate.make(from: connections, show: show, appID: appID)
         let hasLocations = connections.contains { $0.endpoint.geo.map { !$0.isLocal } ?? false }
-        let selected = model.settings.showLocations ? model.selectedCountryCode : nil
-        let rows = selectedRows(selected)
+        let selection = model.settings.showLocations ? currentSelection : MapSelection()
+        let rows = selectedRows(selection)
 
-        content(aggregate: aggregate, hasLocations: hasLocations, selected: selected, rows: rows)
+        content(aggregate: aggregate, hasLocations: hasLocations, selection: selection, rows: rows)
             .navigationTitle(Route.map.title)
-            .navigationSubtitle(subtitle(countries: aggregate.countries.count))
+            .navigationSubtitle(subtitle(aggregate))
             .toolbar { toolbar(aggregate: aggregate) }
             .inspector(isPresented: $showPanel) {
-                MapSidePanel(aggregate: aggregate, selectedRows: rows, selectedCode: selected,
-                             selectedFallbackName: selected.flatMap { model.worldMap.country(code: $0)?.name },
-                             selection: Binding(get: { model.selectedCountryCode }, set: { model.selectedCountryCode = $0 }))
+                MapSidePanel(aggregate: aggregate, selectedRows: rows, selection: selection,
+                             selectedFallbackName: selection.countryCode.flatMap { model.worldMap.country(code: $0)?.name },
+                             onSelect: select)
                     .inspectorColumnWidth(min: 280, ideal: 300, max: 420)
             }
+            .onAppear { model.loadDetailedWorldMap() }
+            .focusedSceneValue(\.mapConnectionsPanel, $showConnections)
+    }
+
+    private var currentSelection: MapSelection {
+        MapSelection(countryCode: model.selectedCountryCode, cityID: model.selectedCountryCode == nil ? nil : model.selectedCityID)
+    }
+
+    private func select(_ new: MapSelection) {
+        model.selectedCountryCode = new.countryCode
+        model.selectedCityID = new.countryCode == nil ? nil : new.cityID
     }
 
     @ViewBuilder
-    private func content(aggregate: MapAggregate, hasLocations: Bool, selected: String?, rows: [Connection]) -> some View {
+    private func content(aggregate: MapAggregate, hasLocations: Bool, selection: MapSelection, rows: [Connection]) -> some View {
         if !model.settings.showLocations {
             ContentUnavailableView {
                 Label("Locations are turned off", systemImage: "location.slash")
@@ -47,24 +64,65 @@ struct MapScreen: View {
             EmptyState("No locations yet", systemImage: "globe.americas",
                        message: "Destinations appear on the map once connections with a known location are seen in \(range.title.lowercased()).")
         } else {
-            VSplitView {
-                mapCard(aggregate: aggregate)
-                    .frame(minHeight: 240)
-                MapConnectionsCard(countryName: selected.map { name(for: $0, aggregate: aggregate) }, rows: rows, selectedCode: selected,
-                                   onShowInMonitor: showInMonitor)
-                    .frame(minHeight: 150)
+            GeometryReader { geo in
+                let height = clampedConnectionsHeight(in: geo.size.height)
+                VStack(spacing: 0) {
+                    mapCard(aggregate: aggregate, selection: selection)
+                        .frame(maxHeight: .infinity)
+                    if showConnections {
+                        resizeHandle(total: geo.size.height)
+                    } else {
+                        Spacer().frame(height: Theme.Spacing.m)
+                    }
+                    MapConnectionsCard(placeName: placeName(selection, aggregate: aggregate), rows: rows, selection: selection,
+                                       onShowInMonitor: showInMonitor, isExpanded: $showConnections)
+                        .frame(height: showConnections ? height : nil)
+                }
             }
             .padding(Theme.Spacing.screen)
         }
     }
 
-    private func mapCard(aggregate: MapAggregate) -> some View {
+    private static let minMapHeight: Double = 240
+    private static let minConnectionsHeight: Double = 150
+
+    /// The connections card keeps its height unless the window is too short, where the map keeps its minimum.
+    private func clampedConnectionsHeight(in total: CGFloat) -> CGFloat {
+        let available = Double(total) - Self.minMapHeight - Double(Theme.Spacing.m)
+        return CGFloat(max(Self.minConnectionsHeight, min(connectionsHeight, available)))
+    }
+
+    /// The gap between the cards; drag it to share the height between them.
+    private func resizeHandle(total: CGFloat) -> some View {
+        Capsule()
+            .fill(Color.secondary.opacity(resizeStart == nil ? 0.35 : 0.7))
+            .frame(width: 36, height: 4)
+            .frame(maxWidth: .infinity)
+            .frame(height: Theme.Spacing.m)
+            .contentShape(Rectangle())
+            .pointerStyle(.rowResize)
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { value in
+                    let start = resizeStart ?? Double(clampedConnectionsHeight(in: total))
+                    resizeStart = start
+                    let maximum = Double(total) - Self.minMapHeight - Double(Theme.Spacing.m)
+                    connectionsHeight = min(max(start - value.translation.height, Self.minConnectionsHeight), max(maximum, Self.minConnectionsHeight))
+                }
+                .onEnded { _ in resizeStart = nil })
+            .help("Drag to resize the connections panel")
+            .accessibilityHidden(true)
+    }
+
+    private func mapCard(aggregate: MapAggregate, selection: MapSelection) -> some View {
         let geometry = geometryCache.geometry(for: model.worldMap)
+        let detail = geometryCache.detail(for: model.detailedWorldMap)
         let home = model.homeLocation.flatMap { MapProjection.project(latitude: $0.latitude, longitude: $0.longitude) }
         return VStack(spacing: 0) {
-            MapCanvasView(geometry: geometry, aggregate: aggregate, home: home, showLines: showLines && home != nil,
-                          selectedCode: model.selectedCountryCode,
-                          onSelect: { model.selectedCountryCode = $0 })
+            if model.isCountryLevelGeoIP, model.canDownloadCityDatabase, !cityPromptDismissed || model.cityDatabaseActivity != .idle {
+                CityDatabasePrompt(onDismiss: { cityPromptDismissed = true })
+                Divider()
+            }
+            mapView(geometry: geometry, detail: detail, aggregate: aggregate, home: home, selection: selection)
                 .overlay {
                     if aggregate.countries.isEmpty {
                         ContentUnavailableView("No matching connections", systemImage: "line.3.horizontal.decrease.circle",
@@ -81,6 +139,22 @@ struct MapScreen: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
     }
 
+    @ViewBuilder
+    private func mapView(geometry: MapGeometry, detail: MapGeometry?, aggregate: MapAggregate, home: CGPoint?, selection: MapSelection) -> some View {
+        if style.usesAppleMaps {
+            let coordinate = model.homeLocation.flatMap { h in
+                MapProjection.isValid(latitude: h.latitude, longitude: h.longitude)
+                    ? CLLocationCoordinate2D(latitude: h.latitude, longitude: h.longitude) : nil
+            }
+            AppleMapView(style: style, geometry: geometry, aggregate: aggregate, home: coordinate,
+                         showLines: showLines && coordinate != nil, selection: selection, onSelect: select)
+                .id(style)
+        } else {
+            MapCanvasView(geometry: geometry, detail: detail, aggregate: aggregate, home: home, showLines: showLines && home != nil,
+                          selection: selection, onSelect: select)
+        }
+    }
+
     private func footer(hasHome: Bool) -> some View {
         HStack(spacing: Theme.Spacing.l) {
             if hasHome && showLines {
@@ -88,14 +162,25 @@ struct MapScreen: View {
                 LegendLine(label: "Denied", colour: Theme.denied, dash: [4, 3])
             }
             Label("Dot size shows connections", systemImage: "circle.fill").labelStyle(LegendLabelStyle())
+            if !model.isCountryLevelGeoIP {
+                Label("Stacked dots group nearby cities", systemImage: "circle.circle.fill").labelStyle(LegendLabelStyle())
+            }
             Spacer(minLength: 0)
+            if let db = model.geoDatabase, db.isCityLevel {
+                Text("Cities by DB-IP").foregroundStyle(.tertiary)
+            }
         }
         .font(.caption)
         .padding(.horizontal, Theme.Spacing.m).padding(.vertical, Theme.Spacing.s)
     }
 
-    private func subtitle(countries n: Int) -> String {
-        "\(range.title), \(n) \(n == 1 ? "country" : "countries"), locations are approximate"
+    private func subtitle(_ aggregate: MapAggregate) -> String {
+        let n = aggregate.countries.count
+        var parts = [range.title, "\(n) \(n == 1 ? "country" : "countries")"]
+        let cities = aggregate.pins.filter(\.hasCity).count
+        if cities > 0 { parts.append("\(cities) \(cities == 1 ? "city" : "cities")") }
+        parts.append("locations are approximate")
+        return parts.joined(separator: ", ")
     }
 
     @ToolbarContentBuilder
@@ -115,6 +200,24 @@ struct MapScreen: View {
             }
             .help("Show connections of one application")
 
+            Menu {
+                Picker("Map Style", selection: $style) {
+                    ForEach(MapStyleChoice.allCases) { choice in
+                        Label {
+                            Text(choice.title)
+                            Text(choice.detail)
+                        } icon: {
+                            Image(systemName: choice.systemImage)
+                        }
+                        .tag(choice)
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label("Map Style", systemImage: style.systemImage)
+            }
+            .help(style.usesAppleMaps ? "Map style: \(style.title). Map imagery is loaded from Apple." : "Map style: Outlines, drawn by Egron and available offline")
+
             Picker("Time range", selection: $range) {
                 ForEach(TrafficRange.allCases) { Text($0.title).tag($0) }
             }
@@ -128,8 +231,18 @@ struct MapScreen: View {
             .disabled(model.homeLocation == nil)
             .help(model.homeLocation == nil ? "Connection lines need this Mac's location, which is not known" : "Show connection lines")
 
-            Button { showPanel.toggle() } label: { Label("Country Panel", systemImage: "sidebar.trailing") }
-                .help(showPanel ? "Hide the country panel" : "Show the country panel")
+            Toggle(isOn: $showConnections.animation(.smooth(duration: 0.25))) {
+                Label("Connections Panel", systemImage: "rectangle.bottomthird.inset.filled")
+            }
+            .toggleStyle(.button)
+            .help(showConnections ? "Hide Connections Panel" : "Show Connections Panel")
+            .accessibilityLabel(showConnections ? "Hide Connections Panel" : "Show Connections Panel")
+
+            Toggle(isOn: $showPanel) { Label("Places Panel", systemImage: "sidebar.trailing") }
+                .toggleStyle(.button)
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .help(showPanel ? "Hide Places Panel" : "Show Places Panel")
+                .accessibilityLabel(showPanel ? "Hide Places Panel" : "Show Places Panel")
         }
     }
 
@@ -141,13 +254,17 @@ struct MapScreen: View {
         return apps.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    private func selectedRows(_ code: String?) -> [Connection] {
-        guard let code else { return [] }
-        return model.connections(inCountry: code, range: range, appID: appID).filter(show.includes)
+    private func selectedRows(_ selection: MapSelection) -> [Connection] {
+        guard let code = selection.countryCode else { return [] }
+        return model.connections(inCountry: code, range: range, appID: appID).filter { show.includes($0) && selection.includes($0) }
     }
 
-    private func name(for code: String, aggregate: MapAggregate) -> String {
-        aggregate.stat(for: code)?.country ?? model.worldMap.country(code: code)?.name ?? code
+    /// "Paris, France", or the country alone; nil with nothing selected.
+    private func placeName(_ selection: MapSelection, aggregate: MapAggregate) -> String? {
+        guard let code = selection.countryCode else { return nil }
+        let country = aggregate.stat(for: code)?.country ?? model.worldMap.country(code: code)?.name ?? code
+        if let city = aggregate.pin(id: selection.cityID) { return "\(city.placeName), \(country)" }
+        return country
     }
 
     /// The Network Monitor lists a shorter window by default: widen it when the flow would not be listed.
@@ -186,3 +303,25 @@ private struct LegendLabelStyle: LabelStyle {
 }
 
 #Preview("Map") { MapScreen().environment(AppModel.preview).frame(width: 1100, height: 700) }
+
+extension FocusedValues {
+    /// Whether the Map's connections panel is open, for the View menu while the Map is on screen.
+    @Entry public var mapConnectionsPanel: Binding<Bool>?
+}
+
+/// View menu items for the Map screen, enabled only while it is shown.
+public struct MapCommands: Commands {
+    @FocusedBinding(\.mapConnectionsPanel) private var showConnections
+
+    public init() {}
+
+    public var body: some Commands {
+        CommandGroup(after: .sidebar) {
+            Button(showConnections == true ? "Hide Connections Panel" : "Show Connections Panel") {
+                withAnimation(.smooth(duration: 0.25)) { showConnections?.toggle() }
+            }
+            .keyboardShortcut("y", modifiers: [.command, .shift])
+            .disabled(showConnections == nil)
+        }
+    }
+}

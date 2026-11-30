@@ -15,6 +15,9 @@ extension AppModel {
         }
         onSettingsChanged?(settings)
         startLicenseChecks()
+        // History saved with an older (or a since-removed) database moves to the one in use now.
+        refreshLocations()
+        checkCityDatabaseUpdate()
         tasks.append(Task { [weak self] in
             var tick = 0
             while !Task.isCancelled {
@@ -322,6 +325,7 @@ extension AppModel {
     }
 
     func housekeeping(_ now: Date) {
+        checkCityDatabaseUpdate(now: now)
         let expired = rules.filter { $0.lifetime.isExpired(at: now) }
         if !expired.isEmpty {
             let ids = Set(expired.map(\.id))

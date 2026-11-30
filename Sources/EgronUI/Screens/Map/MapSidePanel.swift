@@ -4,11 +4,12 @@ import EgronCore
 struct MapSidePanel: View {
     let aggregate: MapAggregate
     let selectedRows: [Connection]
-    let selectedCode: String?
+    let selection: MapSelection
     let selectedFallbackName: String?
-    @Binding var selection: String?
+    let onSelect: (MapSelection) -> Void
 
     var body: some View {
+        let cities = aggregate.cities(in: selection.countryCode)
         VStack(spacing: 0) {
             header
                 .padding(Theme.Spacing.l)
@@ -17,47 +18,87 @@ struct MapSidePanel: View {
                 ContentUnavailableView("No countries", systemImage: "globe.americas",
                                        description: Text("No connections match the current filters."))
             } else {
-                List(selection: $selection) {
+                List(selection: listSelection) {
+                    if !cities.isEmpty, let stat = aggregate.stat(for: selection.countryCode) {
+                        Section {
+                            ForEach(cities) { pin in
+                                PlaceRow(title: pin.placeName, glyph: nil, connections: pin.connections, denied: pin.denied,
+                                         bytes: aggregate.pinBytes[pin.id] ?? 0, maximum: cities.first?.connections ?? 1,
+                                         isSelected: pin.id == selection.cityID)
+                                    .tag(Self.cityTag(pin.id))
+                            }
+                        } header: {
+                            Text("Cities in \(stat.country)")
+                        }
+                    }
                     Section {
                         ForEach(aggregate.countries) { stat in
-                            CountryRow(stat: stat, maximum: aggregate.maxCountryConnections, isSelected: stat.countryCode == selection)
-                                .tag(stat.countryCode)
+                            PlaceRow(title: stat.country, glyph: stat.countryCode, connections: stat.connections, denied: stat.denied,
+                                     bytes: stat.bytes, maximum: aggregate.maxCountryConnections,
+                                     isSelected: stat.countryCode == selection.countryCode && selection.cityID == nil)
+                                .tag(Self.countryTag(stat.countryCode))
                         }
                     } header: {
                         Text("All countries")
                     }
                 }
                 .listStyle(.inset)
-                .accessibilityLabel("All countries")
+                .accessibilityLabel("Places")
             }
         }
     }
 
+    private static func countryTag(_ code: String) -> String { "country:\(code)" }
+    private static func cityTag(_ id: String) -> String { "city:\(id)" }
+
+    /// One list holds cities and countries; tags say which.
+    private var listSelection: Binding<String?> {
+        Binding(
+            get: { selection.cityID.map(Self.cityTag) ?? selection.countryCode.map(Self.countryTag) },
+            set: { tag in
+                guard let tag else { return onSelect(MapSelection()) }
+                if tag.hasPrefix("city:") {
+                    let id = String(tag.dropFirst(5))
+                    onSelect(MapSelection(countryCode: aggregate.pin(id: id)?.countryCode ?? selection.countryCode, cityID: id))
+                } else {
+                    onSelect(MapSelection(countryCode: String(tag.dropFirst(8))))
+                }
+            })
+    }
+
     @ViewBuilder private var header: some View {
-        if let code = selectedCode {
+        if let code = selection.countryCode {
             let stat = aggregate.stat(for: code)
-            let name = stat?.country ?? selectedFallbackName ?? code
+            let countryName = stat?.country ?? selectedFallbackName ?? code
+            let city = aggregate.pin(id: selection.cityID)
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                if selection.cityID != nil {
+                    Button { onSelect(MapSelection(countryCode: code)) } label: {
+                        Label("All of \(countryName)", systemImage: "chevron.left").font(.caption)
+                    }
+                    .buttonStyle(.link)
+                    .help("Show every city in \(countryName)")
+                }
                 HStack(spacing: Theme.Spacing.s) {
                     CountryGlyph(code: code, size: 22)
-                    Text(name).font(.title3.weight(.semibold)).lineLimit(2)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(city?.placeName ?? countryName).font(.title3.weight(.semibold)).lineLimit(2)
+                        if city != nil { Text(countryName).font(.caption).foregroundStyle(.secondary) }
+                    }
                     Spacer(minLength: 0)
                 }
-                if let stat {
-                    HStack(spacing: 6) {
-                        StatTile(title: "Connections", value: Formatting.count(stat.connections))
-                        StatTile(title: "Data", value: Formatting.bytes(stat.bytes))
-                        StatTile(title: "Denied", value: Formatting.count(stat.denied), tint: stat.denied > 0 ? MapBarColor.denied : nil)
-                    }
-                    AllowedDeniedBar(connections: stat.connections, denied: stat.denied)
-                    Text(summaryLine).font(.caption).foregroundStyle(.secondary)
+                if let city {
+                    stats(connections: city.connections, denied: city.denied, bytes: aggregate.pinBytes[city.id] ?? 0)
+                } else if let stat {
+                    stats(connections: stat.connections, denied: stat.denied, bytes: stat.bytes)
                 } else {
-                    Text("No connections to this country match the current filters.").font(.caption).foregroundStyle(.secondary)
+                    Text("No connections to this \(selection.cityID == nil ? "country" : "city") match the current filters.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         } else {
             ContentUnavailableView {
-                Label("No country selected", systemImage: "hand.tap")
+                Label("Nothing selected", systemImage: "hand.tap")
             } description: {
                 Text("Click a country or pin on the map, or choose one below.")
             }
@@ -65,12 +106,24 @@ struct MapSidePanel: View {
         }
     }
 
+    @ViewBuilder private func stats(connections: Int, denied: Int, bytes: UInt64) -> some View {
+        HStack(spacing: 6) {
+            StatTile(title: "Connections", value: Formatting.count(connections))
+            StatTile(title: "Data", value: Formatting.bytes(bytes))
+            StatTile(title: "Denied", value: Formatting.count(denied), tint: denied > 0 ? MapBarColor.denied : nil)
+        }
+        AllowedDeniedBar(connections: connections, denied: denied)
+        Text(summaryLine).font(.caption).foregroundStyle(.secondary)
+    }
+
     private var summaryLine: String {
         let apps = Set(selectedRows.map(\.app.id)).count
         let servers = Set(selectedRows.map { $0.endpoint.displayHost }).count
         var parts = ["\(apps) \(apps == 1 ? "application" : "applications")", "\(servers) \(servers == 1 ? "server" : "servers")"]
-        let cities = Set(selectedRows.compactMap { $0.endpoint.geo?.hasCity == true ? $0.endpoint.geo?.city : nil }).count
-        if cities > 0 { parts.append("\(cities) \(cities == 1 ? "city" : "cities")") }
+        if selection.cityID == nil {
+            let cities = Set(selectedRows.compactMap { $0.endpoint.geo?.hasCity == true ? $0.endpoint.geo?.id : nil }).count
+            if cities > 0 { parts.append("\(cities) \(cities == 1 ? "city" : "cities")") }
+        }
         return parts.joined(separator: ", ")
     }
 }
@@ -132,38 +185,45 @@ struct CountryGlyph: View {
     }
 }
 
-private struct CountryRow: View {
-    let stat: CountryStat
+/// A country (with its flag) or a city in the side panel list.
+private struct PlaceRow: View {
+    let title: String
+    /// Country code for the flag; nil for a city row.
+    let glyph: String?
+    let connections: Int
+    let denied: Int
+    let bytes: UInt64
     let maximum: Int
     let isSelected: Bool
 
     var body: some View {
         HStack(spacing: Theme.Spacing.s) {
-            CountryGlyph(code: stat.countryCode)
+            if let glyph { CountryGlyph(code: glyph) }
+            else { Image(systemName: "mappin").font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 18 * 1.35).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 3) {
-                Text(stat.country).lineLimit(1)
+                Text(title).lineLimit(1)
                 bar
             }
             VStack(alignment: .trailing, spacing: 1) {
-                Text(Formatting.count(stat.connections)).tabularNumbers()
-                Text(stat.denied > 0 ? "\(Formatting.count(stat.denied)) denied, \(Formatting.bytes(stat.bytes))" : Formatting.bytes(stat.bytes))
+                Text(Formatting.count(connections)).tabularNumbers()
+                Text(denied > 0 ? "\(Formatting.count(denied)) denied, \(Formatting.bytes(bytes))" : Formatting.bytes(bytes))
                     .font(.caption2).foregroundStyle(.secondary).tabularNumbers().lineLimit(1)
             }
             .layoutPriority(1)
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(stat.country), \(Formatting.count(stat.connections)) connections, \(Formatting.count(stat.denied)) denied, \(Formatting.bytes(stat.bytes))")
+        .accessibilityLabel("\(title), \(Formatting.count(connections)) connections, \(Formatting.count(denied)) denied, \(Formatting.bytes(bytes))")
     }
 
     private var bar: some View {
-        let share = max(Double(stat.connections) / Double(max(maximum, 1)), 0.03)
-        let deniedMajority = stat.denied * 2 > stat.connections
+        let share = max(Double(connections) / Double(max(maximum, 1)), 0.03)
+        let deniedMajority = denied * 2 > connections
         return GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.primary.opacity(0.12))
                 Capsule().fill(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(deniedMajority ? MapBarColor.denied : Theme.accent))
-                    .frame(width: geo.size.width * share)
+                    .frame(width: geo.size.width * min(share, 1))
             }
         }
         .frame(height: 3)

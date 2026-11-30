@@ -30,9 +30,17 @@ public final class AppModel {
     public internal(set) var network = NetworkContext()
     public internal(set) var homeLocation: GeoLocation?
     public var worldMap: WorldMap = .empty
+    /// Finer outlines for a zoomed-in map, loaded on first use from `detailedWorldMapURL`.
+    public internal(set) var detailedWorldMap: WorldMap?
+    @ObservationIgnored public var detailedWorldMapURL: URL?
+    @ObservationIgnored var detailedWorldMapLoading = false
     /// Called after settings load and after every change, so the app shell can reconfigure the backend.
     @ObservationIgnored public var onSettingsChanged: ((AppSettings) -> Void)?
-    public var geoDatabaseDescription: String?
+    /// The GeoIP database in use; nil when none could be loaded.
+    public internal(set) var geoDatabase: GeoIPLibrary.Info?
+    public internal(set) var cityDatabaseActivity: CityDatabaseActivity = .idle
+    /// Why the last background monthly update failed, until one succeeds.
+    public internal(set) var cityDatabaseUpdateError: String?
     /// Derived from the system region; nothing is looked up online.
     public func setHomeLocation(_ location: GeoLocation?) { homeLocation = location }
     public internal(set) var settings = AppSettings()
@@ -61,7 +69,11 @@ public final class AppModel {
     public var selectedRuleID: UUID?
     public var selectedProfileID: UUID?
     public var selectedBlocklistID: UUID?
-    public var selectedCountryCode: String?
+    public var selectedCountryCode: String? {
+        didSet { if selectedCountryCode != oldValue { selectedCityID = nil } }
+    }
+    /// A city (`GeoLocation.id`) inside `selectedCountryCode`; set after the country.
+    public var selectedCityID: String?
     public var monitorRange: TrafficRange = .h1
     public var monitorFilter = MonitorFilter()
     public var monitorGrouping: ConnectionGrouping = .apps
@@ -79,6 +91,10 @@ public final class AppModel {
     @ObservationIgnored let backend: (any FilterBackend)?
     @ObservationIgnored let evaluator: (any RuleEvaluating)?
     @ObservationIgnored let geoIP: (any GeoIPResolving)?
+    @ObservationIgnored var geoLibrary: GeoIPLibrary?
+    @ObservationIgnored var cityDownload: Task<Void, Never>?
+    @ObservationIgnored var lastCityUpdateCheck: Date?
+    @ObservationIgnored var locationRefresh: Task<Void, Never>?
     @ObservationIgnored let alertQueue: (any AlertQueueing)?
     @ObservationIgnored let store: Store
     @ObservationIgnored var appInstalled: @Sendable (AppRef) -> Bool = RuleAnalyzer.defaultAppInstalled

@@ -201,12 +201,7 @@ final class MonitorViewModel {
             case .domains: title = k
             case .countries: title = first.endpoint.geo?.country ?? "Unknown Location"
             }
-            let countries = Set(cs.compactMap { $0.endpoint.geo?.countryCode })
-            let location: String
-            if grouping == .countries { location = "\(cs.count) \(cs.count == 1 ? "server" : "servers")" }
-            else if countries.count > 1 { location = "\(countries.count) countries" }
-            else if let geo = first.endpoint.geo { location = geo.isLocal ? "Local network" : geo.country }
-            else { location = "Unknown" }
+            let location = GroupLocation.text(for: cs, groupedByCountry: grouping == .countries)
             let denied = cs.filter(\.isDenied).count
             let servers = cs.map { serverRow($0, grouping: grouping) }.sorted(using: sortOrder)
             return MonitorRow(
