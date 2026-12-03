@@ -56,6 +56,37 @@ private enum Tool {
         #expect(third.pause == nil)
     }
 
+    // MARK: - Until Restart rules
+
+    /// Saves an "until restart" rule and a boot time, then relaunches on a Mac that booted at `boot`.
+    private func relaunch(savedBoot: Date, boot: Date) async throws -> (kept: Bool, saved: String?) {
+        let store = try Store(location: .memory)
+        let first = try model(store)
+        let group = try #require(first.groups.first)
+        let rule = try #require(first.addRule(Rule(action: .allow, condition: RuleCondition(), lifetime: .untilRestart, groupID: group.id)))
+        await first.flushPersistence()
+        try await store.setSetting(StoreKey.bootTime, String(Int(savedBoot.timeIntervalSince1970)))
+        let again = AppModel(store: store)
+        again.systemBoot = { boot }
+        await again.load()
+        await again.flushPersistence()
+        return (again.rule(id: rule.id) != nil, try await store.setting(StoreKey.bootTime))
+    }
+
+    @Test func untilRestartRulesSurviveARelaunchAfterSleep() async throws {
+        let boot = Date().addingTimeInterval(-86_400)
+        // Older builds saved now - systemUptime, which runs late by the time spent asleep.
+        let drifted = try await relaunch(savedBoot: boot.addingTimeInterval(5 * 3600), boot: boot)
+        #expect(drifted.kept && drifted.saved == String(Int(boot.timeIntervalSince1970)))
+        #expect(try await relaunch(savedBoot: boot, boot: boot).kept)
+    }
+
+    @Test func untilRestartRulesEndWithARestart() async throws {
+        let boot = Date().addingTimeInterval(-600)
+        #expect(try await !relaunch(savedBoot: boot.addingTimeInterval(-86_400), boot: boot).kept)
+        #expect(try await !relaunch(savedBoot: boot.addingTimeInterval(-300), boot: boot).kept)
+    }
+
     // MARK: - What Was Blocked
 
     @Test func recentlyBlockedListsOnlyDeniedConnectionsFromTheWindow() throws {

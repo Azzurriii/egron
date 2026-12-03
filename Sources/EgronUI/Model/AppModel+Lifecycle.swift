@@ -76,7 +76,7 @@ extension AppModel {
             filterEnabled = try await store.setting(StoreKey.filterEnabled) != "0"
             blockedTodayStart = try await store.setting(StoreKey.blockedTodayStart).flatMap(Int.init)
             if let raw = try await store.setting(StoreKey.pause), let saved = try? JSONDecoder().decode(FilterPause.self, from: Data(raw.utf8)) {
-                if saved.isCurrent(at: clock()) { pause = saved; schedulePauseExpiry() } else { persist(.setting(StoreKey.pause, "")) }
+                if saved.isCurrent(at: clock(), boot: systemBoot()) { pause = saved; schedulePauseExpiry() } else { persist(.setting(StoreKey.pause, "")) }
             }
             bootstrapDefaults(freshInstall: freshInstall)
             if !freshInstall, !hasAppleServices, try await store.setting(StoreKey.appleServicesOffered) == nil { appleServicesOfferPending = true }
@@ -216,11 +216,15 @@ extension AppModel {
     }
 
     /// Removes expired rules, "until quit" rules from a previous run, and "until restart" rules after a reboot.
+    ///
+    /// A reboot is a boot time later than the one saved last launch. Older builds saved `now - systemUptime`,
+    /// which leaves out time asleep and so is later than the real boot time, never earlier: comparing one way keeps
+    /// those values from looking like a reboot.
     func purgeSessionRules() async {
-        let now = Date()
-        let boot = Int(now.timeIntervalSince1970 - ProcessInfo.processInfo.systemUptime)
+        let now = clock()
+        let boot = Int(systemBoot().timeIntervalSince1970)
         let previousBoot = (try? await store.setting(StoreKey.bootTime)).flatMap { $0 }.flatMap(Int.init)
-        let rebooted = previousBoot.map { abs($0 - boot) > 120 } ?? false
+        let rebooted = previousBoot.map { $0 < boot - 120 } ?? false
         persist(.setting(StoreKey.bootTime, String(boot)))
         let doomed = rules.filter { r in
             switch r.lifetime {
