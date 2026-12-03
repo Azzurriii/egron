@@ -65,17 +65,25 @@ public extension View {
     func tabularNumbers() -> some View { monospacedDigit() }
 
     /// Liquid Glass on macOS 26, the regular material with a hairline edge before. Lists and cards stay opaque.
+    /// `liftedShadow` only matters on macOS 26, where glass has no shadow of its own: set it for glass that floats
+    /// alone, like the alert card. The material before macOS 26 always has the shadow.
     @ViewBuilder
-    func floatingGlass(cornerRadius: CGFloat = Theme.Radius.floating) -> some View {
+    func floatingGlass(cornerRadius: CGFloat = Theme.Radius.floating, liftedShadow: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         if #available(macOS 26, *) {
-            glassEffect(.regular, in: shape)
+            if liftedShadow {
+                glassEffect(.regular, in: shape).floatingShadow()
+            } else {
+                glassEffect(.regular, in: shape)
+            }
         } else {
             background(.regularMaterial, in: shape)
                 .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 0.5))
-                .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
+                .floatingShadow()
         }
     }
+
+    private func floatingShadow() -> some View { shadow(color: .black.opacity(0.18), radius: 18, y: 8) }
 
     /// Liquid Glass button style, bordered before macOS 26.
     @ViewBuilder
