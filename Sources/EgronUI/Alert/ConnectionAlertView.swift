@@ -2,8 +2,11 @@ import SwiftUI
 import AppKit
 import EgronCore
 
-/// The floating alert card for the current pending connection; it draws its own glass surface.
+/// The floating alert card for the current pending connection; it draws its own glass surface and shadow.
 struct ConnectionAlertView: View {
+    /// Clear space around the card, so the panel has room for the card's shadow.
+    static let shadowMargin: CGFloat = 40
+
     @Environment(AppModel.self) private var model
     var onCardSize: (CGSize) -> Void = { _ in }
 
@@ -14,6 +17,7 @@ struct ConnectionAlertView: View {
                 .id(alert.id)
                 // Measure the ideal height, whatever the window's current height.
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(Self.shadowMargin)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { onCardSize($0) }
         }
     }
@@ -92,7 +96,7 @@ private struct AlertCard: View {
         }
         .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 20)
         .frame(width: 464)
-        .floatingGlass(cornerRadius: 26)
+        .floatingGlass(cornerRadius: 26, liftedShadow: true)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("New connection alert")
     }
@@ -229,7 +233,9 @@ private struct AlertCard: View {
 
     private var scopeControls: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ScopePicker(title: "Server", options: serverOptions, selection: $serverScope)
+            // A menu, not segments: a segment is as wide as its label, and a host name can be wider than the card.
+            ScopePicker(title: "Server", options: serverOptions, selection: $serverScope, style: .menu)
+                .help(serverOptions.first { $0.0 == serverScope }?.1 ?? "")
             HStack(alignment: .top, spacing: 12) {
                 ScopePicker(title: "Port", options: [(.one, String(alert.endpoint.port)), (.any, "Any")], selection: $portScope)
                 ScopePicker(title: "Remember", options: AlertDecision.Remember.allCases.map { ($0, $0.title) }, selection: $remember)
@@ -343,23 +349,30 @@ private struct DetailRow<Value: View>: View {
     }
 }
 
-private struct ScopePicker<Value: Hashable>: View {
+private struct ScopePicker<Value: Hashable, Style: PickerStyle>: View {
     let title: String
     let options: [(Value, String)]
     @Binding var selection: Value
+    var style: Style
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Picker(title, selection: $selection) {
                 ForEach(options, id: \.0) { value, label in
-                    Text(label).lineLimit(1).truncationMode(.middle).tag(value)
+                    Text(label).tag(value)
                 }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(style)
             .labelsHidden()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension ScopePicker where Style == SegmentedPickerStyle {
+    init(title: String, options: [(Value, String)], selection: Binding<Value>) {
+        self.init(title: title, options: options, selection: selection, style: .segmented)
     }
 }
 

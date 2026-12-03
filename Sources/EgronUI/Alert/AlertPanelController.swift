@@ -80,7 +80,8 @@ public final class AlertPanelController {
         p.becomesKeyOnlyIfNeeded = false
         p.isOpaque = false
         p.backgroundColor = .clear
-        p.hasShadow = true
+        // The card draws its own shadow. A window shadow and rim would follow the panel's rectangle, not the rounded card.
+        p.hasShadow = false
         p.isMovableByWindowBackground = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         p.setAccessibilityLabel("Egron connection alert")
