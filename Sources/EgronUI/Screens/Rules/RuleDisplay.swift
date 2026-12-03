@@ -73,10 +73,13 @@ extension DirectionMatcher {
 
 extension RuleSuggestionKind {
     var tone: TagLabel.Tone {
-        switch self { case .redundant: .neutral; case .appMissing: .danger; case .unused: .warning }
+        switch self { case .redundant: .neutral; case .appMissing: .danger; case .unused: .warning; case .programChanged: .warning }
     }
     var pluralSummary: String {
-        switch self { case .redundant: "redundant"; case .appMissing: "for an app that is no longer installed"; case .unused: "unused for 90 days" }
+        switch self {
+        case .redundant: "redundant"; case .appMissing: "for an app that is no longer installed"; case .unused: "unused for 90 days"
+        case .programChanged: "for a program that changed since the rule was made"
+        }
     }
 }
 

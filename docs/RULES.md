@@ -16,6 +16,13 @@ team. A rule without a team is for Apple's own software (Apple platform code has
 another developer's app claiming `com.apple.Safari` does not inherit Safari's rules. The filter checks the running process named by
 the flow's audit token, not the file now at its path.
 
+App by path: a rule made for a program identified by its path (tools without a Developer ID, such as Homebrew builds) is pinned to
+that program's code directory hash (`AppRef.pinnedHash`), taken from the kernel for the process that connected. A different
+program at the same path (replaced, rebuilt or updated) does not match; the connection then falls to the next rule or the mode, and
+the verdict says the program changed. Allowing it from an alert moves the rule to the new build; Tidy Up lists such rules with
+**Update Rule**. A rule with **Allow updates at this path** has no pin and matches whatever is at the path, which is how rules made
+before pinning behave. Application group members are never pinned.
+
 Host names: the name a process connects by, and answers it gets from its own DNS server, are claims. Only the system resolver's
 answers are evidence (`HostAttribution`). When evidence contradicts a claim (the name resolved, but not to this address) or names the
 address differently, the connection is judged both ways and the stricter verdict (deny, then ask, then allow) wins. A claim nothing
@@ -25,6 +32,9 @@ Domain matching: `slack.com` matches `slack.com` and `a.b.slack.com`, never `not
 CIDR works for IPv4 and IPv6 (IPv4-mapped IPv6 is normalised to IPv4; v4 never matches a v6 range). Hostname-only requests cannot match address rules.
 
 ## 2. Which applicable rule wins (first difference decides)
+0. **Priority.** A priority rule (`Rule.isPriority`) beats every rule that is not one, and every blocklist entry. Between priority
+   rules the steps below apply. Alerts never create priority rules; **Allow** in What Was Blocked makes one only when an ordinary
+   rule would still lose.
 1. **Specificity**, more specific beats broader. Compared lexicographically in this order:
    server (host or single IP > domain, more labels first > CIDR, longer prefix first > any),
    then port (single > range > any), then application (specific app > app group or Apple services > any app),
@@ -38,7 +48,7 @@ Entries of enabled blocklists (enabled in the active profile) act like deny rule
 at the specificity of the entry (`host`/IP = host rank, `*.domain` = domain rank, CIDR = CIDR rank). Consequences:
 * a user rule of equal specificity wins whether allow or deny, which is how "exceptions" to a list work
   (`Allow Safari → cdn.adserver.example` beats `*.adserver.example`);
-* a broader user rule loses (`Allow Safari → any server` does not override a blocklisted domain).
+* a broader user rule loses (`Allow Safari → any server` does not override a blocklisted domain), unless it is a priority rule.
 `*.example.com` matches `example.com` and every subdomain. Blocklists never apply to incoming connections.
 
 ## 4. Apple Services
@@ -54,13 +64,18 @@ New installs get a built-in group **Apple Services** (fixed id `AppleServices.gr
 deleted, or edited to narrow it. Existing users are asked once (`StoreKey.appleServicesOffered`); a load that failed never counts as a new install.
 Because the rule names no server, any blocklist entry and any user rule naming a server or a specific app is more specific and wins.
 
-## 5. No match
+## 5. Pause
+While protection is paused (`FilterPause` in the configuration), every connection is allowed with `Verdict.Source.paused` and still
+logged. The filter switch comes first; the pause comes before rules and blocklists. A timed pause ends at its time in the extension
+even when the app is not running; a pause until restart ends when `kern.boottime` changes.
+
+## 6. No match
 Outgoing: the operating mode decides (Alert = ask, Silent Allow = allow, Silent Deny = deny).
 Incoming: the active profile's incoming default (deny if there is no profile). Filter switched off: everything is allowed,
 `Verdict.Source.filterDisabled`.
 
-## 6. Verdict
-`Verdict { action, source (.rule / .blocklist / .modeDefault / .incomingDefault / .oneTimeDecision / .filterDisabled), reason }`.
+## 7. Verdict
+`Verdict { action, source (.rule / .blocklist / .modeDefault / .incomingDefault / .oneTimeDecision / .filterDisabled / .paused), reason }`.
 `reason` is human readable, e.g. `Allow Slack → any server in slack.com`.
 
 ## Note on the design artboards

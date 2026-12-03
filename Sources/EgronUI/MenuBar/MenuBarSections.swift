@@ -228,6 +228,38 @@ struct MenuBarProfileRow: View {
     }
 }
 
+// MARK: - Pause
+
+struct MenuBarPauseRow: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        PanelCard(height: MenuBarMetrics.pause, padding: EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12)) {
+            HStack(spacing: 10) {
+                Image(systemName: model.pause == nil ? "pause" : "play.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(model.pause == nil ? Theme.accent : Theme.attention)
+                    .frame(width: 28, height: 28)
+                    .background(Circle().fill((model.pause == nil ? Theme.accent : Theme.attention).opacity(0.14)))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    if let pause = model.pause {
+                        Text("Protection paused").font(.callout.weight(.semibold)).lineLimit(1)
+                        PauseTimeLeft(pause: pause).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    } else {
+                        Text("Pause protection").font(.callout.weight(.semibold)).lineLimit(1)
+                        Text("Allow everything for a while").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                PauseControl()
+                    .menuStyle(.button).buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+            }
+            .frame(maxHeight: .infinity)
+        }
+    }
+}
+
 // MARK: - Fixed-row list
 
 /// Exactly `MenuBarMetrics.rowCount` slots; missing items leave their slot empty.
@@ -272,15 +304,23 @@ private struct CardTitle<Accessory: View>: View {
 
 struct MenuBarRecentlyDenied: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         let denied = Array(model.recentlyDenied(limit: MenuBarMetrics.rowCount))
         PanelCard(height: MenuBarMetrics.denied) {
             VStack(alignment: .leading, spacing: 0) {
                 CardTitle(title: "Recently Denied") {
-                    Button("Show all") { model.showDeniedInMonitor() }
-                        .buttonStyle(.plain).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
-                        .disabled(denied.isEmpty)
+                    HStack(spacing: 10) {
+                        Button("What Was Blocked…") {
+                            NSApp.activate(ignoringOtherApps: true)
+                            openWindow(id: AppModel.whatWasBlockedWindowID)
+                        }
+                        .help("Review what was denied in the last hour")
+                        Button("Show all") { model.showDeniedInMonitor() }
+                            .disabled(denied.isEmpty)
+                    }
+                    .buttonStyle(.plain).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                 }
                 FixedRows(items: denied, rowHeight: MenuBarMetrics.deniedRow, emptyText: "Nothing denied recently") { connection in
                     DeniedRow(connection: connection) { model.presentNewRuleEditor(for: connection) }

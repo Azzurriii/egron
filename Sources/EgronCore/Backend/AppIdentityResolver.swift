@@ -2,6 +2,13 @@ import Foundation
 import Darwin
 import Security
 
+/// libsystem_kernel; not in the SDK's Swift overlay. Reads code signing state the kernel holds for a process.
+@_silgen_name("csops")
+private func csops(_ pid: pid_t, _ ops: UInt32, _ buffer: UnsafeMutableRawPointer?, _ size: Int) -> Int32
+@_silgen_name("csops_audittoken")
+private func csops_audittoken(_ pid: pid_t, _ ops: UInt32, _ buffer: UnsafeMutableRawPointer?, _ size: Int,
+                              _ token: UnsafeMutablePointer<audit_token_t>?) -> Int32
+
 /// Resolves a process to an `AppIdentity`.
 ///
 /// Signature checks cover the executable and its certificate chain, not every bundled resource (slow for large apps).
@@ -66,11 +73,16 @@ public final class AppIdentityResolver: @unchecked Sendable {
         var code: SecCode?
         guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: tokenData] as CFDictionary, [], &code) == errSecSuccess,
               let code else {
-            return Self.executablePath(pid: key.pid).map { identity(executablePath: $0) } ?? Self.unreadable(fallbackName)
+            guard var identity = Self.executablePath(pid: key.pid).map({ identity(executablePath: $0) }) else { return Self.unreadable(fallbackName) }
+            identity.signing.cdhash = Self.runningCodeHash(token)
+            return identity
         }
         // The kernel's path of the running executable (the code object's own path is its bundle folder).
         guard let path = Self.executablePath(pid: key.pid) else { return Self.unreadable(fallbackName) }
-        let identity = Self.describe(path: path, signing: Self.codeSigning(running: code))
+        var signing = Self.codeSigning(running: code)
+        // What runs, from the kernel, not the file now at the path.
+        signing.cdhash = Self.runningCodeHash(token)
+        let identity = Self.describe(path: path, signing: signing)
         lock.withLock {
             if byProcess.count >= capacity {
                 byProcess = byProcess.filter { Self.isRunning(pid: $0.key.pid) }
@@ -87,8 +99,40 @@ public final class AppIdentityResolver: @unchecked Sendable {
         var code: SecCode?
         guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code) == errSecSuccess,
               let code, let path = Self.executablePath(pid: pid) else { return nil }
-        return Self.describe(path: path, signing: Self.codeSigning(running: code))
+        var signing = Self.codeSigning(running: code)
+        signing.cdhash = Self.runningCodeHash(pid: pid)
+        return Self.describe(path: path, signing: signing)
     }
+
+    private static let csOpsCDHash: UInt32 = 5 // CS_OPS_CDHASH
+    private static let cdhashLength = 20
+
+    /// The code directory hash the kernel holds for the process an audit token names, or `nil` when it has none
+    /// (unsigned code) or the process is gone. A reused pid fails the token's version check.
+    public static func runningCodeHash(_ token: audit_token_t) -> String? {
+        var token = token
+        var buffer = [UInt8](repeating: 0, count: cdhashLength)
+        let result = buffer.withUnsafeMutableBytes { csops_audittoken(audit_token_to_pid(token), csOpsCDHash, $0.baseAddress, cdhashLength, &token) }
+        return result == 0 ? hex(buffer) : nil
+    }
+
+    static func runningCodeHash(pid: Int32) -> String? {
+        var buffer = [UInt8](repeating: 0, count: cdhashLength)
+        let result = buffer.withUnsafeMutableBytes { csops(pid, csOpsCDHash, $0.baseAddress, cdhashLength) }
+        return result == 0 ? hex(buffer) : nil
+    }
+
+    /// The code directory hash of the file at `path` for this Mac's architecture, or `nil` when it is not signed.
+    public static func codeHash(executablePath path: String) -> String? {
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &code) == errSecSuccess, let code else { return nil }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let dict = info as? [String: Any] else { return nil }
+        return (dict[kSecCodeInfoUnique as String] as? Data).map { hex([UInt8]($0)) }
+    }
+
+    private static func hex(_ bytes: [UInt8]) -> String { bytes.map { String(format: "%02x", $0) }.joined() }
 
     private static func unreadable(_ name: String) -> AppIdentity {
         AppIdentity(name: name, tileHex: tileHex(for: name), path: "", signing: CodeSigning(kind: .unsigned), id: "process:\(name)")
@@ -193,16 +237,17 @@ public final class AppIdentityResolver: @unchecked Sendable {
 
         let flags = (info[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
         let teamID = info[kSecCodeInfoTeamIdentifier as String] as? String
-        if flags & 0x0002 != 0 { return CodeSigning(kind: .adHoc) } // kSecCodeSignatureAdhoc
+        let cdhash = (info[kSecCodeInfoUnique as String] as? Data).map { hex([UInt8]($0)) }
+        if flags & 0x0002 != 0 { return CodeSigning(kind: .adHoc, cdhash: cdhash) } // kSecCodeSignatureAdhoc
 
         if let appleAnchor, satisfies(appleAnchor) {
-            return CodeSigning(kind: .appleSystem, signerName: "Apple", teamID: teamID)
+            return CodeSigning(kind: .appleSystem, signerName: "Apple", teamID: teamID, cdhash: cdhash)
         }
         if let appleGenericAnchor, satisfies(appleGenericAnchor) {
-            return CodeSigning(kind: .developerID, signerName: signerName(info) ?? teamID, teamID: teamID)
+            return CodeSigning(kind: .developerID, signerName: signerName(info) ?? teamID, teamID: teamID, cdhash: cdhash)
         }
         // Signed, but the signature does not validate against an Apple-issued chain: treat as not verified.
-        return CodeSigning(kind: .unsigned, signerName: signerName(info), teamID: teamID)
+        return CodeSigning(kind: .unsigned, signerName: signerName(info), teamID: teamID, cdhash: cdhash)
     }
 
     /// "Developer ID Application: Slack Technologies, Inc. (BQR82RBBHL)" → "Slack Technologies, Inc."

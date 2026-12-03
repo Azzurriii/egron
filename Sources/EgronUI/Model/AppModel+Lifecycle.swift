@@ -46,6 +46,7 @@ extension AppModel {
         networkWatcher = nil
         exitWatcher?.stopAll()
         exitWatcher = nil
+        pauseExpiry?.cancel()
         await backend?.stop()
         await flushPersistence()
         started = false
@@ -74,6 +75,9 @@ extension AppModel {
             if let raw = try await store.setting(StoreKey.activeProfileID), let id = UUID(uuidString: raw), profiles.contains(where: { $0.id == id }) { activeProfileID = id }
             filterEnabled = try await store.setting(StoreKey.filterEnabled) != "0"
             blockedTodayStart = try await store.setting(StoreKey.blockedTodayStart).flatMap(Int.init)
+            if let raw = try await store.setting(StoreKey.pause), let saved = try? JSONDecoder().decode(FilterPause.self, from: Data(raw.utf8)) {
+                if saved.isCurrent(at: clock()) { pause = saved; schedulePauseExpiry() } else { persist(.setting(StoreKey.pause, "")) }
+            }
             bootstrapDefaults(freshInstall: freshInstall)
             if !freshInstall, !hasAppleServices, try await store.setting(StoreKey.appleServicesOffered) == nil { appleServicesOfferPending = true }
             resetDailyCounters(now: clock())

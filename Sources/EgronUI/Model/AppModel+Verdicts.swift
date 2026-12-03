@@ -18,7 +18,7 @@ extension AppModel {
 
     func reevaluateVerdictNow(ofFlow id: String) {
         guard let c = flows[id], c.verdict.isReevaluable, var verdict = evaluate(ConnectionRequest(app: c.app, endpoint: c.endpoint, direction: c.direction, interface: c.interface)),
-              verdict.source != .filterDisabled else { return }
+              verdict.source != .filterDisabled, verdict.source != .paused else { return }
         if verdict.action == .ask {
             guard c.verdict.isExplicit else { return }
             verdict = Verdict(action: c.verdict.action, source: .modeDefault(mode), reason: "No rule applies now, the earlier decision stands")
@@ -54,7 +54,7 @@ extension AppModel {
         let changes = await Task.detached(priority: .utility) { () -> [(id: String, old: Verdict, new: Verdict)] in
             snapshot.compactMap { item in
                 var v = evaluator.evaluate(item.request, configuration: configuration, now: now)
-                if v.source == .filterDisabled { return nil }
+                if v.source == .filterDisabled || v.source == .paused { return nil }
                 if v.action == .ask {
                     // A record is never "undecided": keep its action, drop attribution to a rule that no longer applies.
                     guard item.verdict.isExplicit else { return nil }
@@ -82,7 +82,7 @@ private extension Verdict {
     /// One-time answers and observed-only flows are history that no rule can change.
     var isReevaluable: Bool {
         switch source {
-        case .oneTimeDecision, .filterDisabled: false
+        case .oneTimeDecision, .filterDisabled, .paused: false
         default: true
         }
     }

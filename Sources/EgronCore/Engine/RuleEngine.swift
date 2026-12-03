@@ -12,6 +12,7 @@ import Foundation
 ///
 /// Among the remaining rules (and the matching blocklist entry, which acts as an any-app, any-port deny rule at
 /// the specificity of the entry), the winner is chosen by, in order:
+/// 0. **A priority rule beats one that is not** (`Rule.isPriority`). Blocklist entries are never priority.
 /// 1. **More specific beats broader.** Specificity compares lexicographically: server (host or single IP >
 ///    domain, deeper domain first > CIDR, longer prefix first > any), then port (single > range > any), then
 ///    application (specific app > app group > any app), then the count of transport/direction/interface conditions.
@@ -39,17 +40,19 @@ public struct RuleEngine: Sendable {
         public var filterEnabled: Bool
         /// Incoming connections no rule decides are allowed from the local network (`ConnectionRequest.isFromLocalNetwork`).
         public var allowIncomingFromLocalNetwork: Bool
+        /// While active, every connection is allowed (`Verdict.Source.paused`).
+        public var pause: FilterPause?
 
         public init(rules: [Rule] = [], groups: [RuleGroup] = [], blocklists: [Blocklist] = [], appGroups: [AppGroup] = [],
                     profile: Profile? = nil, mode: OperatingMode = .alert, filterEnabled: Bool = true,
-                    allowIncomingFromLocalNetwork: Bool = true) {
+                    allowIncomingFromLocalNetwork: Bool = true, pause: FilterPause? = nil) {
             self.rules = rules; self.groups = groups; self.blocklists = blocklists; self.appGroups = appGroups
             self.profile = profile; self.mode = mode; self.filterEnabled = filterEnabled
-            self.allowIncomingFromLocalNetwork = allowIncomingFromLocalNetwork
+            self.allowIncomingFromLocalNetwork = allowIncomingFromLocalNetwork; self.pause = pause
         }
 
         private enum CodingKeys: String, CodingKey {
-            case rules, groups, blocklists, appGroups, profile, mode, filterEnabled, allowIncomingFromLocalNetwork
+            case rules, groups, blocklists, appGroups, profile, mode, filterEnabled, allowIncomingFromLocalNetwork, pause
         }
 
         /// Tolerant decoding: a configuration saved by an older version allows the local network.
@@ -59,7 +62,8 @@ public struct RuleEngine: Sendable {
                       blocklists: try c.decode([Blocklist].self, forKey: .blocklists), appGroups: try c.decode([AppGroup].self, forKey: .appGroups),
                       profile: try c.decodeIfPresent(Profile.self, forKey: .profile), mode: try c.decode(OperatingMode.self, forKey: .mode),
                       filterEnabled: try c.decode(Bool.self, forKey: .filterEnabled),
-                      allowIncomingFromLocalNetwork: try c.decodeIfPresent(Bool.self, forKey: .allowIncomingFromLocalNetwork) ?? true)
+                      allowIncomingFromLocalNetwork: try c.decodeIfPresent(Bool.self, forKey: .allowIncomingFromLocalNetwork) ?? true,
+                      pause: try c.decodeIfPresent(FilterPause.self, forKey: .pause))
         }
     }
 
@@ -107,6 +111,10 @@ public struct RuleEngine: Sendable {
         if Self.isSystemDHCP(request) {
             return Verdict(action: .allow, source: .systemEssential, reason: "Network address setup by macOS, always allowed")
         }
+        if let pause = cfg.pause, pause.isActive(at: now) {
+            let until = pause.until.map { "until " + $0.formatted(date: .omitted, time: .shortened) } ?? "until the Mac restarts"
+            return Verdict(action: .allow, source: .paused, reason: "Protection is paused \(until), so every connection is allowed")
+        }
         var best: Candidate?
         for rule in applicableRules(for: request, now: now) {
             let c = Candidate(rule: rule, spec: rule.condition.specificity)
@@ -126,6 +134,8 @@ public struct RuleEngine: Sendable {
                                reason: "Blocked by blocklist “\(name)” (matches \(hit.entry))")
             }
         }
+        // A pinned path rule that would have matched the earlier build: say so, the program at that path changed.
+        let changed = hasChangedProgramRule(request, now: now) ? "The program changed since its rule was made. " : ""
         if request.direction == .incoming {
             if cfg.allowIncomingFromLocalNetwork && request.isFromLocalNetwork {
                 return Verdict(action: .allow, source: .localNetworkIncoming,
@@ -133,7 +143,7 @@ public struct RuleEngine: Sendable {
             }
             let a = cfg.profile?.incomingDefault.action ?? .allow
             return Verdict(action: a, source: .incomingDefault,
-                           reason: "No rule matched: incoming connections are \(a == .allow ? "allowed" : "denied") by default")
+                           reason: changed + "No rule matched: incoming connections are \(a == .allow ? "allowed" : "denied") by default")
         }
         let reason: String
         switch cfg.mode {
@@ -141,7 +151,19 @@ public struct RuleEngine: Sendable {
         case .silentAllow: reason = "No rule matched: Silent Allow lets it through"
         case .silentDeny: reason = "No rule matched: Silent Deny blocks it"
         }
-        return Verdict(action: cfg.mode.defaultAction, source: .modeDefault(cfg.mode), reason: reason)
+        return Verdict(action: cfg.mode.defaultAction, source: .modeDefault(cfg.mode), reason: changed + reason)
+    }
+
+    /// An applicable rule identifies the app by a path pinned to other code, and would match otherwise.
+    private func hasChangedProgramRule(_ request: ConnectionRequest, now: Date) -> Bool {
+        configuration.rules.contains { rule in
+            guard case .app(var ref) = rule.condition.app, ref.isChangedProgram(request.app), rule.isEnabled,
+                  activeGroupIDs.contains(rule.groupID), !rule.lifetime.isExpired(at: now) else { return false }
+            ref.pinnedHash = nil
+            var condition = rule.condition
+            condition.app = .app(ref)
+            return matches(condition, request)
+        }
     }
 
     static let systemDHCPClientPath = "/usr/libexec/configd"
@@ -188,6 +210,7 @@ public struct RuleEngine: Sendable {
         init(blocklist hit: BlocklistIndex.Hit) { kind = .blocklist(hit); spec = hit.specificity }
 
         var isUser: Bool { if case .rule = kind { true } else { false } }
+        var isPriority: Bool { if case .rule(let r) = kind { r.isPriority } else { false } }
         var actionRank: Int {
             switch kind {
             case .blocklist: 2
@@ -198,6 +221,7 @@ public struct RuleEngine: Sendable {
         var tieID: String { if case .rule(let r) = kind { r.id.uuidString } else { "" } }
 
         func beats(_ o: Candidate) -> Bool {
+            if isPriority != o.isPriority { return isPriority }
             if spec != o.spec { return spec > o.spec }
             if isUser != o.isUser { return isUser }
             if actionRank != o.actionRank { return actionRank > o.actionRank }

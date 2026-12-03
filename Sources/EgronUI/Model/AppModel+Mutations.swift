@@ -225,6 +225,7 @@ extension AppModel {
 
     @discardableResult
     public func addAppGroup(name: String, members: [AppRef] = []) -> AppGroup {
+        let members = members.map(\.unpinned)
         let g = AppGroup(name: name, members: members)
         appGroups.append(g)
         persist(.appGroups([g]))
@@ -233,6 +234,8 @@ extension AppModel {
     }
 
     public func updateAppGroup(_ group: AppGroup) {
+        var group = group
+        group.members = group.members.map(\.unpinned)
         guard let i = appGroups.firstIndex(where: { $0.id == group.id }) else { return }
         appGroups[i] = group
         persist(.appGroups([group]))
@@ -409,7 +412,11 @@ extension AppModel {
     /// Creates the rule the decision implies, unless it is "Once", tells the backend and dequeues the alert and its duplicates.
     public func resolveAlert(_ alert: PendingAlert, decision: AlertDecision) async {
         let answered = alertQueue?.resolve(alert) ?? [alert]
-        if let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id) { addRule(rule) }
+        // Allowing a program that changed since its rules were made moves those rules to the new build. When they
+        // now decide the connection as answered, no further rule is needed.
+        let repinned = decision.action == .allow ? repinChangedProgramRules(for: alert.app) : []
+        let settled = !repinned.isEmpty && evaluate(alert.request).map { $0.action == decision.action && $0.isExplicit } == true
+        if !settled, let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id) { addRule(rule) }
         if decision.remember == .untilQuit { for a in answered { if let pid = a.pid { watchProcess(pid, of: a.app) } } }
         guard let backend else { return }
         for a in answered { await backend.resolve(alert: a, decision: decision) }
@@ -423,6 +430,9 @@ extension AppModel {
         var made: [Rule] = []
         for alert in queued {
             answered += alertQueue?.resolve(alert) ?? [alert]
+            // As in `resolveAlert`: a changed program's rules move to the new build, and may decide it already.
+            if decision.action == .allow, !repinChangedProgramRules(for: alert.app).isEmpty,
+               evaluate(alert.request).map({ $0.action == decision.action && $0.isExplicit }) == true { continue }
             guard let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id) else { continue }
             let same: (Rule) -> Bool = { $0.action == rule.action && $0.condition == rule.condition && $0.lifetime == rule.lifetime }
             guard !made.contains(where: same), !rules.contains(where: same), validate(rule).isEmpty else { continue }

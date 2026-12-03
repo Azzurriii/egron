@@ -151,6 +151,11 @@ struct RuleEditorSheet: View {
         if let path = ref.path {
             LabeledContent("Path") { Text(path).font(.egMonoSmall).lineLimit(2).truncationMode(.middle).textSelection(.enabled) }
         }
+        if ref.bundleID == nil || draft.identifyBy == .path {
+            Toggle("Allow updates at this path", isOn: $draft.allowUpdatesAtPath)
+            Text("When off, the rule applies only to the program as it is now. If the file is replaced, the rule stops applying and Egron asks again.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     private var connectionSection: some View {
@@ -284,6 +289,9 @@ struct RuleEditorSheet: View {
             TextField("Name", text: $draft.name, prompt: Text(namePlaceholder))
             TextField("Notes", text: $draft.notes, axis: .vertical).lineLimit(2...5)
             Toggle("Enabled", isOn: $draft.isEnabled)
+            Toggle("Priority rule", isOn: $draft.isPriority)
+            Text("Decides before every rule that isn’t a priority rule, and before blocklists.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 

@@ -25,6 +25,8 @@ public final class AppModel {
     public internal(set) var status: FilterStatus = .unavailable(reason: "Filter extension not installed")
     /// What the user wants; `status` reports whether it happened.
     public internal(set) var filterEnabled = true
+    /// Set while protection is paused; cleared when it ends (`pauseProtection(for:)`).
+    public internal(set) var pause: FilterPause?
     public internal(set) var mode: OperatingMode = .alert
     public internal(set) var activeProfileID: UUID?
     public internal(set) var network = NetworkContext()
@@ -126,6 +128,8 @@ public final class AppModel {
     @ObservationIgnored var networkWatcher: NetworkWatcher?
     /// Ends "Until Quit" rules when the app's last process exits, command-line tools included (set by `start()`).
     @ObservationIgnored var exitWatcher: ProcessExitWatcher?
+    /// Clears `pause` when a timed pause runs out.
+    @ObservationIgnored var pauseExpiry: Task<Void, Never>?
     @ObservationIgnored var networkReported = false
     @ObservationIgnored var blockedTodayStart: Int?
     @ObservationIgnored var clock: () -> Date = { Date() }
@@ -206,6 +210,7 @@ extension AppModel {
     /// The menu bar header text, short enough for two lines so the panel never changes height.
     public var menuBarStatusText: String {
         if status == .active && !filterEnabled { return "Protection is off" }
+        if status.isFiltering, let pause { return pause.until.map { "Paused until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Paused until restart" }
         return status.isFiltering ? "\(status.text), \(mode.longTitle)" : status.text
     }
 
@@ -219,7 +224,7 @@ extension AppModel {
     public var engineConfiguration: RuleEngine.Configuration {
         RuleEngine.Configuration(rules: rules, groups: groups, blocklists: blocklists, appGroups: appGroups,
                                  profile: activeProfile, mode: mode, filterEnabled: filterEnabled,
-                                 allowIncomingFromLocalNetwork: settings.allowIncomingFromLocalNetwork)
+                                 allowIncomingFromLocalNetwork: settings.allowIncomingFromLocalNetwork, pause: pause)
     }
 
     public func evaluate(_ flow: FlowDescriptor, now: Date = Date()) -> Verdict? {

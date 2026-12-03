@@ -10,10 +10,10 @@ extension RuleEngine.Configuration {
         var h = Hasher()
         for rule in rules {
             h.combine(rule.id); h.combine(rule.name); h.combine(rule.action); h.combine(rule.condition); h.combine(rule.isEnabled)
-            h.combine(rule.createdAt); h.combine(rule.lifetime); h.combine(rule.groupID)
+            h.combine(rule.createdAt); h.combine(rule.lifetime); h.combine(rule.groupID); h.combine(rule.isPriority)
         }
         h.combine(groups); h.combine(appGroups); h.combine(profile); h.combine(mode); h.combine(filterEnabled)
-        h.combine(allowIncomingFromLocalNetwork)
+        h.combine(allowIncomingFromLocalNetwork); h.combine(pause)
         for list in blocklists {
             h.combine(list.id); h.combine(list.name); h.combine(list.isEnabled); h.combine(list.entries.count); h.combine(list.updatedAt)
         }

@@ -304,15 +304,36 @@ public struct Rule: Sendable, Codable, Hashable, Identifiable {
     public var sortOrder: Int
     /// Set when this rule is an "allowed exception" to a blocklist.
     public var exceptionForBlocklistID: UUID?
+    /// A priority rule beats every rule that is not one, and every blocklist entry, whatever its specificity.
+    /// Between priority rules the usual precedence applies. Alerts never create them.
+    public var isPriority: Bool
 
     public init(id: UUID = UUID(), name: String = "", notes: String = "", action: RuleAction, condition: RuleCondition,
                 isEnabled: Bool = true, createdAt: Date = Date(),
                 lastMatchedAt: Date? = nil, matchCount: Int = 0, lifetime: RuleLifetime = .forever, groupID: UUID,
-                sortOrder: Int = 0, exceptionForBlocklistID: UUID? = nil) {
+                sortOrder: Int = 0, exceptionForBlocklistID: UUID? = nil, isPriority: Bool = false) {
         self.id = id; self.name = name; self.notes = notes; self.action = action; self.condition = condition
         self.isEnabled = isEnabled; self.createdAt = createdAt
         self.lastMatchedAt = lastMatchedAt; self.matchCount = matchCount; self.lifetime = lifetime; self.groupID = groupID
-        self.sortOrder = sortOrder; self.exceptionForBlocklistID = exceptionForBlocklistID
+        self.sortOrder = sortOrder; self.exceptionForBlocklistID = exceptionForBlocklistID; self.isPriority = isPriority
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, notes, action, condition, isEnabled, createdAt, lastMatchedAt, matchCount, lifetime, groupID, sortOrder
+        case exceptionForBlocklistID, isPriority
+    }
+
+    /// Tolerant decoding: rules saved before priority existed are not priority rules.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(UUID.self, forKey: .id), name: try c.decode(String.self, forKey: .name),
+                  notes: try c.decode(String.self, forKey: .notes), action: try c.decode(RuleAction.self, forKey: .action),
+                  condition: try c.decode(RuleCondition.self, forKey: .condition), isEnabled: try c.decode(Bool.self, forKey: .isEnabled),
+                  createdAt: try c.decode(Date.self, forKey: .createdAt), lastMatchedAt: try c.decodeIfPresent(Date.self, forKey: .lastMatchedAt),
+                  matchCount: try c.decode(Int.self, forKey: .matchCount), lifetime: try c.decode(RuleLifetime.self, forKey: .lifetime),
+                  groupID: try c.decode(UUID.self, forKey: .groupID), sortOrder: try c.decode(Int.self, forKey: .sortOrder),
+                  exceptionForBlocklistID: try c.decodeIfPresent(UUID.self, forKey: .exceptionForBlocklistID),
+                  isPriority: try c.decodeIfPresent(Bool.self, forKey: .isPriority) ?? false)
     }
 
     public func title(appGroups: [AppGroup] = []) -> String {

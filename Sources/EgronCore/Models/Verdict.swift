@@ -14,6 +14,8 @@ public struct Verdict: Sendable, Codable, Hashable {
         case systemEssential
         /// An incoming connection no rule decides, from the local network (Settings can switch this off).
         case localNetworkIncoming
+        /// Allowed because protection was paused (`FilterPause`).
+        case paused
     }
 
     public var action: RuleAction

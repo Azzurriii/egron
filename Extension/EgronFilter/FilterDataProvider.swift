@@ -59,7 +59,11 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     // MARK: - Lifecycle
 
     override func startFilter(completionHandler: @escaping (Error?) -> Void) {
-        if let saved = Self.loadConfiguration() { engine = RuleEngine(IPCServer.shared.blocklists.fill(saved)) }
+        if var saved = Self.loadConfiguration() {
+            // A pause until restart ends with the boot it began in; a timed one ends on its own.
+            if let pause = saved.pause, !pause.isCurrent(at: Date()) { saved.pause = nil }
+            engine = RuleEngine(IPCServer.shared.blocklists.fill(saved))
+        }
         let server = IPCServer.shared
         // After the saved copy, so settings the app sent before the filter started win over it.
         server.control.attach(onConfiguration: { [weak self] config in self?.apply(config) },
