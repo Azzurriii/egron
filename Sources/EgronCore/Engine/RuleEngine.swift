@@ -157,6 +157,7 @@ public struct RuleEngine: Sendable {
         case .app(let ref): if !ref.matches(r.app) { return false }
         case .group(let id):
             guard let g = configuration.appGroups.first(where: { $0.id == id }), g.contains(r.app) else { return false }
+        case .appleServices: if !AppleServices.contains(r.app) { return false }
         }
         switch c.server {
         case .any: break

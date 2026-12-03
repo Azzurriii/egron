@@ -73,6 +73,7 @@ struct RuleEditorSheet: View {
                 Text("Any App").tag(RuleDraft.AppKind.any)
                 Text("One App").tag(RuleDraft.AppKind.app)
                 Text("App Group").tag(RuleDraft.AppKind.group)
+                Text("Apple Services").tag(RuleDraft.AppKind.appleServices)
             }
             .pickerStyle(.segmented)
             
@@ -84,6 +85,8 @@ struct RuleEditorSheet: View {
             switch draft.appKind {
             case .any:
                 EmptyView()
+            case .appleServices:
+                Text(RuleText.identity(.appleServices, appGroups: [])).font(.caption).foregroundStyle(.secondary)
             case .app:
                 LabeledContent("App") {
                     Button { showAppPicker = true } label: { appButtonLabel }

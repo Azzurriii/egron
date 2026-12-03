@@ -181,6 +181,39 @@ extension AppModel {
         return true
     }
 
+    // MARK: - Apple Services
+
+    /// True when the built-in Apple Services group, or any rule for Apple services, exists.
+    public var hasAppleServices: Bool {
+        groups.contains { $0.id == AppleServices.groupID } || rules.contains { $0.condition.app == .appleServices }
+    }
+
+    /// Answers the one-time offer an existing user gets: creates the Apple Services group, enabled in every profile.
+    public func acceptAppleServicesOffer() {
+        appleServicesOfferPending = false
+        if !hasAppleServices { insertAppleServices() }
+        persist(.setting(StoreKey.appleServicesOffered, "1"))
+        pushConfiguration()
+    }
+
+    public func declineAppleServicesOffer() {
+        appleServicesOfferPending = false
+        persist(.setting(StoreKey.appleServicesOffered, "1"))
+    }
+
+    func insertAppleServices() {
+        let g = AppleServices.group(sortOrder: (groups.map(\.sortOrder).max() ?? -1) + 1)
+        let r = AppleServices.rule(createdAt: clock())
+        groups.append(g)
+        rules.append(r)
+        persist(.groups([g])); persist(.rules([r]))
+        for i in profiles.indices {
+            profiles[i].enabledGroupIDs.insert(g.id)
+            persist(.profiles([profiles[i]]))
+        }
+        persist(.setting(StoreKey.appleServicesOffered, "1"))
+    }
+
     public func setGroupEnabled(_ id: UUID, _ enabled: Bool) {
         guard var g = group(id: id) else { return }
         g.isEnabled = enabled

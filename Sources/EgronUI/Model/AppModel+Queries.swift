@@ -166,6 +166,7 @@ extension AppModel {
             case .any: false
             case .app(let ref): ref.matches(app)
             case .group(let id): appGroups.first { $0.id == id }?.contains(app) ?? false
+            case .appleServices: AppleServices.contains(app)
             }
         }
     }

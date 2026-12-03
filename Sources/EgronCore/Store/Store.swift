@@ -20,6 +20,8 @@ public enum StoreKey {
     /// Start of the local day that `Blocklist.blockedToday` counts (seconds since 1970), so the counters reset at midnight.
     public static let blockedTodayStart = "blockedTodayStart"
     public static let bootTime = "bootTime"
+    /// Set once the built-in Apple Services group was created or offered, so an existing user is asked only once.
+    public static let appleServicesOffered = "appleServicesOffered"
 }
 
 /// SQLite persistence (WAL) under `~/Library/Application Support/Egron/`. All SQL is constant text with bound

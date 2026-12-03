@@ -12,6 +12,8 @@ public enum AppMatcher: Sendable, Hashable, Codable {
     case any
     case app(AppRef)
     case group(UUID)
+    /// macOS background services (`AppleServices.contains`).
+    case appleServices
 
     enum CodingKeys: String, CodingKey { case kind, app, group }
     public init(from decoder: Decoder) throws {
@@ -20,6 +22,7 @@ public enum AppMatcher: Sendable, Hashable, Codable {
         case "any": self = .any
         case "app": self = .app(try c.decode(AppRef.self, forKey: .app))
         case "group": self = .group(try c.decode(UUID.self, forKey: .group))
+        case "appleServices": self = .appleServices
         case let other: throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "Unknown app matcher \(other)")
         }
     }
@@ -29,6 +32,7 @@ public enum AppMatcher: Sendable, Hashable, Codable {
         case .any: try c.encode("any", forKey: .kind)
         case .app(let a): try c.encode("app", forKey: .kind); try c.encode(a, forKey: .app)
         case .group(let g): try c.encode("group", forKey: .kind); try c.encode(g, forKey: .group)
+        case .appleServices: try c.encode("appleServices", forKey: .kind)
         }
     }
 }
@@ -188,7 +192,7 @@ public struct Specificity: Sendable, Hashable, Comparable {
     public var serverDetail: Int
     /// single port = 2, range = 1, any = 0.
     public var portRank: Int
-    /// specific app = 2, app group = 1, any app = 0.
+    /// specific app = 2, app group or Apple services = 1, any app = 0.
     public var appRank: Int
     public var extras: Int
 
@@ -209,7 +213,7 @@ extension RuleCondition {
         let portRank: Int
         switch port { case .any: portRank = 0; case .range: portRank = 1; case .single: portRank = 2 }
         let appRank: Int
-        switch app { case .any: appRank = 0; case .group: appRank = 1; case .app: appRank = 2 }
+        switch app { case .any: appRank = 0; case .group, .appleServices: appRank = 1; case .app: appRank = 2 }
         var extras = 0
         if transport != .any { extras += 1 }
         if direction != .both { extras += 1 }
@@ -313,6 +317,7 @@ public struct Rule: Sendable, Codable, Hashable, Identifiable {
         case .any: who = "all"
         case .app(let a): who = a.name
         case .group(let id): who = (appGroups.first { $0.id == id }?.name ?? "app group") + " (group)"
+        case .appleServices: who = AppleServices.title
         }
         return "\(action.title) \(who) → \(condition.server.phrase)"
     }
