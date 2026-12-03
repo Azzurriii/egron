@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import EgronCore
 
 extension AppModel {
@@ -14,6 +14,10 @@ extension AppModel {
                                             onAccess: { [weak self] in self?.wifiNameAccess = $0 })
         }
         onSettingsChanged?(settings)
+        exitWatcher = ProcessExitWatcher { [weak self] appID in
+            Task { @MainActor in self?.appDidQuit(appID: appID) }
+        }
+        watchUntilQuitApps()
         startLicenseChecks()
         // History saved with an older (or a since-removed) database moves to the one in use now.
         refreshLocations()
@@ -40,6 +44,8 @@ extension AppModel {
         tasks.forEach { $0.cancel() }
         tasks.removeAll()
         networkWatcher = nil
+        exitWatcher?.stopAll()
+        exitWatcher = nil
         await backend?.stop()
         await flushPersistence()
         started = false
@@ -73,6 +79,7 @@ extension AppModel {
             resetDailyCounters(now: clock())
             refreshConnections()
             await purgeSessionRules()
+            await pinTeamlessAppRefs()
         } catch {
             persistenceFailed(error)
             bootstrapDefaults()
@@ -159,6 +166,51 @@ extension AppModel {
         Task { for a in alerts { await backend.resolve(alert: a, decision: decision) } }
     }
 
+    /// Rules saved by early versions name an app picked from a list by bundle identifier alone. A signature rule
+    /// without a team now means Apple's own software (`AppRef.matches`), so the team of the app installed with that
+    /// identifier is pinned in, once. An app that is gone, or whose signature does not validate, keeps the rule as it
+    /// was (it then matches only Apple-signed code).
+    func pinTeamlessAppRefs() async {
+        let teamless: (AppRef) -> Bool = { $0.identifyBy == .signature && $0.teamID == nil && $0.bundleID != nil }
+        var refs: [AppRef] = rules.compactMap { if case .app(let r) = $0.condition.app, teamless(r) { r } else { nil } }
+        refs += appGroups.flatMap(\.members).filter(teamless)
+        guard !refs.isEmpty else { return }
+        let lookups = Dictionary(refs.map { ($0.bundleID!, $0.path) }, uniquingKeysWith: { first, _ in first })
+        let teams: [String: String] = await Task.detached(priority: .utility) {
+            let resolver = AppIdentityResolver()
+            var found: [String: String] = [:]
+            for (bundleID, path) in lookups {
+                let installed = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).flatMap { Bundle(url: $0)?.executableURL?.path }
+                for candidate in [path, installed].compactMap({ $0 }) {
+                    let app = resolver.identity(executablePath: candidate)
+                    guard app.bundleID == bundleID || app.helperBundleID == bundleID,
+                          app.signing.kind == .developerID, let team = app.signing.teamID else { continue }
+                    found[bundleID] = team
+                    break
+                }
+            }
+            return found
+        }.value
+        guard !teams.isEmpty else { return }
+        let pinned: (AppRef) -> AppRef = { ref in
+            guard teamless(ref), let team = teams[ref.bundleID!] else { return ref }
+            var r = ref; r.teamID = team; return r
+        }
+        var changedRules: [Rule] = []
+        for i in rules.indices {
+            guard case .app(let ref) = rules[i].condition.app, pinned(ref) != ref else { continue }
+            rules[i].condition.app = .app(pinned(ref))
+            changedRules.append(rules[i])
+        }
+        if !changedRules.isEmpty { persist(.rules(changedRules)) }
+        for i in appGroups.indices {
+            let members = appGroups[i].members.map(pinned)
+            guard members != appGroups[i].members else { continue }
+            appGroups[i].members = members
+            persist(.appGroups([appGroups[i]]))
+        }
+    }
+
     /// Removes expired rules, "until quit" rules from a previous run, and "until restart" rules after a reboot.
     func purgeSessionRules() async {
         let now = Date()
@@ -197,6 +249,8 @@ extension AppModel {
             }
             ledger.record(app: c.app, at: c.lastSeen, connections: c.connectionCount, denied: c.isDenied ? c.connectionCount : 0)
             noteMatch(c.verdict, count: c.connectionCount, at: c.lastSeen)
+            // Denied connections count too: a "Deny, Until Quit" rule must end as well.
+            if let pid = c.pid, untilQuitApps().contains(where: { $0.matches(c.app) }) { watchProcess(pid, of: c.app) }
             flowChanged(c.id, listedAt: listed)
         case .traffic(let id, let sent, let recv, let at):
             guard var c = flows[id] else { return }
@@ -216,6 +270,33 @@ extension AppModel {
         case .alertWithdrawn(let id):
             alertQueue?.withdraw(id: id)
         }
+    }
+
+    /// The apps that "Until Quit" rules are for.
+    func untilQuitApps() -> [AppRef] {
+        rules.compactMap { r in
+            guard r.lifetime == .untilQuit, case .app(let ref) = r.condition.app else { return nil }
+            return ref
+        }
+    }
+
+    /// Watches the running processes of every app an "Until Quit" rule is for, so the rule ends when the last one
+    /// exits. `NSWorkspace` reports only apps with a user interface; this covers command-line tools and daemons.
+    func watchUntilQuitApps() {
+        guard exitWatcher != nil else { return }
+        let refs = untilQuitApps()
+        guard !refs.isEmpty else { return }
+        let recent = Date().addingTimeInterval(-600)
+        for c in flows.values where c.isLive || c.lastSeen >= recent {
+            guard let pid = c.pid, refs.contains(where: { $0.matches(c.app) }) else { continue }
+            watchProcess(pid, of: c.app)
+        }
+    }
+
+    /// Watches `pid` as a process of `app`, unless the pid now runs another executable (it was reused).
+    func watchProcess(_ pid: Int32, of app: AppIdentity) {
+        guard let exitWatcher, !app.path.isEmpty, AppIdentityResolver.executablePath(pid: pid) == app.path else { return }
+        exitWatcher.watch(pid: pid, key: app.id)
     }
 
     /// `listedAt` is the `lastSeen` the flow had before the change (`nil` for a new flow): where the list still holds it.

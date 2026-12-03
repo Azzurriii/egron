@@ -46,8 +46,10 @@ public enum FilterIPC {
 @objc public protocol FilterProviderXPC {
     /// Handshake. Replies with whether filtering is currently enabled.
     func register(reply: @escaping @Sendable (Bool) -> Void)
-    /// Replaces the rule configuration (JSON `FilterConfiguration`). The extension persists it, so rules keep
-    /// applying while the app is not running.
+    /// Replaces the rule configuration (JSON `ConfigurationUpdate`: blocklist entries travel only when the extension
+    /// does not have that version of a list yet). The extension persists it, so rules keep applying while the app
+    /// is not running. Replies `false` when the update was malformed or refers to a list the extension does not
+    /// have; the app then sends every list again.
     func apply(configuration: Data, reply: @escaping @Sendable (Bool) -> Void)
     func setEnabled(_ enabled: Bool, reply: @escaping @Sendable (Bool) -> Void)
     /// Answers a held connection.

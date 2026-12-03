@@ -8,6 +8,7 @@ extension AppModel {
     public func pushConfiguration() {
         let config = engineConfiguration
         scheduleVerdictReevaluation()
+        watchUntilQuitApps()
         guard let backend else { return }
         Task { await backend.apply(configuration: config) }
     }
@@ -409,6 +410,7 @@ extension AppModel {
     public func resolveAlert(_ alert: PendingAlert, decision: AlertDecision) async {
         let answered = alertQueue?.resolve(alert) ?? [alert]
         if let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id) { addRule(rule) }
+        if decision.remember == .untilQuit { for a in answered { if let pid = a.pid { watchProcess(pid, of: a.app) } } }
         guard let backend else { return }
         for a in answered { await backend.resolve(alert: a, decision: decision) }
     }
@@ -433,6 +435,7 @@ extension AppModel {
             persist(.rules(made))
             pushConfiguration()
         }
+        if decision.remember == .untilQuit { for a in answered { if let pid = a.pid { watchProcess(pid, of: a.app) } } }
         guard let backend else { return }
         for a in answered { await backend.resolve(alert: a, decision: decision) }
     }
@@ -636,10 +639,18 @@ extension AppModel {
         var importedRules = archive.rules
         switch importMode {
         case .replace:
+            let previousGroupIDs = Set(groups.map(\.id))
             groups = archive.groups.enumerated().map { var g = $1; g.sortOrder = $0; return g }
             rules = importedRules
             appGroups = archive.appGroups
-            if var p = activeProfile { p.enabledGroupIDs = Set(groups.map(\.id)); updateProfile(p) }
+            // Every profile, not only the active one: a profile left naming only the replaced groups would apply no
+            // rule at all once it becomes active. A group kept by id keeps each profile's choice; new groups are on.
+            let importedIDs = Set(groups.map(\.id))
+            for var p in profiles {
+                let kept = p.enabledGroupIDs.intersection(importedIDs)
+                p.enabledGroupIDs = kept.union(importedIDs.subtracting(previousGroupIDs))
+                updateProfile(p)
+            }
             persist(.replaceRules(groups: groups, rules: rules))
             persist(.appGroups(appGroups))
             summary.addedRules = rules.count; summary.addedGroups = groups.count

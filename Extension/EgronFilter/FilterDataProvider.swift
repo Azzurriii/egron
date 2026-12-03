@@ -32,6 +32,8 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         var alert: PendingAlert
         /// Paused from a data callback rather than `handleNewFlow`, so it must be resumed with a data verdict.
         var pausedOnData: Bool
+        /// The name the system resolver backs, when the connection's own name is not backed (`HostAttribution`).
+        var evidence: String??
     }
 
     /// DNS queries seen on one lookup flow, so only answers to them are believed.
@@ -57,7 +59,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     // MARK: - Lifecycle
 
     override func startFilter(completionHandler: @escaping (Error?) -> Void) {
-        if let saved = Self.loadConfiguration() { engine = RuleEngine(saved) }
+        if let saved = Self.loadConfiguration() { engine = RuleEngine(IPCServer.shared.blocklists.fill(saved)) }
         let server = IPCServer.shared
         // After the saved copy, so settings the app sent before the filter started win over it.
         server.control.attach(onConfiguration: { [weak self] config in self?.apply(config) },
@@ -88,14 +90,21 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     }
 
     private func apply(_ configuration: FilterConfiguration) {
-        let compiled = RuleEngine(configuration)
+        let compiled = RuleEngine(configuration, reusing: lock.withLock { engine })
         lock.withLock { engine = compiled }
         Self.saveConfiguration(configuration)
         // A new rule may decide connections that are waiting for an answer.
         let waiting = lock.withLock { held }
+        let now = Date()
         for (id, item) in waiting {
-            let verdict = compiled.evaluate(ConnectionRequest(app: item.connection.app, endpoint: item.connection.endpoint,
-                                                              direction: item.connection.direction, interface: item.connection.interface), now: Date())
+            let c = item.connection
+            var verdict = compiled.evaluate(ConnectionRequest(app: c.app, endpoint: c.endpoint, direction: c.direction, interface: c.interface), now: now)
+            if case .some(let evidence) = item.evidence {
+                var endpoint = c.endpoint
+                endpoint.host = evidence
+                let other = compiled.evaluate(ConnectionRequest(app: c.app, endpoint: endpoint, direction: c.direction, interface: c.interface), now: now)
+                if other.action.strictness > verdict.action.strictness { verdict = other }
+            }
             if verdict.action != .ask { finish(id, verdict: verdict) }
         }
     }
@@ -105,7 +114,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private enum Decision {
         case allow(Connection)
         case deny(Connection)
-        case ask(Connection, PendingAlert)
+        case ask(Connection, PendingAlert, evidence: String??)
     }
 
     override func handleNewFlow(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {
@@ -125,8 +134,8 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         case .deny(let connection):
             reportBlocked(connection)
             return .drop()
-        case .ask(let connection, let alert):
-            hold(socketFlow, connection, alert, pausedOnData: false)
+        case .ask(let connection, let alert, let evidence):
+            hold(socketFlow, connection, alert, pausedOnData: false, evidence: evidence)
             return .pause()
         }
     }
@@ -180,8 +189,8 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         case .deny(let connection):
             reportBlocked(connection)
             return .drop()
-        case .ask(let connection, let alert):
-            hold(socketFlow, connection, alert, pausedOnData: true)
+        case .ask(let connection, let alert, let evidence):
+            hold(socketFlow, connection, alert, pausedOnData: true, evidence: evidence)
             return .pause()
         }
     }
@@ -203,15 +212,25 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         case IPPROTO_ICMP, IPPROTO_ICMPV6: transport = .icmp
         default: transport = .udp
         }
-        let host = flow.remoteHostname.flatMap { $0.isEmpty || IPAddress($0) != nil ? nil : $0 }
-            ?? (direction == .outgoing ? lock.withLock { names.name(for: remote.ip, at: now, scope: app.id) } : nil)
-        let endpoint = Endpoint(host: host, ip: remote.ip, port: remote.port, transport: transport,
-                                onLocalSubnet: direction == .incoming ? interfaces.isOnLocalSubnet(remote.ip) : nil)
+        let claimed = flow.remoteHostname.flatMap { $0.isEmpty || IPAddress($0) != nil ? nil : $0 }
+        let attribution = direction == .outgoing
+            ? lock.withLock { HostAttribution.resolve(claimed: claimed, address: remote.ip, names: names, scope: app.id, at: now) }
+            : HostAttribution(primary: claimed)
+        let onLocalSubnet = direction == .incoming ? interfaces.isOnLocalSubnet(remote.ip) : nil
         // New outgoing flows are usually not bound to a local address yet; the route says where they will go.
         let interface = Self.localAddress(of: flow).flatMap { interfaces.interface(forLocalAddress: $0) }
             ?? interfaces.interface(routingTo: remote.ip)
             ?? NetworkInterface(name: "unknown", kind: .other)
-        let verdict = currentEngine.evaluate(ConnectionRequest(app: app, endpoint: endpoint, direction: direction, interface: interface), now: now)
+        func judge(_ host: String?) -> (Endpoint, Verdict) {
+            let endpoint = Endpoint(host: host, ip: remote.ip, port: remote.port, transport: transport, onLocalSubnet: onLocalSubnet)
+            return (endpoint, currentEngine.evaluate(ConnectionRequest(app: app, endpoint: endpoint, direction: direction, interface: interface), now: now))
+        }
+        // A name the system resolver does not back is judged next to what it does know; the stricter verdict wins.
+        var (endpoint, verdict) = judge(attribution.primary)
+        if case .some(let evidence) = attribution.alternative {
+            let other = judge(evidence)
+            if other.1.action.strictness > verdict.action.strictness { (endpoint, verdict) = other }
+        }
 
         var connection = Connection(app: app, endpoint: endpoint, direction: direction, interface: interface,
                                     state: transport == .tcp ? .established : .datagram, firstSeen: now,
@@ -230,12 +249,12 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
             }
             let alert = PendingAlert(createdAt: now, app: app, endpoint: endpoint, direction: direction,
                                      interface: interface, pid: connection.pid)
-            return .ask(connection, alert)
+            return .ask(connection, alert, evidence: attribution.alternative)
         }
     }
 
-    private func hold(_ flow: NEFilterSocketFlow, _ connection: Connection, _ alert: PendingAlert, pausedOnData: Bool) {
-        lock.withLock { held[alert.id] = Held(flow: flow, connection: connection, alert: alert, pausedOnData: pausedOnData) }
+    private func hold(_ flow: NEFilterSocketFlow, _ connection: Connection, _ alert: PendingAlert, pausedOnData: Bool, evidence: String??) {
+        lock.withLock { held[alert.id] = Held(flow: flow, connection: connection, alert: alert, pausedOnData: pausedOnData, evidence: evidence) }
         IPCServer.shared.send(.alert(alert))
         DispatchQueue.global().asyncAfter(deadline: .now() + FilterIPC.alertTimeout) { [weak self] in
             self?.finish(alert.id, verdict: Verdict(action: .deny, source: .oneTimeDecision,
@@ -376,37 +395,49 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         return text.split(separator: "%").first.map(String.init)
     }
 
-    private static func pid(of flow: NEFilterFlow) -> Int32? {
+    private static func auditToken(of flow: NEFilterFlow) -> audit_token_t? {
         guard let token = flow.sourceProcessAuditToken ?? flow.sourceAppAuditToken, token.count == MemoryLayout<audit_token_t>.size else { return nil }
-        let audit = token.withUnsafeBytes { $0.loadUnaligned(as: audit_token_t.self) }
-        let pid = audit_token_to_pid(audit)
+        return token.withUnsafeBytes { $0.loadUnaligned(as: audit_token_t.self) }
+    }
+
+    private static func pid(of flow: NEFilterFlow) -> Int32? {
+        guard let token = auditToken(of: flow) else { return nil }
+        let pid = audit_token_to_pid(token)
         return pid > 0 ? pid : nil
     }
 
+    /// Identified by the running code the flow's audit token names, not by whatever file is at its path now.
     private func identity(of flow: NEFilterFlow) -> AppIdentity {
-        if let pid = Self.pid(of: flow) {
-            return resolver.identity(pid: pid, fallbackName: "pid \(pid)")
+        if let token = Self.auditToken(of: flow), audit_token_to_pid(token) > 0 {
+            return resolver.identity(auditToken: token, fallbackName: "pid \(audit_token_to_pid(token))")
         }
         return AppIdentity(name: "Unknown process", path: "", signing: CodeSigning(kind: .unsigned), id: "process:unknown")
     }
 
     // MARK: - Persisted configuration
 
-    private static var configurationURL: URL? {
+    /// The extension's own folder in /Library/Application Support (readable by root only).
+    static var storageDirectory: URL? {
         guard let dir = try? FileManager.default.url(for: .applicationSupportDirectory, in: .localDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent(FilterIPC.extensionBundleID, isDirectory: true) else { return nil }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
                                                  attributes: [.posixPermissions: 0o700])
-        return dir.appendingPathComponent("configuration.json")
+        return dir
     }
+
+    private static var configurationURL: URL? { storageDirectory?.appendingPathComponent("configuration.json") }
 
     private static func loadConfiguration() -> FilterConfiguration? {
         guard let url = configurationURL, let data = try? Data(contentsOf: url) else { return nil }
         return FilterIPC.decode(FilterConfiguration.self, from: data)
     }
 
+    /// Saved without blocklist entries; `BlocklistContentStore` keeps those, one file per list, written only when a
+    /// list changes.
     private static func saveConfiguration(_ configuration: FilterConfiguration) {
-        guard let url = configurationURL, let data = FilterIPC.encode(configuration) else { return }
+        var slim = configuration
+        for i in slim.blocklists.indices { slim.blocklists[i].entries = [] }
+        guard let url = configurationURL, let data = FilterIPC.encode(slim) else { return }
         try? data.write(to: url, options: [.atomic])
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }

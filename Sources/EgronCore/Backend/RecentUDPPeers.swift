@@ -16,6 +16,10 @@ public struct RecentUDPPeers: Sendable {
     }
 
     private var lastSent: [Key: Date] = [:]
+    /// Every `recordSent` in order, oldest first from `head`. An entry whose time no longer matches `lastSent` was
+    /// refreshed later and is skipped; this keeps eviction O(1) amortized instead of a scan of every peer.
+    private var order: [(key: Key, at: Date)] = []
+    private var head = 0
     public let lifetime: TimeInterval
     public let capacity: Int
 
@@ -24,7 +28,7 @@ public struct RecentUDPPeers: Sendable {
     ///   - capacity: The most peers remembered; the oldest are forgotten first.
     public init(lifetime: TimeInterval = 300, capacity: Int = 8192) {
         self.lifetime = lifetime
-        self.capacity = capacity
+        self.capacity = max(1, capacity)
     }
 
     public var count: Int { lastSent.count }
@@ -32,11 +36,15 @@ public struct RecentUDPPeers: Sendable {
     /// Notes that `pid` sent UDP to `ip`:`port` at `now`.
     public mutating func recordSent(pid: Int32, ip: String, port: UInt16, at now: Date) {
         guard let address = IPAddress(ip) else { return }
-        if lastSent.count >= capacity { prune(at: now) }
-        if lastSent.count >= capacity, let oldest = lastSent.min(by: { $0.value < $1.value })?.key {
-            lastSent[oldest] = nil
+        let key = Key(pid: pid, ip: address, port: port)
+        lastSent[key] = now
+        order.append((key, now))
+        while head < order.count, lastSent.count > capacity || now.timeIntervalSince(order[head].at) > lifetime {
+            let oldest = order[head]
+            head += 1
+            if lastSent[oldest.key] == oldest.at { lastSent[oldest.key] = nil }
         }
-        lastSent[Key(pid: pid, ip: address, port: port)] = now
+        compact()
     }
 
     /// Whether a datagram from `ip`:`port` to `pid` answers traffic that process sent within `lifetime`.
@@ -48,5 +56,19 @@ public struct RecentUDPPeers: Sendable {
     /// Forgets peers not sent to within `lifetime`.
     public mutating func prune(at now: Date) {
         lastSent = lastSent.filter { now.timeIntervalSince($0.value) <= lifetime }
+        order = lastSent.map { ($0.key, $0.value) }.sorted { $0.at < $1.at }
+        head = 0
+    }
+
+    /// Drops consumed and superseded entries once they outnumber the live ones, so `order` stays proportional to
+    /// the peers remembered even when the same peers are refreshed over and over.
+    private mutating func compact() {
+        guard head > 1024 || order.count - head > 4 * max(capacity, 256) else { return }
+        if order.count - head > 4 * max(capacity, 256) {
+            order = order[head...].filter { lastSent[$0.key] == $0.at }
+        } else {
+            order.removeFirst(head)
+        }
+        head = 0
     }
 }

@@ -93,10 +93,13 @@ public struct AppRef: Sendable, Codable, Hashable {
         switch identifyBy {
         case .signature:
             guard let bundleID, let appBundle = app.bundleID, bundleID == appBundle || bundleID == app.helperBundleID else { return false }
-            // A bundle identifier is only a claim: anyone can put one in an Info.plist. It matches only when the code signature validates and, if the rule names a team, belongs to that team.
+            // A bundle identifier is only a claim: anyone can put one in an Info.plist. It matches only when the code
+            // signature validates and belongs to the rule's team. Every Developer ID signature names a team, so a rule
+            // without one was made for Apple's own software (which has no team identifier) and needs Apple's signature;
+            // otherwise any developer could claim "com.apple.Safari" and inherit Safari's rules.
             guard app.signing.isVerified else { return false }
             if let teamID { return teamID == app.signing.teamID }
-            return true
+            return app.signing.kind == .appleSystem
         case .path:
             guard let path else { return false }
             return path == app.path

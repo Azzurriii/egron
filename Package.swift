@@ -14,7 +14,7 @@ let package = Package(
         // Default (nonisolated) isolation; every public type is Sendable.
         .target(
             name: "EgronCore",
-            linkerSettings: [.linkedLibrary("sqlite3")]
+            linkerSettings: [.linkedLibrary("sqlite3"), .linkedLibrary("bsm")]
         ),
         // SwiftUI layer. Everything is @MainActor by default so screen code
         // never needs isolation annotations.

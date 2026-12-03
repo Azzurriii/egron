@@ -124,6 +124,8 @@ public final class AppModel {
     @ObservationIgnored var monitorExpansionSeeded = false
     @ObservationIgnored var watchesNetwork = true
     @ObservationIgnored var networkWatcher: NetworkWatcher?
+    /// Ends "Until Quit" rules when the app's last process exits, command-line tools included (set by `start()`).
+    @ObservationIgnored var exitWatcher: ProcessExitWatcher?
     @ObservationIgnored var networkReported = false
     @ObservationIgnored var blockedTodayStart: Int?
     @ObservationIgnored var clock: () -> Date = { Date() }

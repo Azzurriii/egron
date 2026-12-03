@@ -4,6 +4,10 @@ public enum RuleAction: String, Sendable, Codable, CaseIterable, Hashable, Ident
     case allow, deny, ask
     public var id: String { rawValue }
     public var title: String { rawValue.capitalized }
+    /// Deny 2, ask 1, allow 0: how much an action holds a connection back.
+    public var strictness: Int {
+        switch self { case .allow: 0; case .ask: 1; case .deny: 2 }
+    }
 }
 
 // MARK: - Matchers

@@ -44,7 +44,8 @@ enum Composition {
         return Parts(model: model, observer: observer)
     }
 
-    /// The filter extension cannot see apps quit, so the app removes their "Until Quit" rules itself.
+    /// Ends "Until Quit" rules as soon as an app with a user interface quits. Every other process (command-line
+    /// tools, daemons) is covered by `AppModel`'s process exit watcher.
     private static func removeUntilQuitRulesWhenAppsQuit(model: AppModel) {
         _ = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main

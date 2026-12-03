@@ -109,7 +109,7 @@ public enum DNSMessage {
     }
 }
 
-/// Recently resolved names, keyed by address.
+/// Recently resolved names, keyed by address, and the addresses each name resolved to.
 ///
 /// Entries are scoped: answers obtained by the system resolver apply to every process, while answers a process
 /// obtained by talking to a DNS server itself only apply to that process's own connections. Otherwise any process
@@ -118,7 +118,11 @@ public enum DNSMessage {
 /// When one address serves several names, the most recent lookup wins. That is an inference, not proof.
 public struct HostNameCache: Sendable {
     private struct Key: Hashable { var address: String; var scope: String? }
+    private struct NameKey: Hashable { var name: String; var scope: String? }
     private var entries: [Key: (name: String, at: Date)] = [:]
+    /// Every address a name resolved to within `lifetime`, so a name is not judged by its latest answer alone
+    /// (round-robin and CDN answers rotate).
+    private var resolved: [NameKey: [String: Date]] = [:]
     public let capacity: Int
     public let lifetime: TimeInterval
 
@@ -131,11 +135,26 @@ public struct HostNameCache: Sendable {
     /// Records `name` for `addresses`. A `nil` scope makes the entry visible to every process.
     public mutating func record(name: String, addresses: [String], at now: Date = Date(), scope: String? = nil) {
         for address in addresses { entries[Key(address: address, scope: scope)] = (name, now) }
-        guard entries.count > capacity else { return }
-        entries = entries.filter { now.timeIntervalSince($0.value.at) < lifetime }
+        var known = resolved[NameKey(name: name, scope: scope)] ?? [:]
+        for address in addresses { known[address] = now }
+        resolved[NameKey(name: name, scope: scope)] = known
         if entries.count > capacity {
-            let cutoff = entries.values.map(\.at).sorted()[entries.count / 2]
-            entries = entries.filter { $0.value.at > cutoff }
+            entries = entries.filter { now.timeIntervalSince($0.value.at) < lifetime }
+            if entries.count > capacity {
+                let cutoff = entries.values.map(\.at).sorted()[entries.count / 2]
+                entries = entries.filter { $0.value.at > cutoff }
+            }
+        }
+        if resolved.count > capacity {
+            resolved = resolved.compactMapValues { list in
+                let fresh = list.filter { now.timeIntervalSince($0.value) < lifetime }
+                return fresh.isEmpty ? nil : fresh
+            }
+            if resolved.count > capacity {
+                let latest = resolved.mapValues { $0.values.max() ?? .distantPast }
+                let cutoff = latest.values.sorted()[resolved.count / 2]
+                resolved = resolved.filter { (latest[$0.key] ?? .distantPast) > cutoff }
+            }
         }
     }
 
@@ -144,5 +163,50 @@ public struct HostNameCache: Sendable {
         let candidates = [scope.map { Key(address: address, scope: $0) }, Key(address: address, scope: nil)]
         let hits = candidates.compactMap { $0.flatMap { entries[$0] } }.filter { now.timeIntervalSince($0.at) < lifetime }
         return hits.max { $0.at < $1.at }?.name
+    }
+
+    /// The addresses `name` resolved to within `lifetime`, in exactly this scope (`nil`: the system resolver).
+    public func addresses(of name: String, at now: Date = Date(), scope: String? = nil) -> Set<String> {
+        let known = resolved[NameKey(name: DomainName.normalize(name), scope: scope)] ?? [:]
+        return Set(known.filter { now.timeIntervalSince($0.value) < lifetime }.keys)
+    }
+}
+
+/// Picks the host name a connection is judged by.
+///
+/// The name a process connects by (`NEFilterSocketFlow.remoteHostname`) and the answers it gets from its own DNS
+/// server are claims the process makes about itself: it can name a trusted host while connecting anywhere, or name a
+/// made-up host to slip past a rule for the real one. Only the system resolver's answers are evidence. So a name
+/// that evidence does not back is not used alone: when the system resolver's answers contradict it (the name
+/// resolved, but not to this address) or name the address differently, the connection is also judged by that
+/// evidence (the system's name for the address, or the bare address), and the stricter verdict wins.
+///
+/// A claim nothing contradicts is used as is: with encrypted system DNS no answer is visible, and refusing every
+/// name then would leave host rules unusable.
+public struct HostAttribution: Sendable, Equatable {
+    /// The name to judge the connection by first (a claim, or the system's name for the address).
+    public var primary: String?
+    /// Set when `primary` is not backed by the system resolver and evidence points elsewhere: the connection must
+    /// also be judged by this name (`nil` inside means the bare address).
+    public var alternative: String??
+
+    public init(primary: String?, alternative: String?? = nil) {
+        self.primary = primary; self.alternative = alternative
+    }
+
+    /// - Parameters:
+    ///   - claimed: The name the process connected by, if any.
+    ///   - scope: The process's identity, for answers it obtained from its own DNS server.
+    public static func resolve(claimed: String?, address: String, names: HostNameCache, scope: String?, at now: Date) -> HostAttribution {
+        let systemName = names.name(for: address, at: now, scope: nil)
+        let claim = claimed.map(DomainName.normalize).flatMap { $0.isEmpty ? nil : $0 }
+        guard let candidate = claim ?? names.name(for: address, at: now, scope: scope) else { return HostAttribution(primary: nil) }
+        let backed = names.addresses(of: candidate, at: now, scope: nil)
+        if backed.contains(address) || candidate == systemName { return HostAttribution(primary: candidate) }
+        // A process that resolves names itself may get other addresses of a rotating answer than the system did, so
+        // only a name it connected by counts as contradicted.
+        let contradicted = claim != nil && !backed.isEmpty
+        guard contradicted || systemName != nil else { return HostAttribution(primary: candidate) }
+        return HostAttribution(primary: candidate, alternative: .some(systemName))
     }
 }

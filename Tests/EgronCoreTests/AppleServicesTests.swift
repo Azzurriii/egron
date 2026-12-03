@@ -12,7 +12,6 @@ import Testing
     /// Paths taken from processes a real Mac reported.
     @Test(arguments: [
         "/usr/sbin/mDNSResponder",
-        "/usr/libexec/nsurlsessiond",
         "/usr/libexec/trustd",
         "/usr/libexec/timed",
         "/System/Library/PrivateFrameworks/ApplePushService.framework/apsd",
@@ -55,6 +54,8 @@ import Testing
         "/usr/libexec/postfix/smtp",
         "/usr/libexec/slapd",
         "/usr/libexec/ftp-proxy",
+        // Runs background URLSession transfers for any app, which would otherwise get past that app's own rules.
+        "/usr/libexec/nsurlsessiond",
         "",
     ])
     func appsToolsAndWebContentAreExcluded(path: String) {

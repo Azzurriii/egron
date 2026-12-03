@@ -1,14 +1,21 @@
 import Foundation
 
-
-
 extension RuleEngine.Configuration {
-    /// Cheap identity of a configuration: hashes rules, groups, profile and mode, but only the identity, state and size of blocklists (entries can number in the hundreds of thousands).
+    /// Cheap identity of a configuration: everything evaluation reads, and nothing it does not.
+    ///
+    /// Rules are hashed by the fields that decide a verdict, not their match statistics (`matchCount`, `lastMatchedAt`
+    /// change with every connection and would throw the compiled engine away each time). Blocklists are hashed by
+    /// identity, state and size only (entries can number in the hundreds of thousands).
     public var fingerprint: Int {
         var h = Hasher()
-        h.combine(rules); h.combine(groups); h.combine(appGroups); h.combine(profile); h.combine(mode); h.combine(filterEnabled)
+        for rule in rules {
+            h.combine(rule.id); h.combine(rule.name); h.combine(rule.action); h.combine(rule.condition); h.combine(rule.isEnabled)
+            h.combine(rule.createdAt); h.combine(rule.lifetime); h.combine(rule.groupID)
+        }
+        h.combine(groups); h.combine(appGroups); h.combine(profile); h.combine(mode); h.combine(filterEnabled)
+        h.combine(allowIncomingFromLocalNetwork)
         for list in blocklists {
-            h.combine(list.id); h.combine(list.isEnabled); h.combine(list.entries.count); h.combine(list.updatedAt)
+            h.combine(list.id); h.combine(list.name); h.combine(list.isEnabled); h.combine(list.entries.count); h.combine(list.updatedAt)
         }
         return h.finalize()
     }
@@ -24,9 +31,10 @@ public final class CachedRuleEvaluator: RuleEvaluating, @unchecked Sendable {
     public func engine(for configuration: FilterConfiguration) -> RuleEngine {
         let fingerprint = configuration.fingerprint
         lock.lock()
-        if let compiled, compiled.fingerprint == fingerprint { lock.unlock(); return compiled.engine }
+        let previous = compiled
         lock.unlock()
-        let engine = RuleEngine(configuration)
+        if let previous, previous.fingerprint == fingerprint { return previous.engine }
+        let engine = RuleEngine(configuration, reusing: previous?.engine)
         lock.lock()
         compiled = (fingerprint, engine)
         lock.unlock()

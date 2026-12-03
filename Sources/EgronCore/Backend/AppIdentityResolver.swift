@@ -2,12 +2,28 @@ import Foundation
 import Darwin
 import Security
 
-/// Resolves a process to an `AppIdentity`. Results are cached per executable path; signature checks cover the executable and its certificate chain, not every bundled resource (slow for large apps).
+/// Resolves a process to an `AppIdentity`.
+///
+/// Signature checks cover the executable and its certificate chain, not every bundled resource (slow for large apps).
+/// - A connection's process is checked as the running code its audit token names (`identity(auditToken:)`), so a file
+///   swapped on disk after launch, or a process that lost its valid signature, is never taken for the app it replaced.
+///   Results are kept per process instance (pid and pid version), which a reused pid never shares.
+/// - Lookups by path or pid check the file on disk and are kept only while that file is unchanged (device, inode,
+///   size, modification time), so an updated or replaced app is checked again.
 public final class AppIdentityResolver: @unchecked Sendable {
-    private let lock = NSLock()
-    private var byPath: [String: AppIdentity] = [:]
+    private struct ProcessKey: Hashable { var pid: Int32; var version: Int32 }
+    private struct FileStamp: Equatable { var device: Int32; var inode: UInt64; var size: Int64; var modified: Int; var modifiedNanos: Int }
 
-    public init() {}
+    private let lock = NSLock()
+    private var byPath: [String: (stamp: FileStamp, identity: AppIdentity)] = [:]
+    private var byProcess: [ProcessKey: AppIdentity] = [:]
+    private let capacity: Int
+
+    public init(capacity: Int) {
+        self.capacity = max(16, capacity)
+    }
+
+    public convenience init() { self.init(capacity: 4096) }
 
     public static func executablePath(pid: Int32) -> String? {
         var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
@@ -22,41 +38,95 @@ public final class AppIdentityResolver: @unchecked Sendable {
 
     /// `fallbackName` is used, and the identity marked unsigned, when the executable path cannot be read.
     public func identity(pid: Int32, fallbackName: String) -> AppIdentity {
-        guard let path = Self.executablePath(pid: pid) else {
-            return AppIdentity(name: fallbackName, tileHex: Self.tileHex(for: fallbackName), path: "",
-                               signing: CodeSigning(kind: .unsigned), id: "process:\(fallbackName)")
-        }
+        guard let path = Self.executablePath(pid: pid) else { return Self.unreadable(fallbackName) }
         return identity(executablePath: path)
     }
 
     public func identity(executablePath path: String) -> AppIdentity {
-        lock.lock()
-        if let hit = byPath[path] { lock.unlock(); return hit }
-        lock.unlock()
-        let identity = Self.resolve(path: path)
-        lock.lock()
-        byPath[path] = identity
-        lock.unlock()
+        let stamp = Self.stamp(path)
+        if let stamp, let hit = lock.withLock({ byPath[path] }), hit.stamp == stamp { return hit.identity }
+        let url = URL(fileURLWithPath: path)
+        let identity = Self.describe(path: path, signing: Self.codeSigning(for: Self.innerBundle(of: url) ?? url, fallback: url))
+        if let stamp {
+            lock.withLock {
+                if byPath.count >= capacity { byPath.removeAll(keepingCapacity: true) }
+                byPath[path] = (stamp, identity)
+            }
+        }
         return identity
+    }
+
+    /// The identity of the code running in the process an audit token names. `fallbackName` is used, and the
+    /// identity marked unsigned, when the process is gone or its code cannot be read.
+    public func identity(auditToken token: audit_token_t, fallbackName: String) -> AppIdentity {
+        let key = ProcessKey(pid: audit_token_to_pid(token), version: audit_token_to_pidversion(token))
+        if let hit = lock.withLock({ byProcess[key] }) { return hit }
+        var tokenCopy = token
+        let tokenData = withUnsafeBytes(of: &tokenCopy) { Data($0) }
+        var code: SecCode?
+        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: tokenData] as CFDictionary, [], &code) == errSecSuccess,
+              let code else {
+            return Self.executablePath(pid: key.pid).map { identity(executablePath: $0) } ?? Self.unreadable(fallbackName)
+        }
+        // The kernel's path of the running executable (the code object's own path is its bundle folder).
+        guard let path = Self.executablePath(pid: key.pid) else { return Self.unreadable(fallbackName) }
+        let identity = Self.describe(path: path, signing: Self.codeSigning(running: code))
+        lock.withLock {
+            if byProcess.count >= capacity {
+                byProcess = byProcess.filter { Self.isRunning(pid: $0.key.pid) }
+                if byProcess.count >= capacity { byProcess.removeAll(keepingCapacity: true) }
+            }
+            byProcess[key] = identity
+        }
+        return identity
+    }
+
+    /// The identity of a running process by pid, checked as running code like `identity(auditToken:)`. Not cached:
+    /// a pid alone can be reused, so this is for inspection, not for the flow path.
+    func runningIdentity(pid: Int32) -> AppIdentity? {
+        var code: SecCode?
+        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code) == errSecSuccess,
+              let code, let path = Self.executablePath(pid: pid) else { return nil }
+        return Self.describe(path: path, signing: Self.codeSigning(running: code))
+    }
+
+    private static func unreadable(_ name: String) -> AppIdentity {
+        AppIdentity(name: name, tileHex: tileHex(for: name), path: "", signing: CodeSigning(kind: .unsigned), id: "process:\(name)")
+    }
+
+    private static func stamp(_ path: String) -> FileStamp? {
+        var info = stat()
+        guard stat(path, &info) == 0 else { return nil }
+        return FileStamp(device: info.st_dev, inode: info.st_ino, size: info.st_size,
+                         modified: info.st_mtimespec.tv_sec, modifiedNanos: info.st_mtimespec.tv_nsec)
     }
 
     private static let bundleExtensions: Set<String> = ["app", "xpc", "appex", "framework", "systemextension", "bundle", "plugin"]
 
-    private static func resolve(path: String) -> AppIdentity {
-        let url = URL(fileURLWithPath: path)
-        let components = url.pathComponents
-        // Outermost .app is "the application"; the innermost bundle holding the executable is the helper.
-        var outerApp: URL?
-        var innerBundle: URL?
+    /// The innermost bundle (not a framework) holding the executable.
+    private static func innerBundle(of url: URL) -> URL? {
+        var inner: URL?
         var current = URL(fileURLWithPath: "/")
-        for component in components.dropFirst() {
+        for component in url.pathComponents.dropFirst() {
             current.appendPathComponent(component)
             let ext = (component as NSString).pathExtension.lowercased()
-            if ext == "app", outerApp == nil { outerApp = current }
-            if bundleExtensions.contains(ext), ext != "framework" { innerBundle = current }
+            if bundleExtensions.contains(ext), ext != "framework" { inner = current }
         }
+        return inner
+    }
+
+    /// Names the executable at `path`: the outermost `.app` is "the application", the innermost bundle holding the
+    /// executable is the helper.
+    private static func describe(path: String, signing: CodeSigning) -> AppIdentity {
+        let url = URL(fileURLWithPath: path)
+        var outerApp: URL?
+        var current = URL(fileURLWithPath: "/")
+        for component in url.pathComponents.dropFirst() {
+            current.appendPathComponent(component)
+            if (component as NSString).pathExtension.lowercased() == "app" { outerApp = current; break }
+        }
+        let innerBundle = innerBundle(of: url)
         let executableName = url.lastPathComponent
-        let signing = codeSigning(for: innerBundle ?? url, fallback: url)
 
         guard let appURL = outerApp, let bundle = Bundle(url: appURL) else {
             let standalone = innerBundle.flatMap(Bundle.init(url:))
@@ -101,6 +171,21 @@ public final class AppIdentityResolver: @unchecked Sendable {
             guard SecStaticCodeCreateWithPath(fallback as CFURL, [], &code) == errSecSuccess else { return CodeSigning(kind: .unsigned) }
         }
         guard let code else { return CodeSigning(kind: .unsigned) }
+        let check = SecCSFlags(rawValue: kSecCSDoNotValidateResources)
+        return classify(info: code) { SecStaticCodeCheckValidity(code, check, $0) == errSecSuccess }
+    }
+
+    /// Checks a running process: the kernel must still consider its code validly signed, and that code must satisfy
+    /// the anchor, so the answer is about what runs and not only about the file it was started from.
+    static func codeSigning(running code: SecCode) -> CodeSigning {
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return CodeSigning(kind: .unsigned) }
+        // No flags: the dynamic check rejects static-only ones such as `kSecCSDoNotValidateResources` with
+        // errSecCSInvalidFlags. It costs a few milliseconds per process instance, once (results are cached).
+        return classify(info: staticCode) { SecCodeCheckValidity(code, [], $0) == errSecSuccess }
+    }
+
+    private static func classify(info code: SecStaticCode, satisfies: (SecRequirement) -> Bool) -> CodeSigning {
         var infoRef: CFDictionary?
         guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &infoRef) == errSecSuccess,
               let info = infoRef as? [String: Any] else { return CodeSigning(kind: .unsigned) }
@@ -110,11 +195,10 @@ public final class AppIdentityResolver: @unchecked Sendable {
         let teamID = info[kSecCodeInfoTeamIdentifier as String] as? String
         if flags & 0x0002 != 0 { return CodeSigning(kind: .adHoc) } // kSecCodeSignatureAdhoc
 
-        let check = SecCSFlags(rawValue: kSecCSDoNotValidateResources)
-        if let appleAnchor, SecStaticCodeCheckValidity(code, check, appleAnchor) == errSecSuccess {
+        if let appleAnchor, satisfies(appleAnchor) {
             return CodeSigning(kind: .appleSystem, signerName: "Apple", teamID: teamID)
         }
-        if let appleGenericAnchor, SecStaticCodeCheckValidity(code, check, appleGenericAnchor) == errSecSuccess {
+        if let appleGenericAnchor, satisfies(appleGenericAnchor) {
             return CodeSigning(kind: .developerID, signerName: signerName(info) ?? teamID, teamID: teamID)
         }
         // Signed, but the signature does not validate against an Apple-issued chain: treat as not verified.
