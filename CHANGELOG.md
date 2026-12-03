@@ -2,6 +2,15 @@
 
 All notable changes to Egron. Each version links to its GitHub release, where the DMG and checksums live.
 
+## [1.4.3] - 2026-12-03
+
+### Changed
+
+- The connection alert shows the standard window buttons, with its header on the same row, so it is shorter.
+  Close puts the waiting alerts aside until a new one arrives; they are denied when they time out. Minimize sends
+  the alert to the Dock.
+- The alert header shows the Egron app icon.
+
 ## [1.4.2] - 2026-12-03
 
 ### Fixed
@@ -75,6 +84,7 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 - System DHCP is always allowed, so the filter cannot block IPv4 addressing.
 - UDP replies from recently contacted servers count as outgoing, not incoming.
 
+[1.4.3]: https://github.com/Azzurriii/egron/compare/v1.4.2...v1.4.3
 [1.4.2]: https://github.com/Azzurriii/egron/compare/v1.4.1...v1.4.2
 [1.4.1]: https://github.com/Azzurriii/egron/compare/v1.4...v1.4.1
 [1.4]: https://github.com/Azzurriii/egron/compare/v1.3...v1.4
