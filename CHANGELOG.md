@@ -2,6 +2,19 @@
 
 All notable changes to Egron. Each version links to its GitHub release, where the DMG and checksums live.
 
+## [1.4.2] - 2026-12-03
+
+### Fixed
+
+- **No alert in Ask mode right after an update or install.** The app could send its settings before the filter
+  was ready to apply them, and they were dropped, so the filter kept running on its older saved settings and
+  allowed new connections without asking. The filter now holds what arrives early and applies it once it starts.
+
+### Changed
+
+- The connection alert is a standard macOS panel: system corners, shadow and background, so it draws faster.
+  Drag it by its header or the app row, and later alerts open where you left it.
+
 ## [1.4.1] - 2026-12-03
 
 ### Fixed
@@ -62,6 +75,7 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 - System DHCP is always allowed, so the filter cannot block IPv4 addressing.
 - UDP replies from recently contacted servers count as outgoing, not incoming.
 
+[1.4.2]: https://github.com/Azzurriii/egron/compare/v1.4.1...v1.4.2
 [1.4.1]: https://github.com/Azzurriii/egron/compare/v1.4...v1.4.1
 [1.4]: https://github.com/Azzurriii/egron/compare/v1.3...v1.4
 [1.3]: https://github.com/Azzurriii/egron/releases/tag/v1.3
