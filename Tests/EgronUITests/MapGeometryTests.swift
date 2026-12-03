@@ -107,12 +107,35 @@ import EgronCore
         #expect(MapPinMark.label(for: 1_840) == "1.8k")
     }
 
-    @Test func flagEmojiOnlyForTwoLetterCodes() {
-        #expect(CountryFlag.emoji(for: "US") == "🇺🇸")
-        #expect(CountryFlag.emoji(for: "de") == "🇩🇪")
-        #expect(CountryFlag.emoji(for: "LAN") == nil)
-        #expect(CountryFlag.emoji(for: "U1") == nil)
-        #expect(CountryFlag.emoji(for: "") == nil)
+    @Test func flagsOnlyForTwoLetterCodes() {
+        #expect(CountryFlagLibrary.key(for: "US") == "us")
+        #expect(CountryFlagLibrary.key(for: "de") == "de")
+        #expect(CountryFlagLibrary.key(for: "LAN") == nil)
+        #expect(CountryFlagLibrary.key(for: "U1") == nil)
+        #expect(CountryFlagLibrary.key(for: "") == nil)
+    }
+
+    @MainActor @Test func bundledFlagsLoad() throws {
+        let url = try #require(Self.bundledFlags())
+        let flags = CountryFlagLibrary(url: url)
+        let us = try #require(flags.image(for: "US"))
+        #expect(us.representations.first?.pixelsWide == 120 && us.representations.first?.pixelsHigh == 90)
+        #expect(flags.image(for: "vn") != nil)
+        #expect(flags.flag(for: "vn")?.isRectangular == true)
+        #expect(flags.flag(for: "np")?.isRectangular == false)
+        #expect(flags.image(for: "??") == nil)
+        #expect(CountryFlagLibrary.empty.image(for: "US") == nil)
+    }
+
+    /// `Resources/Flags/flags.json` in the source tree above this file.
+    static func bundledFlags() -> URL? {
+        var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        for _ in 0..<4 {
+            dir.deleteLastPathComponent()
+            let url = dir.appendingPathComponent("Resources/Flags/flags.json")
+            if FileManager.default.fileExists(atPath: url.path) { return url }
+        }
+        return nil
     }
 
     static let app = AppIdentity(name: "Chat", bundleID: "com.example.chat", path: "/Applications/Chat.app/Contents/MacOS/Chat", signing: .apple)

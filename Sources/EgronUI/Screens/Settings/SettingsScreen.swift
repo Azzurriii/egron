@@ -99,9 +99,9 @@ struct SettingsScreen: View {
             Text("Egron Pro")
         } footer: {
             if model.license.record != nil {
-                Text("Deactivating frees this Mac’s slot so you can use the key on another Mac. Egron contacts Polar (api.polar.sh) only to activate and check the license.")
+                Text("Deactivate to move the license to another Mac.")
             } else {
-                Text("Monitoring, alerts, rules and blocking, rule groups, Tidy Up and 12 months of traffic history are free. Egron Pro adds profiles, blocklists, traffic export, application groups and rules import and export. One purchase, up to 5 Macs.")
+                Text("Pro adds profiles, blocklists, traffic export, application groups and rules import and export. One purchase, up to 5 Macs.")
             }
         }
     }
@@ -144,10 +144,7 @@ struct SettingsScreen: View {
         } header: {
             Text("General")
         } footer: {
-            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                Text(model.mode.summary)
-                Text("Turning the filter off allows everything.")
-            }
+            Text(model.mode.summary)
         }
     }
 
@@ -157,7 +154,7 @@ struct SettingsScreen: View {
         Section {
             Toggle("Show an alert for new connections", isOn: setting(\.showAlerts))
             if !model.settings.showAlerts {
-                Text("With alerts off, Alert Mode lets connections without a rule through instead of asking.")
+                Text("Alert Mode now allows connections without a rule.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Toggle("Play a sound when an alert appears", isOn: setting(\.playAlertSound)).disabled(!model.settings.showAlerts)
@@ -169,8 +166,6 @@ struct SettingsScreen: View {
             }
         } header: {
             Text("Alerts")
-        } footer: {
-            Text("Alerts appear only in Alert mode, for connections that no rule decides. “More Options…” in an alert changes the scope and duration for that connection.")
         }
     }
 
@@ -199,8 +194,6 @@ struct SettingsScreen: View {
             }
         } header: {
             Text("History & Privacy")
-        } footer: {
-            Text("Rules, profiles and history are stored in ~/Library/Application Support/Egron.")
         }
     }
 
@@ -212,7 +205,7 @@ struct SettingsScreen: View {
         } header: {
             Text("Incoming Connections")
         } footer: {
-            Text("Applies when no rule matches, before the profile's default for incoming connections. The local network covers private addresses, your own subnets, Bonjour and broadcast, so devices such as printers, AirPlay speakers and your iPhone keep working. On public Wi-Fi it also includes everyone else on that network. Your own rules always come first.")
+            Text("Keeps printers, AirPlay and your iPhone working when no rule matches. On public Wi-Fi this also lets in others on that network.")
         }
     }
 
@@ -224,7 +217,7 @@ struct SettingsScreen: View {
         } header: {
             Text("Monitoring")
         } footer: {
-            Text("Only used without the filter extension, which sees names directly. Egron asks your DNS server for the name of each new address, so that server can see which addresses you connect to.")
+            Text("Used only while the filter extension is off. Your DNS server sees each address looked up.")
         }
     }
 
@@ -248,24 +241,19 @@ struct SettingsScreen: View {
                     Text("City database")
                     Text(cityDatabaseStatus)
                 }
-                Toggle(isOn: setting(\.updateCityDatabaseMonthly)) {
-                    Text("Update the city database monthly")
-                    Text("When a new month’s release is out, Egron downloads it in the background.")
-                }
-                .disabled(!model.hasDownloadedCityDatabase)
+                Toggle("Update the city database monthly", isOn: setting(\.updateCityDatabaseMonthly))
+                    .disabled(!model.hasDownloadedCityDatabase)
             }
-            LabeledContent("Your own database") {
+            LabeledContent {
                 Button("Reveal in Finder") { model.revealGeoIPFolder() }
+            } label: {
+                Text("Your own database")
+                Text("Put a city-level .mmdb file in this folder")
             }
         } header: {
             Text("Locations")
         } footer: {
-            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                Text("The city database is DB-IP City Lite (about 60 MB) from \(CityDatabase.host). Egron contacts it only when you download or update it; every lookup stays on this Mac.")
-                Text("To use another city-level .mmdb file (such as GeoLite2 City), put it in ~/Library/Application Support/Egron/GeoIP. The newest city database there is used.")
-                Text("IP geolocation by DB-IP (CC BY 4.0)")
-                Text("Map outlines: Natural Earth (public domain)")
-            }
+            Text("Lookups stay on this Mac. IP geolocation by DB-IP (CC BY 4.0), map by Natural Earth, flags by flag-icons (MIT).")
         }
     }
 
@@ -318,7 +306,7 @@ struct SettingsScreen: View {
         } header: {
             Text("Rules")
         } footer: {
-            Text("Rules that last only until an app quits or the Mac restarts are not exported.")
+            Text("Temporary rules are not exported.")
         }
     }
 
@@ -377,7 +365,7 @@ struct SettingsScreen: View {
         } header: {
             Text("Updates")
         } footer: {
-            Text("Egron looks for a new release on github.com about once a day, and downloads it from release-assets.githubusercontent.com. An update is installed only if it is signed with Egron’s update key.")
+            Text("Updates come from GitHub and install only if signed by Egron.")
         }
     }
 
@@ -386,7 +374,7 @@ struct SettingsScreen: View {
     private var aboutSection: some View {
         Section("About") {
             HStack(spacing: Theme.Spacing.l) {
-                EgronMarkView(height: 34, style: Theme.accent)
+                EgronAppIcon(size: 56)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Egron").font(.title3.weight(.semibold))
                     Text("Egress controller for macOS").foregroundStyle(.secondary)

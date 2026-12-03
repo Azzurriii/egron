@@ -74,7 +74,7 @@ private struct ConnectionInspector: View {
     }
 
     private func actions(_ c: Connection) -> some View {
-        VStack(spacing: Theme.Spacing.s) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             Picker("Decision for this server", selection: Binding(
                 get: { c.isDenied ? RuleAction.deny : RuleAction.allow },
                 set: { model.setDecision($0, for: c) })) {
@@ -83,11 +83,10 @@ private struct ConnectionInspector: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            HStack(spacing: Theme.Spacing.s) {
-                Button("Create Rule…") { model.presentNewRuleEditor(for: c) }.frame(maxWidth: .infinity)
-                Button("Show Related") { model.showInMonitor(c) }.frame(maxWidth: .infinity)
+            SecondaryActions {
+                Button("New Rule…", systemImage: "plus") { model.presentNewRuleEditor(for: c) }
+                Button("Show Related", systemImage: "magnifyingglass") { model.showInMonitor(c) }
             }
-            .controlSize(.regular)
         }
     }
 
@@ -122,17 +121,21 @@ private struct GroupInspector: View {
                     }
                 }
                 if let app = group.app {
-                    HStack(spacing: Theme.Spacing.s) {
-                        Button("Allow All…") { vm.appDecision = AppDecisionRequest(app: app, action: .allow) }.frame(maxWidth: .infinity)
-                        Button("Deny All…") { vm.appDecision = AppDecisionRequest(app: app, action: .deny) }.frame(maxWidth: .infinity)
-                    }
-                    .help("Allow or deny every connection of \(app.name) with one rule")
-                    HStack(spacing: Theme.Spacing.s) {
-                        Button("New Rule…") { model.presentNewRuleEditor(forApp: app) }.frame(maxWidth: .infinity)
-                        Button("Show Related") { model.searchText = group.title }.frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                        ControlGroup {
+                            Button("Allow All…") { vm.appDecision = AppDecisionRequest(app: app, action: .allow) }
+                            Button("Deny All…") { vm.appDecision = AppDecisionRequest(app: app, action: .deny) }
+                        }
+                        .help("Allow or deny every connection of \(app.name) with one rule")
+                        SecondaryActions {
+                            Button("New Rule…", systemImage: "plus") { model.presentNewRuleEditor(forApp: app) }
+                            Button("Show Related", systemImage: "magnifyingglass") { model.searchText = group.title }
+                        }
                     }
                 } else if group.countryCode != "??" {
-                    Button("Show Related") { model.searchText = group.title }.frame(maxWidth: .infinity)
+                    SecondaryActions {
+                        Button("Show Related", systemImage: "magnifyingglass") { model.searchText = group.title }
+                    }
                 }
                 SectionCard("Summary") {
                     VStack(spacing: Theme.Spacing.s) {
@@ -164,7 +167,11 @@ private struct GroupInspector: View {
         case .domains:
             Image(systemName: "network").font(.title2).foregroundStyle(.secondary).frame(width: 40, height: 40)
         case .countries:
-            Image(systemName: "globe").font(.title2).foregroundStyle(.secondary).frame(width: 40, height: 40)
+            if let code = group.countryCode, CountryFlagImage.exists(code, in: model) {
+                CountryFlagImage(code: code, width: 40).frame(width: 40, height: 40)
+            } else {
+                Image(systemName: "globe").font(.title2).foregroundStyle(.secondary).frame(width: 40, height: 40)
+            }
         }
     }
 }

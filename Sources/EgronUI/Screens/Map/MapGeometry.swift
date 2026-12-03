@@ -359,14 +359,3 @@ nonisolated enum MapArc {
         return CGPoint(x: mid.x, y: mid.y - dist * 0.3)
     }
 }
-
-/// Flag emoji for an ISO 3166 alpha-2 code. Anything else (three-letter territory codes, "LAN") gets no flag.
-nonisolated enum CountryFlag {
-    static func emoji(for code: String) -> String? {
-        let scalars = code.uppercased().unicodeScalars
-        guard scalars.count == 2, scalars.allSatisfy({ $0.value >= 0x41 && $0.value <= 0x5A }) else { return nil }
-        var out = ""
-        for s in scalars { if let r = Unicode.Scalar(0x1F1E6 + s.value - 0x41) { out.unicodeScalars.append(r) } }
-        return out
-    }
-}

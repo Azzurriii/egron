@@ -61,3 +61,16 @@ public extension EgronMark {
         return image
     }
 }
+
+/// The app icon from the bundle (the brand kit's tile), for headers such as About and the Pro sheet.
+struct EgronAppIcon: View {
+    var size: CGFloat = 56
+
+    var body: some View {
+        Image(nsImage: NSApplication.shared.applicationIconImage)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}

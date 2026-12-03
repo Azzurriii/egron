@@ -23,7 +23,7 @@ public struct ProUpgradeSheet: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             HStack(spacing: Theme.Spacing.m) {
-                EgronMarkView(height: 30, style: Theme.accent)
+                EgronAppIcon(size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(feature.map { "\($0.title) is part of Egron Pro" } ?? "Egron Pro").font(.title3.weight(.semibold))
                     Text("One purchase, no subscription, up to 5 Macs.").foregroundStyle(.secondary)

@@ -105,16 +105,14 @@ struct ApplicationInspector: View {
                         ForEach(rules) { rule in ruleRow(rule) }
                     }
                 }
-                HStack(spacing: Theme.Spacing.s) {
-                    Button("New Rule for this App…", systemImage: "plus") { model.presentNewRuleEditor(forApp: app) }
-                    Spacer(minLength: 0)
+                ControlGroup {
+                    Button("Allow All…") { decision = AppDecisionRequest(app: app, action: .allow) }
+                    Button("Deny All…") { decision = AppDecisionRequest(app: app, action: .deny) }
                 }
-                .controlSize(.small)
-                HStack(spacing: Theme.Spacing.s) {
-                    Button("Allow All…", systemImage: "checkmark.circle") { decision = AppDecisionRequest(app: app, action: .allow) }
-                    Button("Deny All…", systemImage: "minus.circle") { decision = AppDecisionRequest(app: app, action: .deny) }
+                .help("Allow or deny every connection of \(app.name) with one rule")
+                SecondaryActions {
+                    Button("New Rule…", systemImage: "plus") { model.presentNewRuleEditor(forApp: app) }
                 }
-                .controlSize(.small)
             }
         }
     }

@@ -132,6 +132,7 @@ Egron is maintained by one developer. Buying [Egron Pro](https://getegron.com) i
 - IP geolocation by [DB-IP](https://db-ip.com) (CC BY 4.0)
 - Map outlines from [Natural Earth](https://www.naturalearthdata.com) 1:110m and 1:50m (public domain)
 - [Public Suffix List](https://publicsuffix.org) (MPL 2.0, unmodified)
+- Country flags from [flag-icons](https://github.com/lipis/flag-icons) 7.2.3 (MIT), drawn to PNG by `scripts/render-flags.swift`
 
 ## License
 

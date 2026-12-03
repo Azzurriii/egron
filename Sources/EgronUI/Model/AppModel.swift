@@ -30,6 +30,7 @@ public final class AppModel {
     public internal(set) var network = NetworkContext()
     public internal(set) var homeLocation: GeoLocation?
     public var worldMap: WorldMap = .empty
+    public var countryFlags: CountryFlagLibrary = .empty
     /// Finer outlines for a zoomed-in map, loaded on first use from `detailedWorldMapURL`.
     public internal(set) var detailedWorldMap: WorldMap?
     @ObservationIgnored public var detailedWorldMapURL: URL?

@@ -28,6 +28,7 @@ enum Composition {
             #endif
         }
         model.worldMap = worldMap
+        model.countryFlags = CountryFlagLibrary(url: files(in: "Flags", withExtension: "json", roots: resourceRoots).first { $0.lastPathComponent == "flags.json" })
         // Natural Earth 1:50m, drawn once the map is zoomed in; parsed only when the map is first shown.
         model.detailedWorldMapURL = mapFiles(scale: "50m").first
         model.attachGeoLibrary(geo)

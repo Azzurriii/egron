@@ -220,12 +220,33 @@ public struct TagLabel: View {
     }
 }
 
+/// The country's flag, or its code in a capsule when there is no flag for it.
 public struct CountryTag: View {
+    @Environment(AppModel.self) private var model
     let code: String
     public init(_ code: String) { self.code = code }
     public var body: some View {
-        Text(code).font(.caption2.weight(.semibold).monospaced()).padding(.horizontal, 5).padding(.vertical, 1)
-            .background(.quaternary, in: Capsule()).foregroundStyle(.secondary)
-            .accessibilityLabel("Country \(code)")
+        Group {
+            if CountryFlagImage.exists(code, in: model) {
+                CountryFlagImage(code: code, width: 20)
+            } else {
+                Text(code).font(.caption2.weight(.semibold).monospaced()).padding(.horizontal, 5).padding(.vertical, 1)
+                    .background(.quaternary, in: Capsule()).foregroundStyle(.secondary)
+            }
+        }
+        .help(code)
+        .accessibilityElement()
+        .accessibilityLabel("Country \(code)")
+    }
+}
+
+/// A quiet row of small borderless buttons under an inspector's main decision control.
+struct SecondaryActions<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.l) { content }
+            .buttonStyle(.borderless)
+            .controlSize(.small)
     }
 }

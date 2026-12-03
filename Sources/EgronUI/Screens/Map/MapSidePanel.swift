@@ -173,11 +173,12 @@ private struct AllowedDeniedBar: View {
 }
 
 struct CountryGlyph: View {
+    @Environment(AppModel.self) private var model
     let code: String
     var size: CGFloat = 18
     var body: some View {
         Group {
-            if let flag = CountryFlag.emoji(for: code) { Text(flag).font(.system(size: size)) }
+            if CountryFlagImage.exists(code, in: model) { CountryFlagImage(code: code, width: size * 1.2) }
             else { Image(systemName: "globe").font(.system(size: size * 0.85)).foregroundStyle(.secondary) }
         }
         .frame(width: size * 1.35)
