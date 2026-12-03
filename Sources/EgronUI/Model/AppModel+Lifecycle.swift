@@ -50,6 +50,7 @@ extension AppModel {
             settings = try await store.loadAppSettings()
             let retention = Date().addingTimeInterval(-Double(max(1, settings.historyRetentionDays)) * 86_400)
             let snapshot = try await store.loadSnapshot(connectionsSince: retention)
+            let freshInstall = snapshot.groups.isEmpty && snapshot.rules.isEmpty && snapshot.profiles.isEmpty
             rules = snapshot.rules; groups = snapshot.groups; appGroups = snapshot.appGroups
             profiles = snapshot.profiles; blocklists = snapshot.blocklists
             // Whatever was live when the app last ran has ended since.
@@ -67,7 +68,8 @@ extension AppModel {
             if let raw = try await store.setting(StoreKey.activeProfileID), let id = UUID(uuidString: raw), profiles.contains(where: { $0.id == id }) { activeProfileID = id }
             filterEnabled = try await store.setting(StoreKey.filterEnabled) != "0"
             blockedTodayStart = try await store.setting(StoreKey.blockedTodayStart).flatMap(Int.init)
-            bootstrapDefaults()
+            bootstrapDefaults(freshInstall: freshInstall)
+            if !freshInstall, !hasAppleServices, try await store.setting(StoreKey.appleServicesOffered) == nil { appleServicesOfferPending = true }
             resetDailyCounters(now: clock())
             refreshConnections()
             await purgeSessionRules()
@@ -78,12 +80,15 @@ extension AppModel {
         isLoaded = true
     }
 
-    func bootstrapDefaults() {
+    /// `freshInstall` also turns on the built-in Apple Services group. It is false when loading failed, so a
+    /// store that could not be read never counts as a new install.
+    func bootstrapDefaults(freshInstall: Bool = false) {
         if groups.isEmpty {
             let g = RuleGroup(name: "My Rules", color: .blue, sortOrder: 0)
             groups = [g]
             persist(.groups([g]))
         }
+        if freshInstall && !hasAppleServices { insertAppleServices() }
         if profiles.isEmpty {
             let p = Profile(name: "Default", symbolName: "person.crop.circle", mode: .alert, isFallback: true,
                             enabledGroupIDs: Set(groups.map(\.id)), enabledBlocklistIDs: Set(blocklists.map(\.id)), sortOrder: 0)

@@ -8,7 +8,7 @@ A rule is considered only if all of these hold:
 1. the rule is enabled and its group is enabled;
 2. its group is enabled in the **active profile** (no active profile = every enabled group applies);
 3. it is not expired (`RuleLifetime.until(date)` in the past is skipped; `untilQuit` / `untilRestart` rules are removed by `AppModel`);
-4. all of its conditions match: app (signature or path, or app group), server (host, domain, CIDR/IP), port, protocol (QUIC counts as UDP), direction, interface.
+4. all of its conditions match: app (signature or path, app group, or Apple services), server (host, domain, CIDR/IP), port, protocol (QUIC counts as UDP), direction, interface.
 
 Domain matching: `slack.com` matches `slack.com` and `a.b.slack.com`, never `notslack.com`. Names are lowercased, trailing dot ignored.
 CIDR works for IPv4 and IPv6 (IPv4-mapped IPv6 is normalised to IPv4; v4 never matches a v6 range). Hostname-only requests cannot match address rules.
@@ -16,7 +16,7 @@ CIDR works for IPv4 and IPv6 (IPv4-mapped IPv6 is normalised to IPv4; v4 never m
 ## 2. Which applicable rule wins (first difference decides)
 1. **Specificity**, more specific beats broader. Compared lexicographically in this order:
    server (host or single IP > domain, more labels first > CIDR, longer prefix first > any),
-   then port (single > range > any), then application (specific app > app group > any app),
+   then port (single > range > any), then application (specific app > app group or Apple services > any app),
    then the number of non-wildcard protocol / direction / interface conditions.
 2. **User rule beats blocklist** at equal specificity (see below).
 3. **Deny beats ask beats allow.**
@@ -30,12 +30,25 @@ at the specificity of the entry (`host`/IP = host rank, `*.domain` = domain rank
 * a broader user rule loses (`Allow Safari → any server` does not override a blocklisted domain).
 `*.example.com` matches `example.com` and every subdomain. Blocklists never apply to incoming connections.
 
-## 4. No match
+## 4. Apple Services
+`AppMatcher.appleServices` matches macOS background services (`AppleServices.contains`, EgronCore/Models/AppleServices.swift):
+the code signature validates as Apple system software (`CodeSigning.Kind.appleSystem`) **and** the executable is under
+`/usr/libexec`, `/usr/sbin`, `/System/Library` or `/Library/Apple` (also inside the OS cryptex). Excluded even when Apple signed:
+anything in an `Applications` folder (Safari, Mail, Messages, their widgets), `/usr/bin`, `/bin` and `/sbin` tools (`curl`, `ssh`,
+interpreters), Safari's cryptex (`Cryptexes/App`), WebKit's networking process (it carries web traffic for every app) and
+`/Library/Developer` (Simulator runtimes). An ad hoc or unsigned binary at a system path never matches.
+
+New installs get a built-in group **Apple Services** (fixed id `AppleServices.groupID`) with one rule,
+`Allow Apple services → any server`, outgoing only, enabled in every profile. It is an ordinary group and rule: it can be turned off,
+deleted, or edited to narrow it. Existing users are asked once (`StoreKey.appleServicesOffered`); a load that failed never counts as a new install.
+Because the rule names no server, any blocklist entry and any user rule naming a server or a specific app is more specific and wins.
+
+## 5. No match
 Outgoing: the operating mode decides (Alert = ask, Silent Allow = allow, Silent Deny = deny).
 Incoming: the active profile's incoming default (deny if there is no profile). Filter switched off: everything is allowed,
 `Verdict.Source.filterDisabled`.
 
-## 5. Verdict
+## 6. Verdict
 `Verdict { action, source (.rule / .blocklist / .modeDefault / .incomingDefault / .oneTimeDecision / .filterDisabled), reason }`.
 `reason` is human readable, e.g. `Allow Slack → any server in slack.com`.
 

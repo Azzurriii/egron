@@ -58,6 +58,8 @@ public final class AppModel {
     public internal(set) var trafficRevision = 0
     public internal(set) var wifiNameAccess: WiFiNameAccess = .notDetermined
     public internal(set) var loginItemStatus: LoginItemStatus = .disabled
+    /// An existing user has not yet been asked whether to turn on the built-in Apple Services group.
+    public internal(set) var appleServicesOfferPending = false
 
     // MARK: - UI state
 

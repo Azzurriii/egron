@@ -141,6 +141,7 @@ extension RulesScreen {
         case .app(let ref): AppIconTile(ref: ref, size: 18)
         case .any: Image(systemName: "app.dashed").frame(width: 18, height: 18).foregroundStyle(.secondary).accessibilityHidden(true)
         case .group: Image(systemName: "square.stack.3d.up").frame(width: 18, height: 18).foregroundStyle(.secondary).accessibilityHidden(true)
+        case .appleServices: Image(systemName: "lock.shield.fill").frame(width: 18, height: 18).foregroundStyle(Theme.accent).accessibilityHidden(true)
         }
     }
 

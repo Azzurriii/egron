@@ -86,6 +86,7 @@ enum RuleText {
         case .any: "Any app"
         case .app(let ref): ref.name
         case .group(let id): (appGroups.first { $0.id == id }?.name).map { "\($0) (group)" } ?? "Missing app group"
+        case .appleServices: "Apple Services"
         }
     }
 
@@ -99,6 +100,8 @@ enum RuleText {
         case .group(let id):
             guard let g = appGroups.first(where: { $0.id == id }) else { return "The application group no longer exists" }
             return "\(g.members.count) \(g.members.count == 1 ? "app" : "apps") in this group"
+        case .appleServices:
+            return "Background services that are part of macOS, verified by Apple’s code signature. Apps you open, web content and command line tools are not included."
         case .app(let ref):
             switch ref.identifyBy {
             case .signature: return ref.bundleID.map { "Matched by code signature (\($0))" } ?? "Matched by code signature"
@@ -117,6 +120,7 @@ enum RuleSentence {
         case .any: subject = "any app"
         case .app(let ref): subject = ref.name
         case .group(let id): subject = (appGroups.first { $0.id == id }?.name).map { "apps in the “\($0)” group" } ?? "an app group that no longer exists"
+        case .appleServices: subject = "macOS background services"
         }
         let verb: String
         switch c.direction {

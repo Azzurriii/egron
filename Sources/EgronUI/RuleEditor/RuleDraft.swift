@@ -4,7 +4,7 @@ import EgronCore
 /// Working copy of a rule. User-typed text (server, ports) stays text until `build` turns it into a rule or into
 /// readable errors, never a silent fallback.
 struct RuleDraft {
-    enum AppKind: Hashable { case any, app, group }
+    enum AppKind: Hashable { case any, app, group, appleServices }
     enum ServerKind: Hashable { case any, domain, host, address }
     enum PortKind: Hashable { case any, single, range }
     enum InterfaceKind: Hashable { case any, kind, named }
@@ -46,6 +46,7 @@ struct RuleDraft {
         case .any: appKind = .any; appRef = nil; appGroupID = nil; identifyBy = .signature
         case .app(let ref): appKind = .app; appRef = ref; appGroupID = nil; identifyBy = ref.identifyBy
         case .group(let id): appKind = .group; appRef = nil; appGroupID = id; identifyBy = .signature
+        case .appleServices: appKind = .appleServices; appRef = nil; appGroupID = nil; identifyBy = .signature
         }
         direction = c.direction
         switch c.server {
@@ -98,6 +99,7 @@ struct RuleDraft {
             } else { errors.append("Choose an application."); app = .any }
         case .group:
             if let id = appGroupID { app = .group(id) } else { errors.append("Choose an application group."); app = .any }
+        case .appleServices: app = .appleServices
         }
 
         let server: ServerMatcher

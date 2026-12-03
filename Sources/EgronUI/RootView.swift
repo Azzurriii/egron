@@ -27,6 +27,13 @@ public struct RootView: View {
         .sheet(item: $model.proPrompt) { feature in ProUpgradeSheet(feature: feature) }
         .alert(model.lastError?.title ?? "Error", isPresented: Binding(get: { model.lastError != nil }, set: { if !$0 { model.lastError = nil } }),
                presenting: model.lastError) { _ in Button("OK", role: .cancel) {} } message: { Text($0.message) }
+        .alert("Allow Apple services?", isPresented: Binding(get: { model.isLoaded && model.lastError == nil && model.appleServicesOfferPending },
+                                                             set: { if !$0 && model.appleServicesOfferPending { model.declineAppleServicesOffer() } })) {
+            Button("Allow Apple Services") { model.acceptAppleServicesOffer() }
+            Button("Don’t Allow", role: .cancel) { model.declineAppleServicesOffer() }
+        } message: {
+            Text("macOS connects in the background for iCloud, push notifications, time and software update. Egron can allow these with a built-in rule group that you can turn off in Rules. Apps you open, such as Safari and Mail, still follow your mode. You can also add it later in the rule editor.")
+        }
         .task { await model.start() }
     }
 }
