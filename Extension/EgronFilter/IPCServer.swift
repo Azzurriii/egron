@@ -16,8 +16,8 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
     private var flushScheduled = false
     private static let bufferLimit = 5_000
 
-    var onConfiguration: (@Sendable (FilterConfiguration) -> Void)?
-    var onEnabled: (@Sendable (Bool) -> Void)?
+    /// Configuration and on/off state from the app, held until `startFilter` attaches to it.
+    let control = FilterControlInbox()
     var onResolve: (@Sendable (UUID, Bool, AlertDecision.Origin) -> Void)?
     var isEnabled: (@Sendable () -> Bool)?
     /// The alerts whose connections are still held, oldest first.
@@ -113,12 +113,12 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
 
     func apply(configuration: Data, reply: @escaping @Sendable (Bool) -> Void) {
         guard let config = FilterIPC.decode(FilterConfiguration.self, from: configuration) else { reply(false); return }
-        onConfiguration?(config)
+        control.receive(config)
         reply(true)
     }
 
     func setEnabled(_ enabled: Bool, reply: @escaping @Sendable (Bool) -> Void) {
-        onEnabled?(enabled)
+        control.receive(enabled: enabled)
         reply(true)
     }
 

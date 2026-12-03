@@ -59,8 +59,9 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     override func startFilter(completionHandler: @escaping (Error?) -> Void) {
         if let saved = Self.loadConfiguration() { engine = RuleEngine(saved) }
         let server = IPCServer.shared
-        server.onConfiguration = { [weak self] config in self?.apply(config) }
-        server.onEnabled = { [weak self] on in self?.lock.withLock { self?.enabled = on } }
+        // After the saved copy, so settings the app sent before the filter started win over it.
+        server.control.attach(onConfiguration: { [weak self] config in self?.apply(config) },
+                              onEnabled: { [weak self] on in self?.lock.withLock { self?.enabled = on } })
         server.onResolve = { [weak self] id, allow, origin in self?.resolve(id, allow: allow, origin: origin) }
         server.isEnabled = { [weak self] in self?.lock.withLock { self?.enabled ?? true } ?? true }
         server.waitingAlerts = { [weak self] in
