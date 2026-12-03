@@ -126,11 +126,23 @@ import Testing
             copy.signing = signing
             #expect(!rule.matches(copy), "\(signing)")
         }
-        // A rule without a team (an app picked from disk) still needs a signature that validates.
+        // Every Developer ID signature names a team, so a rule without one is for Apple's own software: it needs
+        // Apple's signature, and another developer claiming the bundle identifier does not inherit it.
         let teamless = AppRef(name: "Slack", bundleID: "com.example.chat")
-        #expect(teamless.matches(slack))
+        #expect(!teamless.matches(slack))
         copy.signing = CodeSigning(kind: .unsigned)
         #expect(!teamless.matches(copy))
+    }
+
+    @Test func anAppleAppsRuleNeedsApplesSignature() {
+        let safari = AppIdentity(name: "Safari", bundleID: "com.apple.Safari", path: "/Applications/Safari.app/Contents/MacOS/Safari",
+                                 signing: .apple)
+        let rule = safari.ref()
+        #expect(rule.teamID == nil && rule.identifyBy == .signature && rule.matches(safari))
+        var impostor = safari
+        impostor.path = "/Users/me/Downloads/Safari.app/Contents/MacOS/Safari"
+        impostor.signing = .developer("Somebody", team: "EVIL123456")
+        #expect(!rule.matches(impostor))
     }
 
     @Test func cidrV4() throws {

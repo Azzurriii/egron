@@ -66,9 +66,13 @@ public struct RuleEngine: Sendable {
     public let configuration: Configuration
     private let activeGroupIDs: Set<UUID>
     private let blocklistIndex: BlocklistIndex
+    /// The list versions `blocklistIndex` was built from, in order, so a later engine can reuse it.
+    private let indexedLists: [BlocklistVersion]
     private let blocklistNames: [UUID: String]
 
-    public init(_ configuration: Configuration) {
+    /// - Parameter previous: An engine whose blocklist index is reused when the active lists are the same versions,
+    ///   so a rule change does not rebuild an index of hundreds of thousands of entries.
+    public init(_ configuration: Configuration, reusing previous: RuleEngine? = nil) {
         self.configuration = configuration
         let profile = configuration.profile
         self.activeGroupIDs = Set(configuration.groups.filter { g in
@@ -77,8 +81,14 @@ public struct RuleEngine: Sendable {
         let activeLists = configuration.blocklists.filter { l in
             l.isEnabled && (profile == nil || profile!.enabledBlocklistIDs.contains(l.id))
         }
-        self.blocklistIndex = BlocklistIndex(lists: activeLists)
-        self.blocklistNames = Dictionary(uniqueKeysWithValues: configuration.blocklists.map { ($0.id, $0.name) })
+        let versions = activeLists.map(\.version)
+        if let previous, previous.indexedLists == versions {
+            self.blocklistIndex = previous.blocklistIndex
+        } else {
+            self.blocklistIndex = BlocklistIndex(lists: activeLists)
+        }
+        self.indexedLists = versions
+        self.blocklistNames = Dictionary(configuration.blocklists.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     }
 
     public init(rules: [Rule] = [], groups: [RuleGroup] = [], blocklists: [Blocklist] = [], appGroups: [AppGroup] = [],

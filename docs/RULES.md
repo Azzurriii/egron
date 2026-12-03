@@ -7,8 +7,19 @@ Order of rules in a list never matters.
 A rule is considered only if all of these hold:
 1. the rule is enabled and its group is enabled;
 2. its group is enabled in the **active profile** (no active profile = every enabled group applies);
-3. it is not expired (`RuleLifetime.until(date)` in the past is skipped; `untilQuit` / `untilRestart` rules are removed by `AppModel`);
+3. it is not expired (`RuleLifetime.until(date)` in the past is skipped; `untilQuit` / `untilRestart` rules are removed by `AppModel`:
+   an `untilQuit` rule ends when the app's last watched process exits, command-line tools included (`ProcessExitWatcher`));
 4. all of its conditions match: app (signature or path, app group, or Apple services), server (host, domain, CIDR/IP), port, protocol (QUIC counts as UDP), direction, interface.
+
+App by signature: the bundle identifier must match **and** the running code's signature must validate and belong to the rule's
+team. A rule without a team is for Apple's own software (Apple platform code has no team identifier), so it needs Apple's signature;
+another developer's app claiming `com.apple.Safari` does not inherit Safari's rules. The filter checks the running process named by
+the flow's audit token, not the file now at its path.
+
+Host names: the name a process connects by, and answers it gets from its own DNS server, are claims. Only the system resolver's
+answers are evidence (`HostAttribution`). When evidence contradicts a claim (the name resolved, but not to this address) or names the
+address differently, the connection is judged both ways and the stricter verdict (deny, then ask, then allow) wins. A claim nothing
+contradicts is used as is, so host rules keep working with encrypted system DNS.
 
 Domain matching: `slack.com` matches `slack.com` and `a.b.slack.com`, never `notslack.com`. Names are lowercased, trailing dot ignored.
 CIDR works for IPv4 and IPv6 (IPv4-mapped IPv6 is normalised to IPv4; v4 never matches a v6 range). Hostname-only requests cannot match address rules.
@@ -35,8 +46,8 @@ at the specificity of the entry (`host`/IP = host rank, `*.domain` = domain rank
 the code signature validates as Apple system software (`CodeSigning.Kind.appleSystem`) **and** the executable is under
 `/usr/libexec`, `/usr/sbin`, `/System/Library` or `/Library/Apple` (also inside the OS cryptex). Excluded even when Apple signed:
 anything in an `Applications` folder (Safari, Mail, Messages, their widgets), `/usr/bin`, `/bin` and `/sbin` tools (`curl`, `ssh`,
-interpreters), Safari's cryptex (`Cryptexes/App`), WebKit's networking process (it carries web traffic for every app) and
-`/Library/Developer` (Simulator runtimes). An ad hoc or unsigned binary at a system path never matches.
+interpreters), Safari's cryptex (`Cryptexes/App`), WebKit's networking process (it carries web traffic for every app),
+`nsurlsessiond` (it runs background transfers for any app) and `/Library/Developer` (Simulator runtimes). An ad hoc or unsigned binary at a system path never matches.
 
 New installs get a built-in group **Apple Services** (fixed id `AppleServices.groupID`) with one rule,
 `Allow Apple services → any server`, outgoing only, enabled in every profile. It is an ordinary group and rule: it can be turned off,

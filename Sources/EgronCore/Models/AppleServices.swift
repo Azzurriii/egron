@@ -12,6 +12,8 @@ import Foundation
 /// * servers and relays that connect out on behalf of someone else (`sshd`, `httpd`, postfix, `slapd`, `ftp-proxy`),
 /// * Safari's own cryptex (`Cryptexes/App`),
 /// * WebKit's networking process, which carries the traffic of Safari and of every app that shows web content,
+/// * `nsurlsessiond`, which runs background downloads and uploads for any app (otherwise an app denied everything could
+///   still send data through a background `URLSession`),
 /// * developer tools and Simulator runtimes (`/Library/Developer`).
 /// Those still follow the operating mode like any other software.
 public enum AppleServices {
@@ -28,7 +30,7 @@ public enum AppleServices {
                                     "/usr/libexec/postfix/", "/usr/libexec/apache2/"]
     static let excludedExecutables: Set<String> = ["sshd", "sshd-session", "sshd-auth", "sftp-server", "ssh-keysign", "httpd",
                                                    "httpd-wrapper", "apachectl", "sendmail", "postfix", "ftp-proxy", "tftpd",
-                                                   "slapd", "qlmanage"]
+                                                   "slapd", "qlmanage", "nsurlsessiond"]
 
     public static func contains(_ app: AppIdentity) -> Bool {
         guard app.signing.kind == .appleSystem else { return false }

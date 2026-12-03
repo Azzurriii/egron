@@ -26,7 +26,9 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     private var started = false
     private var activated = false
     private var wantsEnabled = true
-    private var lastConfiguration: Data?
+    private var lastConfiguration: FilterConfiguration?
+    /// Which blocklist contents the extension was sent on the current connection.
+    private var shipping = BlocklistShipping()
     private var reconnectDelay: TimeInterval = 1
 
     override init() {
@@ -89,10 +91,27 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     }
 
     func apply(configuration: FilterConfiguration) async {
-        guard let data = FilterIPC.encode(configuration) else { return }
         queue.async {
-            self.lastConfiguration = data
-            self.proxy()?.apply(configuration: data) { _ in }
+            self.lastConfiguration = configuration
+            self.sendConfiguration()
+        }
+    }
+
+    /// Sends the latest configuration, with only the blocklist contents the extension has not been sent. Call on `queue`.
+    private func sendConfiguration(retrying: Bool = true) {
+        guard let configuration = lastConfiguration, let provider = proxy() else { return }
+        guard let data = FilterIPC.encode(shipping.update(for: configuration)) else { return }
+        provider.apply(configuration: data) { [weak self, log] accepted in
+            guard !accepted, let backend = self else { return }
+            guard retrying else {
+                log.error("the filter extension rejected the configuration")
+                return
+            }
+            // The extension is missing a list (it was reinstalled, or its files were removed): send every list again.
+            backend.queue.async {
+                backend.shipping.reset()
+                backend.sendConfiguration(retrying: false)
+            }
         }
     }
 
@@ -215,7 +234,9 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
 
     private func registered() {
         reconnectDelay = 1
-        if let data = lastConfiguration { proxy()?.apply(configuration: data) { _ in } }
+        // A new connection may reach a new extension process: it gets every list again.
+        shipping.reset()
+        sendConfiguration()
         proxy()?.setEnabled(wantsEnabled) { _ in }
         status.yield(wantsEnabled ? .active : .off)
     }

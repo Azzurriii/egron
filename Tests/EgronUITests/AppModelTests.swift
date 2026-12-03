@@ -188,6 +188,65 @@ struct NoLoginItem: LoginItemControlling {
         #expect(other.rules.count == 2)
     }
 
+    @Test func replaceImportKeepsEveryProfilesRulesWorking() throws {
+        let source = AppModel.preview
+        _ = source.addGroup(name: "Work")
+        source.addRule(Rule(action: .deny, condition: RuleCondition(server: .host("ads.example")), groupID: source.defaultGroup!.id))
+        let data = try source.exportRulesJSON()
+
+        let m = AppModel.preview
+        let office = m.addProfile(name: "Office")
+        let kept = m.defaultGroup!
+        try m.importRules(from: data, mode: .replace)
+        let imported = Set(m.groups.map(\.id))
+        #expect(!imported.contains(kept.id))
+        for profile in m.profiles { #expect(profile.enabledGroupIDs == imported, "\(profile.name)") }
+
+        // A group kept by id keeps each profile's own choice.
+        var officeNow = m.profiles.first { $0.id == office.id }!
+        let work = m.groups.first { $0.name == "Work" }!
+        officeNow.enabledGroupIDs.remove(work.id)
+        m.updateProfile(officeNow)
+        try m.importRules(from: data, mode: .replace)
+        #expect(m.profiles.first { $0.id == office.id }!.enabledGroupIDs == imported.subtracting([work.id]))
+        #expect(m.activeProfile!.enabledGroupIDs == imported)
+    }
+
+    @Test func untilQuitRulesForCommandLineToolsEndWhenTheProcessExits() async throws {
+        let m = AppModel.preview
+        m.exitWatcher = ProcessExitWatcher { [weak m] appID in Task { @MainActor in m?.appDidQuit(appID: appID) } }
+        let tool = AppIdentity(name: "sleep", path: "/bin/sleep", signing: .apple)
+        let alert = PendingAlert(app: tool, endpoint: Endpoint(host: "api.example", ip: "203.0.113.1", port: 443, transport: .tcp))
+        await m.resolveAlert(alert, decision: AlertDecision(action: .allow, remember: .untilQuit))
+        #expect(m.rules.count == 1)
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        process.arguments = ["0.2"]
+        try process.run()
+        var flow = T.flow(tool, host: "api.example", ip: "203.0.113.1")
+        flow.pid = process.processIdentifier
+        m.handle(.opened(flow))
+        for _ in 0..<50 where !m.rules.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(m.rules.isEmpty)
+    }
+
+    @Test func denyUntilQuitRulesEndToo() async throws {
+        let m = AppModel.preview
+        m.exitWatcher = ProcessExitWatcher { [weak m] appID in Task { @MainActor in m?.appDidQuit(appID: appID) } }
+        let tool = AppIdentity(name: "sleep", path: "/bin/sleep", signing: .apple)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        process.arguments = ["0.3"]
+        try process.run()
+        let alert = PendingAlert(app: tool, endpoint: Endpoint(host: "api.example", ip: "203.0.113.1", port: 443, transport: .tcp),
+                                 pid: process.processIdentifier)
+        await m.resolveAlert(alert, decision: AlertDecision(action: .deny, remember: .untilQuit))
+        #expect(m.rules.count == 1 && m.rules[0].action == .deny)
+        for _ in 0..<50 where !m.rules.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(m.rules.isEmpty)
+    }
+
     @Test func untilQuitRulesGoWhenTheAppQuits() async {
         let m = AppModel.preview
         let alert = PendingAlert(app: T.slack, endpoint: Endpoint(host: "wss.chat.example", ip: "203.0.113.1", port: 443, transport: .tcp))

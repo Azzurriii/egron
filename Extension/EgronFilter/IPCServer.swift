@@ -11,19 +11,26 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
     private let log = Logger(subsystem: FilterIPC.extensionBundleID, category: "ipc")
     private let queue = DispatchQueue(label: FilterIPC.extensionBundleID + ".ipc")
     private var listener: NSXPCListener?
-    private var connection: NSXPCConnection?
+    private var connection: NSXPCConnection? {
+        didSet { clientLock.withLock { clientConnected = connection != nil } }
+    }
+    /// Mirrors `connection != nil` for the flow path, which must not wait behind the IPC queue.
+    private let clientLock = NSLock()
+    private var clientConnected = false
     private var buffer: [FilterIPC.Event] = []
     private var flushScheduled = false
     private static let bufferLimit = 5_000
 
     /// Configuration and on/off state from the app, held until `startFilter` attaches to it.
     let control = FilterControlInbox()
+    /// Blocklist entries by list, which configuration updates refer to instead of carrying them every time.
+    let blocklists = BlocklistContentStore(directory: FilterDataProvider.storageDirectory?.appendingPathComponent("blocklists", isDirectory: true))
     var onResolve: (@Sendable (UUID, Bool, AlertDecision.Origin) -> Void)?
     var isEnabled: (@Sendable () -> Bool)?
     /// The alerts whose connections are still held, oldest first.
     var waitingAlerts: (@Sendable () -> [PendingAlert])?
 
-    var hasClient: Bool { queue.sync { connection != nil } }
+    var hasClient: Bool { clientLock.withLock { clientConnected } }
 
     func start() {
         guard let teamID = Self.teamID else {
@@ -81,7 +88,8 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
 
     func send(_ event: FilterIPC.Event) {
         queue.async { [self] in
-            if self.buffer.count >= Self.bufferLimit { self.buffer.removeFirst(self.buffer.count - Self.bufferLimit + 1) }
+            // Drop the oldest quarter at once: shifting the array for every event would cost a full copy each time.
+            if self.buffer.count >= Self.bufferLimit { self.buffer.removeFirst(self.buffer.count - Self.bufferLimit * 3 / 4) }
             self.buffer.append(event)
             guard !self.flushScheduled else { return }
             self.flushScheduled = true
@@ -112,7 +120,12 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
     }
 
     func apply(configuration: Data, reply: @escaping @Sendable (Bool) -> Void) {
-        guard let config = FilterIPC.decode(FilterConfiguration.self, from: configuration) else { reply(false); return }
+        guard let update = FilterIPC.decode(ConfigurationUpdate.self, from: configuration) else { reply(false); return }
+        guard let config = blocklists.merge(update) else {
+            log.error("configuration refers to a blocklist this extension does not have; asking for every list")
+            reply(false)
+            return
+        }
         control.receive(config)
         reply(true)
     }
