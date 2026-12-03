@@ -2,10 +2,9 @@ import SwiftUI
 import AppKit
 import EgronCore
 
-/// The floating alert card for the current pending connection; it draws its own glass surface and shadow.
+/// The alert card for the current pending connection. The panel window draws the surface, corners and shadow.
 struct ConnectionAlertView: View {
-    /// Clear space around the card, so the panel has room for the card's shadow.
-    static let shadowMargin: CGFloat = 40
+    static let cardWidth: CGFloat = 464
 
     @Environment(AppModel.self) private var model
     var onCardSize: (CGSize) -> Void = { _ in }
@@ -17,7 +16,6 @@ struct ConnectionAlertView: View {
                 .id(alert.id)
                 // Measure the ideal height, whatever the window's current height.
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(Self.shadowMargin)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { onCardSize($0) }
         }
     }
@@ -95,8 +93,7 @@ private struct AlertCard: View {
             footer
         }
         .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 20)
-        .frame(width: 464)
-        .floatingGlass(cornerRadius: 26, liftedShadow: true)
+        .frame(width: ConnectionAlertView.cardWidth)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("New connection alert")
     }
@@ -122,6 +119,8 @@ private struct AlertCard: View {
                 answerAllMenu
             }
         }
+        .contentShape(Rectangle())
+        .gesture(WindowDragGesture())
     }
 
     private var answerAllMenu: some View {
@@ -167,6 +166,8 @@ private struct AlertCard: View {
             }
             Spacer(minLength: 0)
         }
+        .contentShape(Rectangle())
+        .gesture(WindowDragGesture())
     }
 
     // MARK: - Details

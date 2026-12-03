@@ -69,32 +69,42 @@ public final class AlertPanelController {
         })
         let host = NSHostingController(rootView: view.environment(model))
         host.sizingOptions = []
-        // The window server honours `.nonactivatingPanel` only when given at creation.
-        let p = AlertPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
+        // A titled window, with its title and buttons hidden, gets macOS's own rounded corners, shadow and
+        // background. The window server honours `.nonactivatingPanel` only when given at creation.
+        let p = AlertPanel(contentRect: .zero, styleMask: [.titled, .nonactivatingPanel, .fullSizeContentView],
                            backing: .buffered, defer: true)
         p.contentViewController = host
+        p.title = "Egron connection alert"
+        p.titleVisibility = .hidden
+        p.titlebarAppearsTransparent = true
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            p.standardWindowButton(button)?.isHidden = true
+        }
         p.isFloatingPanel = true
         p.level = .floating
         p.hidesOnDeactivate = false
         p.isReleasedWhenClosed = false
         p.becomesKeyOnlyIfNeeded = false
-        p.isOpaque = false
-        p.backgroundColor = .clear
-        // The card draws its own shadow. A window shadow and rim would follow the panel's rectangle, not the rounded card.
-        p.hasShadow = false
         p.isMovableByWindowBackground = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         p.setAccessibilityLabel("Egron connection alert")
+        // Posted synchronously, so `isPlacing` tells the controller's own moves from the user's. The next alert opens where they left it.
+        NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: p, queue: nil) { [weak p] _ in
+            MainActor.assumeIsolated {
+                guard let p, !p.isPlacing else { return }
+                p.userMovedTopLeft = NSPoint(x: p.frame.minX, y: p.frame.maxY)
+            }
+        }
         panel = p
         return p
     }
 
     private func position(_ p: AlertPanel) {
-        if let moved = p.userMovedTopLeft { p.setFrameTopLeftPoint(moved); return }
+        if let moved = p.userMovedTopLeft { p.place { p.setFrameTopLeftPoint(moved) }; return }
         // Placed like a question, not a notification: centred on the pointer's screen, in its upper part.
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main ?? NSScreen.screens.first else { return }
-        p.setFrameTopLeftPoint(Self.alertTopLeft(size: p.frame.size, in: screen.visibleFrame))
+        p.place { p.setFrameTopLeftPoint(Self.alertTopLeft(size: p.frame.size, in: screen.visibleFrame)) }
     }
 
     /// Keeps the top edge so "Show details" grows downward. An empty size is ignored: the panel is about to hide.
@@ -109,7 +119,7 @@ public final class AlertPanelController {
         let top = p.frame.maxY
         var frame = p.frameRect(forContentRect: NSRect(origin: content.origin, size: size))
         frame.origin.y = top - frame.height
-        p.setFrame(frame, display: true)
+        p.place { p.setFrame(frame, display: true) }
     }
 
     /// Top-left corner for a panel of `size`: horizontally centred, three tenths of the free height from the top.
@@ -119,16 +129,17 @@ public final class AlertPanelController {
     }
 }
 
-/// Borderless panel that can become key without activating the app; remembers where the user dragged it.
+/// Panel that can become key without activating the app; remembers where the user dragged it.
 final class AlertPanel: NSPanel {
-    var isMoving = false
+    /// True while the controller itself moves the panel, so only the user's moves are remembered.
+    private(set) var isPlacing = false
     var userMovedTopLeft: NSPoint?
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
-    override func mouseDragged(with event: NSEvent) { isMoving = true; super.mouseDragged(with: event) }
-    override func mouseUp(with event: NSEvent) {
-        if isMoving { userMovedTopLeft = NSPoint(x: frame.minX, y: frame.maxY); isMoving = false }
-        super.mouseUp(with: event)
+    func place(_ move: () -> Void) {
+        isPlacing = true
+        defer { isPlacing = false }
+        move()
     }
 }

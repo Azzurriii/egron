@@ -5,7 +5,6 @@ import EgronCore
 @testable import EgronUI
 
 /// The alert card is 464 pt wide whatever the host name is, and none of its controls may reach past it.
-/// The hosted view is the card plus the clear margin that holds its shadow.
 @MainActor
 @Suite("Alert layout") struct AlertLayoutTests {
     nonisolated static let longHost = "gcs-eu-00002-of-00403.europe-west4-a.content-storage-upload.googleapis.com"
@@ -36,11 +35,11 @@ import EgronCore
         ((view as? NSControl).map { [$0] } ?? []) + view.subviews.flatMap(controls(in:))
     }
 
-    static let panelWidth = 464 + 2 * ConnectionAlertView.shadowMargin
+    static let panelWidth = ConnectionAlertView.cardWidth
 
     /// How far any control reaches past the left or right edge of the card, in points.
     private func overflow(of view: NSView) -> CGFloat {
-        let card = view.bounds.insetBy(dx: ConnectionAlertView.shadowMargin, dy: 0)
+        let card = view.bounds
         return controls(in: view).map { control in
             let frame = control.convert(control.bounds, to: view)
             return max(card.minX - frame.minX, frame.maxX - card.maxX, 0)
