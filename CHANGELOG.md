@@ -2,6 +2,23 @@
 
 All notable changes to Egron. Each version links to its GitHub release, where the DMG and checksums live.
 
+## [1.4.1] - 2026-12-03
+
+### Fixed
+
+- **Filter stuck in "Monitoring only" after an update.** During an in-place update macOS starts the new filter
+  extension while the old one still holds its message service, and the new one never gets it until the Mac
+  restarts. Rules, mode changes and alerts then never reached the filter. The service name now carries the build
+  number, so old and new builds never compete for it. **If you are on 1.4, restart your Mac once after updating.**
+
+### Changed
+
+- Country flags are flat artwork from [flag-icons](https://github.com/lipis/flag-icons) instead of emoji, on the Map,
+  in the Network Monitor and on the Traffic screen.
+- Settings: About and the Egron Pro sheet show the app icon, and the notes under each section are shorter.
+- Inspector actions are regrouped: Allow All and Deny All form one control, with New Rule and Show Related as quiet
+  buttons below.
+
 ## [1.4] - 2026-12-03
 
 ### Added
@@ -45,6 +62,7 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 - System DHCP is always allowed, so the filter cannot block IPv4 addressing.
 - UDP replies from recently contacted servers count as outgoing, not incoming.
 
+[1.4.1]: https://github.com/Azzurriii/egron/compare/v1.4...v1.4.1
 [1.4]: https://github.com/Azzurriii/egron/compare/v1.3...v1.4
 [1.3]: https://github.com/Azzurriii/egron/releases/tag/v1.3
 [1.2]: https://github.com/Azzurriii/egron/releases/tag/v1.2
