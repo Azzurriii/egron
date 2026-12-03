@@ -243,6 +243,15 @@ private final class Flag: @unchecked Sendable {
         #expect(!AlertPanelController.takesKeyboard(appIsActive: false, typingInOwnTextField: false))
     }
 
+    @Test func aClosedAlertPanelReturnsOnlyForANewAlert() {
+        let a = UUID(), b = UUID(), c = UUID()
+        #expect(AlertPanelController.reopens(waiting: [a], closed: []))
+        // The alerts the user closed it on, or what is left of them after some time out, keep it closed.
+        #expect(!AlertPanelController.reopens(waiting: [a, b], closed: [a, b]))
+        #expect(!AlertPanelController.reopens(waiting: [b], closed: [a, b]))
+        #expect(AlertPanelController.reopens(waiting: [a, b, c], closed: [a, b]))
+    }
+
     @Test func theAlertIsCentredInTheUpperPartOfTheScreen() {
         let visible = NSRect(x: 100, y: 50, width: 1600, height: 1000)
         let size = NSSize(width: 464, height: 520)

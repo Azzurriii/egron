@@ -7,13 +7,16 @@ struct ConnectionAlertView: View {
     static let cardWidth: CGFloat = 464
 
     @Environment(AppModel.self) private var model
+    var titlebar = AlertTitlebar.standard
     var onCardSize: (CGSize) -> Void = { _ in }
 
     var body: some View {
         if let alert = model.currentAlert {
             // `.id` gives every alert fresh scope controls and a collapsed details section.
-            AlertCard(alert: alert, settings: model.settings)
+            AlertCard(alert: alert, settings: model.settings, titlebar: titlebar)
                 .id(alert.id)
+                // The header shares the title bar's row with the window buttons.
+                .ignoresSafeArea()
                 // Measure the ideal height, whatever the window's current height.
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { onCardSize($0) }
@@ -21,9 +24,19 @@ struct ConnectionAlertView: View {
     }
 }
 
+/// Where the panel's title bar and window buttons are, so the header can sit beside the buttons.
+struct AlertTitlebar: Equatable {
+    var height: CGFloat
+    /// Right edge of the last window button, from the window's left edge.
+    var buttonsMaxX: CGFloat
+
+    static let standard = AlertTitlebar(height: 32, buttonsMaxX: 69)
+}
+
 private struct AlertCard: View {
     @Environment(AppModel.self) private var model
     let alert: PendingAlert
+    let titlebar: AlertTitlebar
 
     @State private var serverScope: AlertDecision.ServerScope
     @State private var portScope: AlertDecision.PortScope = .one
@@ -34,8 +47,9 @@ private struct AlertCard: View {
     /// ⏎ and ⌘D answer only after a short delay, so a key held for another app cannot answer the alert.
     @State private var keyboardArmed = false
 
-    init(alert: PendingAlert, settings: AppSettings) {
+    init(alert: PendingAlert, settings: AppSettings, titlebar: AlertTitlebar) {
         self.alert = alert
+        self.titlebar = titlebar
         let options = Self.serverScopes(for: alert)
         _serverScope = State(initialValue: options.contains(settings.defaultAlertScope) ? settings.defaultAlertScope : (options.first ?? .any))
         _remember = State(initialValue: settings.defaultAlertRemember)
@@ -92,7 +106,7 @@ private struct AlertCard: View {
             scopeControls
             footer
         }
-        .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 20)
+        .padding(.horizontal, 20).padding(.bottom, 20)
         .frame(width: ConnectionAlertView.cardWidth)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("New connection alert")
@@ -102,9 +116,9 @@ private struct AlertCard: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            EgronMarkView(height: 12)
+            EgronAppIcon(size: 18)
             Text("Egron: new connection").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            Spacer()
+            Spacer(minLength: 0)
             if model.pendingAlerts.count > 1 {
                 HStack(spacing: 4) {
                     Button { model.showPreviousAlert() } label: { Image(systemName: "chevron.left") }
@@ -119,6 +133,9 @@ private struct AlertCard: View {
                 answerAllMenu
             }
         }
+        .frame(height: titlebar.height)
+        // Clear of the window buttons; the card's own leading padding is 20.
+        .padding(.leading, max(0, titlebar.buttonsMaxX + 12 - 20))
         .contentShape(Rectangle())
         .gesture(WindowDragGesture())
     }
