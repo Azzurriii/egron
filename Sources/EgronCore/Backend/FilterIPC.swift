@@ -18,8 +18,14 @@ public enum FilterIPC {
     /// How long the extension holds a connection for an answer before it denies it.
     public static let alertTimeout: TimeInterval = 120
 
-    /// System extension Mach service names must be prefixed with an app group of the extension.
-    public static func machServiceName(teamID: String) -> String { "\(teamID).\(extensionBundleID)" }
+    /// The extension's Mach service, read from `NetworkExtension.NEMachServiceName` in its Info.plist.
+    ///
+    /// The name ends in the build number. During an in-place upgrade launchd loads the new extension while the old
+    /// one still owns its service, and a name shared by both builds is then never registered for the new one until
+    /// the Mac restarts. It must stay prefixed with an app group of the extension.
+    public static func machServiceName(extensionInfo info: [String: Any]?) -> String? {
+        ((info?["NetworkExtension"] as? [String: Any])?["NEMachServiceName"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+    }
 
     /// Something the extension tells the app.
     public enum Event: Sendable, Codable {

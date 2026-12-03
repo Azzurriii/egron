@@ -38,10 +38,14 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     }
 
     /// True when this build embeds the filter extension (Xcode builds do, SwiftPM builds do not).
-    static var extensionIsEmbedded: Bool {
-        let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/SystemExtensions/\(FilterIPC.extensionBundleID).systemextension")
-        return FileManager.default.fileExists(atPath: url.path)
+    static var extensionIsEmbedded: Bool { FileManager.default.fileExists(atPath: embeddedExtensionURL.path) }
+
+    private static var embeddedExtensionURL: URL {
+        Bundle.main.bundleURL.appendingPathComponent("Contents/Library/SystemExtensions/\(FilterIPC.extensionBundleID).systemextension")
     }
+
+    /// The Mach service of the extension this build embeds, which is the one the system runs after activation.
+    static let machServiceName: String? = FilterIPC.machServiceName(extensionInfo: Bundle(url: embeddedExtensionURL)?.infoDictionary)
 
     /// Team identifier this app is signed with (`nil` for ad-hoc builds).
     static let teamID: String? = {
@@ -170,8 +174,12 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
 
     private func connect() {
         guard started, let teamID = Self.teamID else { return }
+        guard let name = Self.machServiceName else {
+            status.yield(.unavailable(reason: "The filter extension in this build has no service name"))
+            return
+        }
         connection?.invalidate()
-        let c = NSXPCConnection(machServiceName: FilterIPC.machServiceName(teamID: teamID), options: [])
+        let c = NSXPCConnection(machServiceName: name, options: [])
         c.remoteObjectInterface = NSXPCInterface(with: FilterProviderXPC.self)
         c.exportedInterface = NSXPCInterface(with: FilterAppXPC.self)
         c.exportedObject = self

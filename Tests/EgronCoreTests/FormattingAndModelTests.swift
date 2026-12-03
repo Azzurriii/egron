@@ -138,3 +138,16 @@ import Testing
         #expect(v.action == .deny && v.matchedRuleID == rule.id)
     }
 }
+
+@Suite("Filter IPC") struct FilterIPCTests {
+    @Test func machServiceNameComesFromTheExtensionInfoPlist() {
+        let info: [String: Any] = ["NetworkExtension": ["NEMachServiceName": "TEAM.io.egron.app.filter.v6"]]
+        #expect(FilterIPC.machServiceName(extensionInfo: info) == "TEAM.io.egron.app.filter.v6")
+    }
+
+    @Test func missingOrEmptyMachServiceNameIsNil() {
+        #expect(FilterIPC.machServiceName(extensionInfo: nil) == nil)
+        #expect(FilterIPC.machServiceName(extensionInfo: ["NetworkExtension": [String: Any]()]) == nil)
+        #expect(FilterIPC.machServiceName(extensionInfo: ["NetworkExtension": ["NEMachServiceName": ""]]) == nil)
+    }
+}

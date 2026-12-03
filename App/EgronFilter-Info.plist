@@ -16,7 +16,7 @@
 	<key>NSSystemExtensionUsageDescription</key><string>Egron filters network connections on this Mac according to your rules.</string>
 	<key>NetworkExtension</key>
 	<dict>
-		<key>NEMachServiceName</key><string>$(TeamIdentifierPrefix)$(EGRON_BUNDLE_PREFIX).app.filter</string>
+		<key>NEMachServiceName</key><string>$(TeamIdentifierPrefix)$(EGRON_BUNDLE_PREFIX).app.filter.v$(CURRENT_PROJECT_VERSION)</string>
 		<key>NEProviderClasses</key>
 		<dict>
 			<key>com.apple.networkextension.filter-data</key><string>$(PRODUCT_MODULE_NAME).FilterDataProvider</string>

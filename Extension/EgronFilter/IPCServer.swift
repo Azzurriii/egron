@@ -30,7 +30,11 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
             log.error("No team identifier in the extension's signature; IPC disabled")
             return
         }
-        let listener = NSXPCListener(machServiceName: FilterIPC.machServiceName(teamID: teamID))
+        guard let name = FilterIPC.machServiceName(extensionInfo: Bundle.main.infoDictionary) else {
+            log.error("No NEMachServiceName in the extension's Info.plist; IPC disabled")
+            return
+        }
+        let listener = NSXPCListener(machServiceName: name)
         listener.delegate = self
         listener.setConnectionCodeSigningRequirement(
             "anchor apple generic and identifier \"\(FilterIPC.appBundleID)\" and certificate leaf[subject.OU] = \"\(teamID)\"")
