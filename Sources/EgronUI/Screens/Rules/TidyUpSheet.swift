@@ -36,7 +36,7 @@ struct TidyUpSheet: View {
                     .frame(maxHeight: .infinity)
             } else {
                 List {
-                    ForEach([RuleSuggestionKind.redundant, .appMissing, .unused], id: \.self) { kind in
+                    ForEach([RuleSuggestionKind.programChanged, .redundant, .appMissing, .unused], id: \.self) { kind in
                         let items = all.filter { $0.kind == kind }
                         if !items.isEmpty {
                             Section {
@@ -95,6 +95,7 @@ struct TidyUpSheet: View {
         case .redundant: "Redundant (\(count))"
         case .appMissing: "App no longer installed (\(count))"
         case .unused: "Unused for 90 days (\(count))"
+        case .programChanged: "Program changed (\(count))"
         }
     }
 
@@ -107,6 +108,10 @@ struct TidyUpSheet: View {
         case .unused:
             guard let last = r.lastMatchedAt else { return "No connection has ever matched this rule." }
             return "No connection has matched since \(Formatting.shortDate(last)). Matched \(Formatting.count(r.matchCount)) times in total."
+        case .programChanged:
+            let name: String
+            if case .app(let ref) = r.condition.app { name = "“\(ref.name)”" } else { name = "The program" }
+            return "\(name) at this path is different code than when the rule was made, so the rule doesn’t apply to it. Update the rule only if you trust the new version."
         }
     }
 
@@ -124,6 +129,7 @@ struct TidyUpSheet: View {
             }
             Spacer(minLength: Theme.Spacing.s)
             Button("Show") { onReveal(r.id); dismiss() }.controlSize(.small)
+            if kind == .programChanged { Button("Update Rule") { model.repinRuleToProgramOnDisk(r.id) }.controlSize(.small) }
             if r.isEnabled { Button("Turn Off") { model.setRuleEnabled(r.id, false) }.controlSize(.small) }
             Button("Delete…", role: .destructive) { singleDelete = r }.controlSize(.small)
         }

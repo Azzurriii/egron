@@ -133,6 +133,7 @@ struct SettingsScreen: View {
                 ForEach(OperatingMode.allCases) { Text($0.title).tag($0) }
             }
             Toggle("Filter connections", isOn: Binding(get: { model.filterEnabled }, set: { model.setFilterEnabled($0) }))
+            pauseRow
             Toggle("Switch profiles automatically", isOn: setting(\.switchProfilesAutomatically))
             Toggle("Show menu bar icon", isOn: setting(\.showMenuBarIcon))
             Toggle("Open Egron at login", isOn: setting(\.launchAtLogin))
@@ -145,6 +146,19 @@ struct SettingsScreen: View {
             Text("General")
         } footer: {
             Text(model.mode.summary)
+        }
+    }
+
+    @ViewBuilder private var pauseRow: some View {
+        if let pause = model.pause {
+            LabeledContent {
+                PauseControl()
+            } label: {
+                Text("Protection is paused")
+                PauseTimeLeft(pause: pause)
+            }
+        } else {
+            LabeledContent("Pause protection") { PauseControl() }
         }
     }
 

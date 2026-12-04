@@ -21,7 +21,7 @@ enum ActionFilter: String, CaseIterable, Identifiable {
 }
 
 enum QuickFilter: String, CaseIterable, Identifiable {
-    case none, suggestions, disabled, temporary
+    case none, suggestions, disabled, temporary, priority
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -29,6 +29,7 @@ enum QuickFilter: String, CaseIterable, Identifiable {
         case .suggestions: "With Tidy Up Suggestions"
         case .disabled: "Turned Off"
         case .temporary: "Temporary (Has an Expiry)"
+        case .priority: "Priority Rules"
         }
     }
     var symbolName: String {
@@ -37,6 +38,7 @@ enum QuickFilter: String, CaseIterable, Identifiable {
         case .suggestions: "wand.and.sparkles"
         case .disabled: "poweroff"
         case .temporary: "clock"
+        case .priority: "arrow.up.to.line"
         }
     }
 }

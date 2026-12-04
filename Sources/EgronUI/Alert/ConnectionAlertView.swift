@@ -102,6 +102,7 @@ private struct AlertCard: View {
         VStack(alignment: .leading, spacing: 14) {
             header
             subject
+            changedProgramWarning
             detailsCard
             scopeControls
             footer
@@ -185,6 +186,22 @@ private struct AlertCard: View {
         }
         .contentShape(Rectangle())
         .gesture(WindowDragGesture())
+    }
+
+    // MARK: - Changed program
+
+    @ViewBuilder private var changedProgramWarning: some View {
+        if !model.changedProgramRules(for: alert.app).isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.attention).accessibilityHidden(true)
+                Text("This program changed since your rule for it was made. Allow trusts the new version.")
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(Theme.attention.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .accessibilityElement(children: .combine)
+        }
     }
 
     // MARK: - Details

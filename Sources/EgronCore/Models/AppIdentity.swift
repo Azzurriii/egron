@@ -6,9 +6,12 @@ public struct CodeSigning: Sendable, Codable, Hashable {
     public var kind: Kind
     public var signerName: String?
     public var teamID: String?
+    /// The code directory hash (hex) of the code that ran, when it is signed (ad hoc included). For a connection it
+    /// is the kernel's value for the running process; for a file, the value for this Mac's architecture.
+    public var cdhash: String?
 
-    public init(kind: Kind, signerName: String? = nil, teamID: String? = nil) {
-        self.kind = kind; self.signerName = signerName; self.teamID = teamID
+    public init(kind: Kind, signerName: String? = nil, teamID: String? = nil, cdhash: String? = nil) {
+        self.kind = kind; self.signerName = signerName; self.teamID = teamID; self.cdhash = cdhash
     }
 
     public static let apple = CodeSigning(kind: .appleSystem)
@@ -57,9 +60,11 @@ public struct AppIdentity: Sendable, Codable, Hashable, Identifiable {
         self.groupNames = groupNames
     }
 
+    /// A reference to this app. By path, it is pinned to the code that ran (`AppRef.pinnedHash`).
     public func ref(by identify: IdentifyBy = .signature) -> AppRef {
-        AppRef(name: name, letter: letter, tileHex: tileHex, bundleID: bundleID, teamID: signing.teamID, path: path,
-               identifyBy: bundleID == nil || signing.kind == .adHoc || signing.kind == .unsigned ? .path : identify)
+        let by = bundleID == nil || signing.kind == .adHoc || signing.kind == .unsigned ? IdentifyBy.path : identify
+        return AppRef(name: name, letter: letter, tileHex: tileHex, bundleID: bundleID, teamID: signing.teamID, path: path,
+                      identifyBy: by, pinnedHash: by == .path ? signing.cdhash : nil)
     }
 }
 
@@ -81,12 +86,16 @@ public struct AppRef: Sendable, Codable, Hashable {
     public var teamID: String?
     public var path: String?
     public var identifyBy: IdentifyBy
+    /// Identified by path only: the code directory hash of the program the rule was made for. A program at the same
+    /// path with other code (replaced, rebuilt, updated) does not match. `nil` matches whatever is at the path.
+    public var pinnedHash: String?
 
     public init(name: String, letter: String? = nil, tileHex: String = "#8E8E93", bundleID: String? = nil, teamID: String? = nil,
-                path: String? = nil, identifyBy: IdentifyBy = .signature) {
+                path: String? = nil, identifyBy: IdentifyBy = .signature, pinnedHash: String? = nil) {
         self.name = name
         self.letter = letter ?? String(name.first.map { Character($0.uppercased()) } ?? "?")
         self.tileHex = tileHex; self.bundleID = bundleID; self.teamID = teamID; self.path = path; self.identifyBy = identifyBy
+        self.pinnedHash = pinnedHash
     }
 
     public func matches(_ app: AppIdentity) -> Bool {
@@ -101,9 +110,16 @@ public struct AppRef: Sendable, Codable, Hashable {
             if let teamID { return teamID == app.signing.teamID }
             return app.signing.kind == .appleSystem
         case .path:
-            guard let path else { return false }
-            return path == app.path
+            guard let path, path == app.path else { return false }
+            guard let pinnedHash else { return true }
+            return app.signing.cdhash == pinnedHash
         }
+    }
+
+    /// Identified by path and pinned, but the program now at that path is different code.
+    public func isChangedProgram(_ app: AppIdentity) -> Bool {
+        guard identifyBy == .path, let path, path == app.path, let pinnedHash else { return false }
+        return app.signing.cdhash != pinnedHash
     }
 
     public func isSameApp(as other: AppRef) -> Bool {

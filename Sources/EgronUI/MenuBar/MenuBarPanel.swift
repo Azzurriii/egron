@@ -14,6 +14,7 @@ enum MenuBarMetrics {
     static let sparkline: CGFloat = 36
     static let mode: CGFloat = 128
     static let profile: CGFloat = 48
+    static let pause: CGFloat = 48
     static let footer: CGFloat = 32
 
     static let cardInsetTop: CGFloat = 10
@@ -25,7 +26,7 @@ enum MenuBarMetrics {
     static var mostActive: CGFloat { cardInsetTop + cardTitle + CGFloat(rowCount) * activeRow + cardInsetBottom }
 
     static var contentHeight: CGFloat {
-        let sections = [header, traffic, mode, profile, denied, mostActive, footer]
+        let sections = [header, traffic, mode, profile, pause, denied, mostActive, footer]
         return sections.reduce(0, +) + spacing * CGFloat(sections.count - 1)
     }
     static var height: CGFloat { contentHeight + padding * 2 }
@@ -41,6 +42,7 @@ struct MenuBarPanel: View {
             MenuBarTrafficCard()
             MenuBarModeCard()
             MenuBarProfileRow()
+            MenuBarPauseRow()
             MenuBarRecentlyDenied()
             MenuBarMostActive()
             MenuBarFooter()
@@ -52,10 +54,35 @@ struct MenuBarPanel: View {
     }
 }
 
+/// The Egron mark in the menu bar, dimmed while protection is paused. Same size either way, so nothing shifts.
 public struct MenuBarIcon: View {
+    @Environment(AppModel.self) private var model: AppModel?
+
     public init() {}
+
+    private var isPaused: Bool { model.map { $0.pause != nil && $0.status.isFiltering } ?? false }
+
     public var body: some View {
-        Image(nsImage: EgronMark.menuBarImage(height: 15)).accessibilityLabel("Egron")
+        Image(nsImage: Self.image(paused: isPaused))
+            .accessibilityLabel(isPaused ? "Egron, protection paused" : "Egron")
+    }
+
+    private static func image(paused: Bool) -> NSImage {
+        guard paused else { return EgronMark.menuBarImage(height: 15) }
+        let height: CGFloat = 15
+        let size = NSSize(width: height * EgronMark.viewBox.width / EgronMark.viewBox.height, height: height)
+        let image = NSImage(size: size, flipped: true) { rect in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.4).cgColor)
+            ctx.setLineWidth(EgronMark.strokeWidth * height / EgronMark.viewBox.height)
+            ctx.setLineJoin(.round)
+            ctx.addPath(EgronMark().path(in: rect).cgPath)
+            ctx.strokePath()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Egron, protection paused"
+        return image
     }
 }
 

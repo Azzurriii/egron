@@ -37,6 +37,10 @@ extension RulesScreen {
         for rule in orderedRules(ids) { model.setRuleEnabled(rule.id, enabled) }
     }
 
+    func setPriority(_ ids: Set<UUID>, _ isPriority: Bool) {
+        for rule in orderedRules(ids) { model.setRulePriority(rule.id, isPriority) }
+    }
+
     func moveRules(_ ids: [UUID], to group: RuleGroup) {
         for id in ids { model.moveRule(id, toGroup: group.id) }
     }
@@ -69,6 +73,8 @@ extension RulesScreen {
             Divider()
             if rules.contains(where: { !$0.isEnabled }) { Button("Turn On", systemImage: "checkmark.circle") { setEnabled(ids, true) } }
             if rules.contains(where: { $0.isEnabled }) { Button("Turn Off", systemImage: "poweroff") { setEnabled(ids, false) } }
+            if rules.contains(where: { !$0.isPriority }) { Button("Set as Priority Rule", systemImage: "arrow.up.to.line") { setPriority(ids, true) } }
+            if rules.contains(where: { $0.isPriority }) { Button("Clear Priority", systemImage: "arrow.down.to.line") { setPriority(ids, false) } }
             Menu("Move to Group", systemImage: "folder") {
                 ForEach(model.groups) { group in
                     Button(group.name) { moveRules(rules.map(\.id), to: group) }

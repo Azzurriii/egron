@@ -42,6 +42,7 @@ extension RulesScreen {
                 HStack(spacing: Theme.Spacing.s) {
                     Text(row.serverText).lineLimit(1).truncationMode(.middle)
                         .help(row.rule.displayName(appGroups: model.appGroups))
+                    if row.rule.isPriority { TagLabel("Priority", tone: .info) }
                     if let kind = row.suggestion { TagLabel(kind.tag, tone: kind.tone) }
                 }
                 .opacity(row.isInert ? 0.5 : 1)

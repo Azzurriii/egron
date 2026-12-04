@@ -34,6 +34,11 @@ struct RuleInspector: View {
     @State private var confirmSuggestionDelete = false
 
     private var group: RuleGroup? { model.group(id: rule.groupID) }
+    /// For an app identified by path: whether the rule is tied to the build seen when it was made.
+    private var pathIdentity: String? {
+        guard case .app(let ref) = rule.condition.app, ref.identifyBy == .path else { return nil }
+        return ref.pinnedHash == nil ? "Any program at this path" : "Only the build seen when the rule was made"
+    }
     private var sentence: String { RuleSentence.make(rule, appGroups: model.appGroups) }
 
     var body: some View {
@@ -54,6 +59,7 @@ struct RuleInspector: View {
                 }
                 .pickerStyle(.segmented)
                 Toggle("Enabled", isOn: Binding(get: { rule.isEnabled }, set: { model.setRuleEnabled(rule.id, $0) }))
+                Toggle("Priority rule", isOn: Binding(get: { rule.isPriority }, set: { model.setRulePriority(rule.id, $0) }))
             }
 
             Section("Application") {
@@ -65,6 +71,7 @@ struct RuleInspector: View {
                             .textSelection(.enabled)
                     }
                 }
+                if let identity = pathIdentity { LabeledContent("Program", value: identity) }
             }
 
             Section("Connection") {

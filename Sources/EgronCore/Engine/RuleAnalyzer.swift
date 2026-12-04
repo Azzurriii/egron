@@ -6,9 +6,13 @@ public enum RuleSuggestionKind: String, Sendable, Hashable, Codable {
     case appMissing
     /// No match for 90 days.
     case unused
+    /// Pinned to a program by path, and the program now at that path is different code (`AppRef.pinnedHash`).
+    case programChanged
 
     public var tag: String {
-        switch self { case .redundant: "Redundant"; case .appMissing: "App missing"; case .unused: "Unused 90 d" }
+        switch self {
+        case .redundant: "Redundant"; case .appMissing: "App missing"; case .unused: "Unused 90 d"; case .programChanged: "Program changed"
+        }
     }
 }
 
@@ -20,13 +24,17 @@ public struct RuleSuggestion: Sendable, Hashable, Identifiable {
 
 /// Housekeeping analysis behind "Tidy Up", plus the plain-language "How this rule is evaluated" text.
 public enum RuleAnalyzer {
-    /// `appInstalled` reports whether a rule's app still exists; injectable for tests.
+    /// `appInstalled` reports whether a rule's app still exists, and `codeHash` the code directory hash of the file
+    /// at a path now; both injectable for tests.
     public static func suggestions(rules: [Rule], groups: [RuleGroup], now: Date = Date(),
-                                   appInstalled: (AppRef) -> Bool = defaultAppInstalled) -> [RuleSuggestion] {
+                                   appInstalled: (AppRef) -> Bool = defaultAppInstalled,
+                                   codeHash: (String) -> String? = AppIdentityResolver.codeHash(executablePath:)) -> [RuleSuggestion] {
         let active = rules.filter { $0.isEnabled && !$0.lifetime.isExpired(at: now) }
         var out: [RuleSuggestion] = []
         for r in rules {
             if case .app(let ref) = r.condition.app, !appInstalled(ref) { out.append(.init(ruleID: r.id, kind: .appMissing)) }
+            else if case .app(let ref) = r.condition.app, ref.identifyBy == .path, let pin = ref.pinnedHash, let path = ref.path,
+                    codeHash(path) != pin { out.append(.init(ruleID: r.id, kind: .programChanged)) }
             else if let last = r.lastMatchedAt, now.timeIntervalSince(last) > 90 * 86_400 { out.append(.init(ruleID: r.id, kind: .unused)) }
             else if r.isEnabled, r.exceptionForBlocklistID == nil, active.contains(where: { $0.id != r.id && covers($0, r) }) { out.append(.init(ruleID: r.id, kind: .redundant)) }
         }
@@ -39,14 +47,18 @@ public enum RuleAnalyzer {
         return FileManager.default.fileExists(atPath: bundlePath)
     }
 
-    /// True when `broad` decides every connection `narrow` decides, the same way (same action, not narrower in any dimension).
+    /// True when `broad` decides every connection `narrow` decides, the same way (same action, not narrower in any
+    /// dimension). A priority rule is never covered by one that is not: it also beats blocklists and rules the broader
+    /// one loses to.
     public static func covers(_ broad: Rule, _ narrow: Rule) -> Bool {
-        guard broad.action == narrow.action, broad.condition != narrow.condition, broad.exceptionForBlocklistID == nil else { return false }
+        guard broad.action == narrow.action, broad.condition != narrow.condition, broad.exceptionForBlocklistID == nil,
+              broad.isPriority || !narrow.isPriority else { return false }
         let b = broad.condition, n = narrow.condition
         let appOK: Bool
         switch (b.app, n.app) {
         case (.any, _): appOK = true
-        case (.app(let x), .app(let y)): appOK = x.isSameApp(as: y) && x.identifyBy == y.identifyBy
+        case (.app(let x), .app(let y)):
+            appOK = x.isSameApp(as: y) && x.identifyBy == y.identifyBy && (x.pinnedHash == nil || x.pinnedHash == y.pinnedHash)
         case (.group(let x), .group(let y)): appOK = x == y
         case (.appleServices, .appleServices): appOK = true
         default: appOK = false
@@ -76,6 +88,14 @@ public enum RuleAnalyzer {
             return "The app with this code signature is no longer installed, so this rule can’t match anything."
         }
         let others = rules.filter { $0.id != rule.id && $0.isEnabled && !$0.lifetime.isExpired(at: Date()) }
+        if rule.isPriority {
+            let overridden = others.filter { !$0.isPriority && $0.action != rule.action && overlaps($0, rule) }.count
+            parts.append(overridden == 0
+                ? "Priority rule: it decides before every rule that is not a priority rule, and before blocklists."
+                : "Priority rule: it decides before every rule that is not a priority rule, and before blocklists. It overrides \(overridden) \(overridden == 1 ? "rule" : "rules") with a different action.")
+        } else if let priority = others.first(where: { $0.isPriority && $0.action != rule.action && overlaps($0, rule) }) {
+            parts.append("The priority rule “\(priority.title(appGroups: appGroups))” decides first where both match.")
+        }
         if let broader = others.first(where: { covers($0, rule) && $0.condition.specificity < rule.condition.specificity }) {
             parts.append("More specific than “\(broader.title(appGroups: appGroups))”, so it decides first.")
         }
@@ -83,7 +103,7 @@ public enum RuleAnalyzer {
             parts.append("Every connection this rule matches is already decided the same way by “\(redundant.title(appGroups: appGroups))”.")
         }
         let spec = rule.condition.specificity
-        if let conflict = others.first(where: { $0.action != rule.action && $0.condition.specificity == spec && overlaps($0, rule) }) {
+        if let conflict = others.first(where: { $0.isPriority == rule.isPriority && $0.action != rule.action && $0.condition.specificity == spec && overlaps($0, rule) }) {
             parts.append(rule.action == .deny
                 ? "Conflicts with “\(conflict.title(appGroups: appGroups))”. This rule wins because deny wins a tie."
                 : "Conflicts with “\(conflict.title(appGroups: appGroups))”, which wins because deny wins a tie.")

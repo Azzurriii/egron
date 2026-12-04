@@ -20,10 +20,16 @@ struct EgronApp: App {
         .windowToolbarStyle(.unified)
         .commands { EgronCommands(model: model); WindowCommands(model: model); MapCommands() }
 
+        // Reachable from the menu bar panel and the Help menu.
+        Window("What Was Blocked", id: AppModel.whatWasBlockedWindowID) {
+            WhatWasBlockedView().environment(model)
+        }
+        .defaultSize(width: 600, height: 580)
+
         MenuBarExtra(isInserted: Binding(get: { model.settings.showMenuBarIcon }, set: { v in if v != model.settings.showMenuBarIcon { model.updateSettings { $0.showMenuBarIcon = v } } })) {
             MenuBarContent().environment(model)
         } label: {
-            MenuBarLabel(model: model)
+            MenuBarLabel(model: model).environment(model)
         }
         .menuBarExtraStyle(.window)
 
@@ -90,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct EgronCommands: Commands {
     let model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
@@ -100,6 +107,12 @@ struct EgronCommands: Commands {
         }
         CommandGroup(after: .textEditing) {
             Button("Find") { model.searchFocusToken += 1 }.keyboardShortcut("f", modifiers: .command)
+        }
+        CommandGroup(after: .help) {
+            Button("What Was Blocked…") {
+                NSApp.activate(ignoringOtherApps: true)
+                openWindow(id: AppModel.whatWasBlockedWindowID)
+            }
         }
         CommandMenu("Go") {
             ForEach(Route.allCases.filter { $0.shortcutKey != nil }) { route in
