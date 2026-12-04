@@ -62,14 +62,17 @@ final class AppRuntime {
 
     let model: AppModel
     let alerts: AlertPanelController
+    let dockIcon: DockIconController
 
     private init() {
         model = Composition.make().model
         alerts = AlertPanelController(model: model)
+        dockIcon = DockIconController(model: model)
     }
 
     func start() {
         alerts.start()
+        dockIcon.start()
         Task { await model.start() }
     }
 }
