@@ -2,6 +2,30 @@
 
 All notable changes to Egron. Each version links to its GitHub release, where the DMG and checksums live.
 
+## [1.5.0] - 2026-12-04
+
+### Added
+
+- **Known Trackers blocklist.** A built-in list of tracker domains from [Exodus Privacy](https://exodus-privacy.eu.org)
+  (ODbL). New installs have it on, and existing users are asked once
+  ([#28](https://github.com/Azzurriii/egron/pull/28)).
+- **Blocklists by address.** Subscribe to any blocklist by its HTTPS address. Egron downloads it again every week and
+  keeps the last good copy when a download fails. Hosts files with several names per line and adblock domain rules
+  are read; cosmetic rules are skipped, and a list stops at 1,000,000 entries.
+- **Trackers screen.** Shows which apps contacted trackers, by app or by company, with a switch per app that blocks
+  them.
+- **Show Dock icon** in Settings keeps the Dock icon all the time. It is off by default.
+
+### Changed
+
+- **Egron stays out of the Dock.** While the menu bar icon is shown, Egron has no Dock icon. The Dock icon comes back
+  while an Egron window is open or minimized, so Cmd+Tab and the app menus work, and whenever the menu bar icon is
+  hidden, so Egron can always be reached ([#10](https://github.com/Azzurriii/egron/issues/10)).
+
+### Fixed
+
+- The Settings window can be resized again. It opens at 640 by 640 points and can't shrink below 560 by 420.
+
 ## [1.4.3] - 2026-12-03
 
 ### Changed
@@ -84,6 +108,7 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 - System DHCP is always allowed, so the filter cannot block IPv4 addressing.
 - UDP replies from recently contacted servers count as outgoing, not incoming.
 
+[1.5.0]: https://github.com/Azzurriii/egron/compare/v1.4.3...v1.5.0
 [1.4.3]: https://github.com/Azzurriii/egron/compare/v1.4.2...v1.4.3
 [1.4.2]: https://github.com/Azzurriii/egron/compare/v1.4.1...v1.4.2
 [1.4.1]: https://github.com/Azzurriii/egron/compare/v1.4...v1.4.1
