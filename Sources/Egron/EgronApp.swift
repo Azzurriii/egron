@@ -34,8 +34,10 @@ struct EgronApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            SettingsContent().environment(model).frame(minWidth: 560, minHeight: 420)
+            SettingsContent().environment(model)
         }
+        .defaultSize(width: 640, height: 640)
+        .windowResizability(.contentMinSize)
     }
 
     private func installWindowOpener() {
