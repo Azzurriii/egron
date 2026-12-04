@@ -137,6 +137,9 @@ struct SettingsScreen: View {
             pauseRow
             Toggle("Switch profiles automatically", isOn: setting(\.switchProfilesAutomatically))
             Toggle("Show menu bar icon", isOn: setting(\.showMenuBarIcon))
+            Toggle("Show Dock icon", isOn: setting(\.showDockIcon))
+                .disabled(!model.settings.showMenuBarIcon)
+                .help("With the menu bar icon hidden, the Dock icon always shows. It also shows while an Egron window is open.")
             Toggle("Open Egron at login", isOn: setting(\.launchAtLogin))
             if model.loginItemStatus == .requiresApproval {
                 LabeledContent("Approval needed") {
