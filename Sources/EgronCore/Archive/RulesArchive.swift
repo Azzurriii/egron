@@ -122,8 +122,7 @@ public enum BlocklistParser {
         return Result(entries: entries, rejectedLines: rejected, duplicates: dupes)
     }
 
-    /// `||example.com^` names a domain and its subdomains. Rules with options (`$third-party`) or paths say more than
-    /// a domain and are not taken.
+    /// The domain of `||example.com^`, or `nil` for a rule with options or a path.
     private static func adblockDomain(_ field: Substring) -> String? {
         guard field.hasPrefix("||"), field.hasSuffix("^") else { return nil }
         let domain = field.dropFirst(2).dropLast()

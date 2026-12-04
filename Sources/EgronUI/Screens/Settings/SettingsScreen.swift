@@ -222,7 +222,7 @@ struct SettingsScreen: View {
             } header: {
                 Text("Trackers")
             } footer: {
-                Text("Uses the built-in Known Trackers list: analytics, advertising and crash reporting servers. Sign-in, update, payment and AI services are never on it. Add exceptions in Blocklists. Tracker data from Exodus Privacy (ODbL).")
+                Text("Uses the built-in Known Trackers list of analytics, advertising and crash reporting servers. Add exceptions in Blocklists. Tracker data from Exodus Privacy (ODbL).")
             }
         }
     }

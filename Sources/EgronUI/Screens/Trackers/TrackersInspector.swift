@@ -35,7 +35,7 @@ struct TrackersAppInspector: View {
                 TrackerBlockSwitch(app: entry.app)
             } footer: {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                    Text("Adds a rule in the “Blocked Trackers” group that denies each tracker domain \(entry.app.name) contacted. Turn off to remove them.")
+                    Text("The rules go in the “Blocked Trackers” group.")
                     if !blocking.needed.isEmpty {
                         Text("Left alone because the app needs them: \(blocking.needed.joined(separator: ", ")).")
                     }
@@ -45,10 +45,6 @@ struct TrackersAppInspector: View {
             Section("Trackers") {
                 ForEach(entry.contacts) { contact in
                     ContactRow(contact: contact)
-                        .contextMenu {
-                            Button("Show in Network Monitor") { model.navigate(to: .networkMonitor, search: contact.host) }
-                            Button("Copy Host Name") { copy(contact.host) }
-                        }
                 }
             }
         }
@@ -88,10 +84,6 @@ struct TrackersCompanyInspector: View {
                 Section {
                     ForEach(byApp[app.id] ?? []) { item in
                         ContactRow(contact: item.contact)
-                            .contextMenu {
-                                Button("Show in Network Monitor") { model.navigate(to: .networkMonitor, search: item.contact.host) }
-                                Button("Copy Host Name") { copy(item.contact.host) }
-                            }
                     }
                     TrackerBlockSwitch(app: app)
                 } header: {
@@ -107,6 +99,7 @@ struct TrackersCompanyInspector: View {
 }
 
 private struct ContactRow: View {
+    @Environment(AppModel.self) private var model
     let contact: TrackerContact
 
     var body: some View {
@@ -137,12 +130,14 @@ private struct ContactRow: View {
             .font(.caption).tabularNumbers()
         }
         .accessibilityElement(children: .combine)
+        .contextMenu {
+            Button("Show in Network Monitor") { model.navigate(to: .networkMonitor, search: contact.host) }
+            Button("Copy Host Name") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(contact.host, forType: .string)
+            }
+        }
     }
-}
-
-@MainActor private func copy(_ text: String) {
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(text, forType: .string)
 }
 
 #Preview("App inspector, nothing selected") {

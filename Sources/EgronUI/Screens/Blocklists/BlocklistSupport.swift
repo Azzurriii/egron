@@ -63,12 +63,12 @@ extension AppModel {
 }
 
 extension AppModel {
-    /// Downloads a subscribed list now and reports a failure as an error alert (the list keeps its entries).
+    /// "Update Now": a failure is also shown as an alert.
     func refreshBlocklistReportingErrors(_ id: UUID) {
         Task {
             await refreshBlocklist(id)
             if let list = blocklists.first(where: { $0.id == id }), let error = list.lastError {
-                lastError = ModelError(title: "Couldn’t update “\(list.name)”", message: "\(error) Egron keeps blocking with the entries it downloaded before.")
+                fail("Couldn’t update “\(list.name)”", error)
             }
         }
     }

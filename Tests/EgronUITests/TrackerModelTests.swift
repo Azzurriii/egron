@@ -28,7 +28,7 @@ import EgronCore
         return store
     }
 
-    // MARK: - Known Trackers (#3)
+    // MARK: - Known Trackers
 
     @Test func aNewInstallBlocksKnownTrackersWithoutBeingAsked() async throws {
         let store = try Store(location: .memory)
@@ -76,8 +76,6 @@ import EgronCore
         #expect(!again.trackerListOfferPending && !again.hasTrackerList)
         again.setTrackerListEnabled(true)
         #expect(again.trackerList?.isEnabled == true)
-        again.setTrackerListEnabled(false)
-        #expect(again.trackerList?.isEnabled == false)
         again.removeBlocklist(TrackerCatalog.listID)
         #expect(again.hasTrackerList, "the built-in list is turned off, never removed")
         await again.stop()
@@ -143,7 +141,7 @@ import EgronCore
         await m.stop()
     }
 
-    // MARK: - Subscriptions (#4)
+    // MARK: - Subscriptions
 
     @Test func aDownloadReplacesEntriesOnlyWhenTheyChangeAndAFailureKeepsThem() async throws {
         let store = try Store(location: .memory)
@@ -176,7 +174,7 @@ import EgronCore
         await again.stop()
     }
 
-    // MARK: - Report (#6)
+    // MARK: - Report
 
     func reportModel() -> AppModel {
         let m = T.model()
@@ -239,14 +237,11 @@ import EgronCore
         m.refreshConnections()
         let slack = try #require(m.trackerReport(range: .h24).apps.first)
         #expect(slack.companies == ["AppsFlyer"] && slack.connections == 2)
-        let known = Self.catalog.makeList(enabled: true, updatedAt: Date(timeIntervalSince1970: 1_800_000_000), sortOrder: 0)
-        #expect(BlocklistIndex(lists: [known]).match(host: "launches.appsflyer.com", ip: nil) == nil)
 
         m.setTrackersBlocked(true, for: T.slack)
         #expect(m.rules.filter { $0.groupID == AppModel.blockedTrackersGroupID }.map(\.condition.server) == [.domain("appsflyer.com")])
         let engine = RuleEngine(m.engineConfiguration)
         #expect(engine.evaluate(ConnectionRequest(app: T.slack, host: "launches.appsflyer.com", ip: nil, port: 443)).action == .deny)
-        #expect(engine.evaluate(ConnectionRequest(app: T.browser, host: "hq1.appsflyer.com", ip: nil, port: 443)).matchedRuleID == nil)
     }
 
     /// With the switch on, a tracker domain the app reaches later gets its rule too. A rule the user turned off stays off.

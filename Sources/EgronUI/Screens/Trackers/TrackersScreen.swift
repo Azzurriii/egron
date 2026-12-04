@@ -24,8 +24,8 @@ struct TrackersScreen: View {
 
     var body: some View {
         let report = model.trackerReport(range: range)
-        let apps = filteredApps(report).sorted(using: appSort)
-        let companies = filteredCompanies(report).sorted(using: companySort)
+        let apps = grouping == .apps ? filteredApps(report).sorted(using: appSort) : []
+        let companies = grouping == .companies ? filteredCompanies(report).sorted(using: companySort) : []
 
         Group {
             if model.trackerCatalog.isEmpty {
@@ -35,7 +35,7 @@ struct TrackersScreen: View {
                 ContentUnavailableView {
                     Label("No Trackers Seen", systemImage: Route.trackers.symbolName)
                 } description: {
-                    Text("No app contacted a known tracker in the \(range.title.lowercased()). Apps appear here when they connect to an analytics, advertising or crash reporting server.")
+                    Text("No app contacted a known tracker in the \(range.title.lowercased()).")
                 } actions: {
                     if range != .all { Button("Show All History") { range = .all } }
                 }
@@ -62,12 +62,8 @@ struct TrackersScreen: View {
         .navigationSubtitle(subtitle(report))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Picker("Group by", selection: $grouping) {
-                    ForEach(TrackerGrouping.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .help("Group trackers by app or by company")
-                .accessibilityLabel("Group by")
+                PillSegmented(selection: $grouping, options: TrackerGrouping.allCases.map { ($0, $0.title) }, accessibilityLabel: "Group by")
+                    .help("Group trackers by app or by company")
             }
             ToolbarItem(placement: .primaryAction) {
                 Picker("Time Range", selection: $range) {
@@ -257,7 +253,7 @@ private struct TrackerListStatus: View {
 
     var body: some View {
         if !model.isTrackerListBlocking {
-            HStack(spacing: Theme.Spacing.m) {
+            Card(padding: Theme.Spacing.m) { HStack(spacing: Theme.Spacing.m) {
                 Image(systemName: "shield.slash").font(.title3).foregroundStyle(Theme.attention).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Known Trackers is off").fontWeight(.semibold)
@@ -265,10 +261,7 @@ private struct TrackerListStatus: View {
                 }
                 Spacer(minLength: Theme.Spacing.s)
                 Button("Turn On") { model.setTrackerListEnabled(true) }
-            }
-            .padding(Theme.Spacing.m)
-            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline.opacity(0.5)))
+            } }
             .accessibilityElement(children: .combine)
         }
     }
@@ -291,7 +284,7 @@ struct TrackerBlockSwitch: View {
     }
 
     private func help(_ state: TrackerBlocking) -> String {
-        if state.blockable == 0 { return "The trackers \(app.name) contacted are needed for it to work, so Egron leaves them alone." }
+        if state.blockable == 0 { return "\(app.name) contacted only trackers that apps need." }
         if state.isOn { return "\(app.name) can’t reach its trackers. Turn off to remove the rules." }
         if state.blocked > 0 { return "\(state.blocked) of \(state.blockable) tracker domains are blocked. Turn on to block the rest." }
         return "Adds a rule that denies each tracker \(app.name) contacted."

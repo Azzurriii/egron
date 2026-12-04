@@ -148,7 +148,7 @@ struct BlocklistsScreen: View {
         } primaryAction: { ids in
             if let id = ids.first { show(id) }
         }
-        .onDeleteCommand { if let id = model.selectedBlocklistID, id != TrackerCatalog.listID { removalTarget = id } }
+        .onDeleteCommand { if let list = model.blocklists.first(where: { $0.id == model.selectedBlocklistID }), !list.isBuiltIn { removalTarget = list.id } }
         .overlay {
             if lists.isEmpty { ContentUnavailableView.search(text: model.searchText) }
         }

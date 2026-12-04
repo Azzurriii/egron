@@ -27,6 +27,11 @@ nonisolated public struct TrackerContact: Identifiable, Hashable, Sendable {
     public var lastSeen: Date
     public var id: String { host }
     public var connections: Int { allowed + blocked }
+
+    mutating func record(_ c: Connection) {
+        if c.isDenied { blocked += c.connectionCount } else { allowed += c.connectionCount }
+        lastSeen = max(lastSeen, c.lastSeen)
+    }
 }
 
 nonisolated public struct AppTrackers: Identifiable, Hashable, Sendable {
@@ -95,7 +100,7 @@ extension AppModel {
     }
 
     /// Turns the Known Trackers list on or off. Turning it on creates it (in every profile) if it was never added,
-    /// and adds it to the active profile if that profile left it out, so "on" always means it blocks now.
+    /// and adds it to the active profile if that profile left it out.
     public func setTrackerListEnabled(_ enabled: Bool) {
         if let list = trackerList {
             if list.isEnabled != enabled { toggleBlocklist(list.id) }
@@ -108,9 +113,8 @@ extension AppModel {
 
     /// Answers the one-time offer an existing user gets.
     public func acceptTrackerListOffer() {
-        trackerListOfferPending = false
         setTrackerListEnabled(true)
-        persist(.setting(StoreKey.trackerListOffered, "1"))
+        declineTrackerListOffer()
     }
 
     public func declineTrackerListOffer() {
@@ -118,7 +122,6 @@ extension AppModel {
         persist(.setting(StoreKey.trackerListOffered, "1"))
     }
 
-    /// Adds the list, turned on in every profile.
     func insertTrackerList() {
         let list = trackerCatalog.makeList(enabled: true, updatedAt: clock(), sortOrder: (blocklists.map(\.sortOrder).min() ?? 1) - 1)
         blocklists.append(list)
@@ -164,16 +167,14 @@ extension AppModel {
         guard !trackerCatalog.isEmpty else { return TrackerReport() }
         let flows = range.duration.map { connectionsSince(now.addingTimeInterval(-$0)) } ?? connections[...]
         var byApp: [String: (app: AppIdentity, contacts: [String: TrackerContact])] = [:]
+        var matches: [String: TrackerCatalog.Match?] = [:]
         for c in flows where c.direction == .outgoing {
-            guard let host = c.endpoint.host, let match = trackerCatalog.match(host: host) else { continue }
+            guard let host = c.endpoint.host else { continue }
+            if matches[host] == nil { matches[host] = .some(trackerCatalog.match(host: host)) }
+            guard let match = matches[host] ?? nil else { continue }
             let key = DomainName.normalize(host)
-            var entry = byApp[c.app.id] ?? (c.app, [:])
-            var contact = entry.contacts[key] ?? TrackerContact(host: key, tracker: match.tracker, domain: match.domain,
-                                                                allowed: 0, blocked: 0, lastSeen: c.lastSeen)
-            if c.isDenied { contact.blocked += c.connectionCount } else { contact.allowed += c.connectionCount }
-            contact.lastSeen = max(contact.lastSeen, c.lastSeen)
-            entry.contacts[key] = contact
-            byApp[c.app.id] = entry
+            byApp[c.app.id, default: (c.app, [:])].contacts[key, default: TrackerContact(
+                host: key, tracker: match.tracker, domain: match.domain, allowed: 0, blocked: 0, lastSeen: c.lastSeen)].record(c)
         }
         func busiest(_ a: TrackerContact, _ b: TrackerContact) -> Bool {
             a.connections != b.connections ? a.connections > b.connections : a.host < b.host
@@ -220,8 +221,7 @@ extension AppModel {
     }
 
     /// On: a deny rule for each tracker domain the app contacted (except those apps need), in the "Blocked Trackers"
-    /// group. Off: removes those rules. While an app has such rules, `extendTrackerBlocks()` adds one for each tracker
-    /// domain it contacts later.
+    /// group. Off: removes those rules.
     public func setTrackersBlocked(_ blocked: Bool, for app: AppIdentity) {
         guard blocked else {
             let existing = trackerRules(for: app)
@@ -233,7 +233,8 @@ extension AppModel {
             pushConfiguration()
             return
         }
-        addTrackerRules(for: app, in: ensureBlockedTrackersGroup(), enablingExisting: true)
+        ensureBlockedTrackersGroup()
+        addTrackerRules(for: app, enablingExisting: true)
     }
 
     /// Keeps the switch true to its word: an app whose trackers are blocked gets a rule for each tracker domain it
@@ -244,11 +245,12 @@ extension AppModel {
         guard groups.first(where: { $0.id == groupID })?.isEnabled == true,
               rules.contains(where: { $0.groupID == groupID && $0.isEnabled }) else { return }
         for entry in trackerReport(range: .all).apps where trackerRules(for: entry.app).contains(where: \.isEnabled) {
-            addTrackerRules(for: entry.app, in: groupID, enablingExisting: false)
+            addTrackerRules(for: entry.app, enablingExisting: false)
         }
     }
 
-    private func addTrackerRules(for app: AppIdentity, in groupID: UUID, enablingExisting: Bool) {
+    private func addTrackerRules(for app: AppIdentity, enablingExisting: Bool) {
+        let groupID = Self.blockedTrackersGroupID
         let existing = trackerRules(for: app)
         let catalog = trackerCatalog
         var added: [Rule] = [], enabled: [Rule] = []
@@ -276,7 +278,7 @@ extension AppModel {
 
     /// The group is created turned on in every profile. After that only the active profile is touched, so a profile
     /// where the user turned the group off keeps that choice.
-    private func ensureBlockedTrackersGroup() -> UUID {
+    private func ensureBlockedTrackersGroup() {
         let id = Self.blockedTrackersGroupID
         if let i = groups.firstIndex(where: { $0.id == id }) {
             if !groups[i].isEnabled { groups[i].isEnabled = true; persist(.groups([groups[i]])) }
@@ -289,6 +291,5 @@ extension AppModel {
             persist(.groups([g]))
             for i in profiles.indices where profiles[i].enabledGroupIDs.insert(id).inserted { persist(.profiles([profiles[i]])) }
         }
-        return id
     }
 }

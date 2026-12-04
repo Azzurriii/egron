@@ -62,7 +62,7 @@ struct BlocklistInspector: View {
                 Section("Last Download") {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Theme.attention)
-                    Text("Egron keeps blocking with the entries it downloaded before and tries again within the hour, or when you choose Update Now.")
+                    Text("Egron keeps blocking with the entries it downloaded before, and tries again within the hour.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }
@@ -83,10 +83,6 @@ struct BlocklistInspector: View {
                     .disabled(list.entries.isEmpty)
                 if !list.isBuiltIn {
                     Button("Remove List…", systemImage: "trash", role: .destructive) { onRemove(list.id) }
-                }
-            } footer: {
-                if list.isBuiltIn {
-                    Text("This list is part of Egron and is updated with it. Turn it off to stop using it.")
                 }
             }
         }

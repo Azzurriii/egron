@@ -20,7 +20,7 @@ struct BlocklistSubscribeSheet: View {
                 } header: {
                     Text("Popular Lists")
                 } footer: {
-                    Text("Each list is maintained by its authors. Egron downloads it from the address shown, now and then once a week, and keeps the last good copy if a download fails.")
+                    Text("Each list is maintained by its authors. Egron downloads it again every week.")
                 }
 
                 Section("Add by Address") {

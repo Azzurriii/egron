@@ -4,7 +4,6 @@ import Foundation
 /// `BlocklistParser.maxBytes` is refused while it downloads. Nothing is sent but the request itself (no cookies, no
 /// cache, no credentials).
 public enum BlocklistDownload {
-    /// How often a subscribed list is downloaded again.
     public static let refreshInterval: TimeInterval = 7 * 86_400
     /// How soon a list whose last download failed is tried again, so a Mac that was offline does not wait a week.
     public static let retryInterval: TimeInterval = 3600
@@ -31,8 +30,7 @@ public enum BlocklistDownload {
         }
     }
 
-    /// A public list offered in the "Subscribe to List" sheet. The addresses are the maintainers' own; Egron fetches
-    /// one only after the user picks it.
+    /// A public list offered in the "Subscribe to List" sheet, at its maintainers' own address.
     public struct Offer: Sendable, Hashable, Identifiable {
         public var name: String
         public var summary: String
@@ -68,7 +66,7 @@ public enum BlocklistDownload {
         return url
     }
 
-    /// Whether a subscribed list should be downloaded again at `now`: weekly, or hourly after a failed download.
+    /// Whether a subscribed list should be downloaded again at `now`.
     public static func isDue(_ list: Blocklist, now: Date) -> Bool {
         guard list.remoteURL != nil else { return false }
         guard let checked = list.checkedAt else { return true }
@@ -82,7 +80,7 @@ public enum BlocklistDownload {
         return try read(await download(url))
     }
 
-    /// Parses a downloaded body. Throws `Failure` for a body that is binary, has no usable entries or has too many.
+    /// Parses a downloaded body.
     static func read(_ data: Data, maxEntries: Int = BlocklistParser.maxEntries) throws -> BlocklistParser.Result {
         if data.prefix(1024).contains(0) { throw Failure.notText }
         let parsed = BlocklistParser.parse(String(decoding: data, as: UTF8.self), maxEntries: maxEntries)

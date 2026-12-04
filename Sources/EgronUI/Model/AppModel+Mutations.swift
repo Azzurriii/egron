@@ -406,7 +406,7 @@ extension AppModel {
 
     /// The built-in Known Trackers list cannot be removed, only turned off.
     public func removeBlocklist(_ id: UUID) {
-        guard id != TrackerCatalog.listID else { return }
+        guard blocklists.first(where: { $0.id == id })?.isBuiltIn != true else { return }
         blocklists.removeAll { $0.id == id }
         for i in profiles.indices where profiles[i].enabledBlocklistIDs.remove(id) != nil { persist(.profiles([profiles[i]])) }
         if selectedBlocklistID == id { selectedBlocklistID = nil }

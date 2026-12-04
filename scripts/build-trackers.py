@@ -85,8 +85,7 @@ PICKS = [
     (162, "Appodeal", "Appodeal", "advertising", ["appodealx.com"], False),
     (195, "Start.io", "Start.io", "advertising", ["startappservice.com", "startappnetwork.com"], False),
     (181, "Foursquare Pilgrim", "Foursquare", "location", ["sdk.foursquare.com"], False),
-    # Off the list entirely: every Exodus domain of these also serves the vendor's sign-in, dashboard or website.
-    # They are reported (OFF_LIST below) and the Trackers switch can block them for one app.
+    # Off the list entirely: see OFF_LIST.
     (12, "AppsFlyer", "AppsFlyer", "analytics", [], False),
     (52, "Adjust", "AppLovin", "analytics", [], False),
     (17, "Braze", "Braze", "analytics", [], False),
@@ -105,9 +104,8 @@ PICKS = [
     (167, "Branch", "Branch Metrics", "analytics", ["api.branch.io"], True),
 ]
 
-# exodus id: domains that also serve the vendor's own sign-in, dashboard or website (checked by hand, see
-# TrackerListTests), or links people click (googleadservices.com: sponsored search results). Reported and blockable
-# for one app from the Trackers report, never on the Known Trackers list.
+# exodus id: domains that also serve the vendor's own sign-in, dashboard or website, or links people click
+# (googleadservices.com: sponsored search results). Reported and blockable for one app, never on the list.
 OFF_LIST = {
     312: ["googleadservices.com"],
     12: ["appsflyer.com"],

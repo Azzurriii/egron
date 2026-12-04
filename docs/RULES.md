@@ -52,8 +52,6 @@ at the specificity of the entry (`host`/IP = host rank, `*.domain` = domain rank
 `*.example.com` matches `example.com` and every subdomain. Blocklists never apply to incoming connections.
 
 The built-in Known Trackers list (`TrackerCatalog.listID`) and subscribed lists are ordinary blocklists here. The
-list holds a tracker's `domains` only; its `offListDomains` (shared with the vendor's own sign-in or website) are
-reported by the Trackers report and blocked only by its per-app switch. The
 Trackers report's per-app switch adds ordinary deny rules (`App → any server in tracker domain`, outgoing) to the
 "Blocked Trackers" group (`AppModel.blockedTrackersGroupID`). Being app-specific, they beat the same entry on a
 blocklist and an any-app exception for the same domain. A host exception (what "Allow Exception" creates) is more

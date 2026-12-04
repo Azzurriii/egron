@@ -33,7 +33,7 @@ extension AppModel {
         return list
     }
 
-    /// Downloads a subscribed list now. A failed download keeps the entries and records the error on the list.
+    /// Downloads a subscribed list now and records the result with `apply`.
     public func refreshBlocklist(_ id: UUID) async {
         guard let url = blocklists.first(where: { $0.id == id })?.remoteURL, !refreshingBlocklistIDs.contains(id) else { return }
         refreshingBlocklistIDs.insert(id)
@@ -47,10 +47,8 @@ extension AppModel {
         apply(result, toListAt: i, at: clock())
     }
 
-    /// Starts a download for every subscribed list that is due (`BlocklistDownload.isDue`). Runs at launch and then at most hourly.
+    /// Starts a download for every subscribed list that is due (`BlocklistDownload.isDue`). Runs at launch and then once a minute.
     func refreshDueBlocklists(now: Date = Date()) {
-        if let last = lastSubscriptionCheck, now.timeIntervalSince(last) < 3600, now >= last { return }
-        lastSubscriptionCheck = now
         for list in blocklists where BlocklistDownload.isDue(list, now: now) && !refreshingBlocklistIDs.contains(list.id) {
             let id = list.id
             Task { [weak self] in await self?.refreshBlocklist(id) }

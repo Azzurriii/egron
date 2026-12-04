@@ -65,7 +65,6 @@ public final class AppModel {
     public internal(set) var appleServicesOfferPending = false
     /// An existing user has not yet been asked whether to turn on the built-in Known Trackers list.
     public internal(set) var trackerListOfferPending = false
-    /// Subscribed lists being downloaded now.
     public internal(set) var refreshingBlocklistIDs: Set<UUID> = []
     /// The known trackers bundled with the app. Set once at launch, before `start()`; empty in previews and tests
     /// that do not load the bundled file.
@@ -108,7 +107,6 @@ public final class AppModel {
     @ObservationIgnored var geoLibrary: GeoIPLibrary?
     @ObservationIgnored var cityDownload: Task<Void, Never>?
     @ObservationIgnored var lastCityUpdateCheck: Date?
-    @ObservationIgnored var lastSubscriptionCheck: Date?
     @ObservationIgnored var locationRefresh: Task<Void, Never>?
     @ObservationIgnored let alertQueue: (any AlertQueueing)?
     @ObservationIgnored let store: Store

@@ -1,6 +1,6 @@
 import Foundation
 
-public enum TrackerCategory: String, Sendable, Codable, Hashable, CaseIterable {
+public enum TrackerCategory: String, Sendable, Codable, Hashable {
     case analytics, advertising, crashReporting, location, messaging
 
     public var title: String {
@@ -18,11 +18,7 @@ public enum TrackerCategory: String, Sendable, Codable, Hashable, CaseIterable {
 /// database), with the company each belongs to.
 ///
 /// Every domain covers itself and its subdomains. The built-in "Known Trackers" blocklist holds the `domains` of every
-/// tracker apps do not need. Two kinds of domain are only reported:
-/// * a tracker marked `isNeeded` (push notifications, opening shared links) is never blocked by Egron;
-/// * `offListDomains` also serve the company's own sign-in, dashboard or website, so they stay off the list, but the
-///   Trackers report's switch can still block them for one app.
-/// The list never holds sign-in, update, payment or AI service hosts (`TrackerListTests`).
+/// tracker apps do not need, and never sign-in, update, payment or AI service hosts (`TrackerListTests`).
 public struct TrackerCatalog: Sendable {
     public struct Tracker: Sendable, Hashable, Identifiable {
         public var name: String
@@ -59,7 +55,7 @@ public struct TrackerCatalog: Sendable {
     public static let listName = "Known Trackers"
     public static let listSummary = "Analytics, advertising, crash reporting and location trackers known to the Exodus Privacy database, built into Egron and updated with it. Sign-in, update, payment and AI services are never on it, and trackers apps need to work for you (such as push notifications) are left out."
 
-    /// Raised when the bundled file changes, so an installed list is refreshed once after an update.
+    /// The bundled file's version, recorded in the installed list's source.
     public let version: Int
     public let trackers: [Tracker]
     private let byDomain: [String: Int]
