@@ -63,6 +63,12 @@ public final class AppModel {
     public internal(set) var loginItemStatus: LoginItemStatus = .disabled
     /// An existing user has not yet been asked whether to turn on the built-in Apple Services group.
     public internal(set) var appleServicesOfferPending = false
+    /// An existing user has not yet been asked whether to turn on the built-in Known Trackers list.
+    public internal(set) var trackerListOfferPending = false
+    public internal(set) var refreshingBlocklistIDs: Set<UUID> = []
+    /// The known trackers bundled with the app. Set once at launch, before `start()`; empty in previews and tests
+    /// that do not load the bundled file.
+    @ObservationIgnored public var trackerCatalog: TrackerCatalog = .empty
 
     // MARK: - UI state
 
@@ -114,6 +120,7 @@ public final class AppModel {
     @ObservationIgnored var analysisCache = AnalysisCache()
     @ObservationIgnored var dataVersion = 0
     @ObservationIgnored var trafficCache = TrafficCache()
+    @ObservationIgnored var trackerCache = TrackerReportCache()
     @ObservationIgnored var reevaluation: Task<Void, Never>?
     @ObservationIgnored var verdictsStale = false
     @ObservationIgnored var overflowNoticed = false

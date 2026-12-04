@@ -44,9 +44,13 @@ public struct BlocklistEntry: Sendable, Hashable, Codable {
     }
 }
 
-/// Where a list came from. Lists are imported from a file on this Mac; nothing is downloaded.
+/// Where a list came from: a file imported from this Mac, the known trackers built into Egron (`TrackerCatalog`), or
+/// an HTTPS address the user subscribed to, which Egron downloads again every week (`BlocklistDownload`).
 public enum BlocklistSource: Sendable, Hashable, Codable {
     case imported(path: String)
+    /// `version` is the `TrackerCatalog.version` the entries came from.
+    case builtIn(version: Int)
+    case remote(url: URL)
 }
 
 public enum BlocklistStatus: String, Sendable, Hashable, Codable {
@@ -63,8 +67,15 @@ public struct Blocklist: Sendable, Codable, Hashable, Identifiable {
     public var entries: [BlocklistEntry]
     /// Connections this list blocked since local midnight (`AppModel` resets it when the day changes).
     public var blockedToday: Int
+    /// When the entries last changed. `BlocklistVersion` keys on it, so it moves only when they do.
     public var updatedAt: Date
     public var sortOrder: Int
+    /// A subscribed list: when Egron last downloaded it, whether or not the entries changed.
+    public var checkedAt: Date?
+    /// A subscribed list: why the last download failed, until one succeeds. The list keeps its last good entries.
+    public var lastError: String?
+    /// Lines of the last import or download that were not a domain, address or range.
+    public var skippedLines: Int?
 
     public init(id: UUID = UUID(), name: String, summary: String = "", source: BlocklistSource, isEnabled: Bool = true,
                 entries: [BlocklistEntry] = [], blockedToday: Int = 0, updatedAt: Date = Date(), sortOrder: Int = 0) {
@@ -77,11 +88,21 @@ public struct Blocklist: Sendable, Codable, Hashable, Identifiable {
     public var status: BlocklistStatus { isEnabled ? .on : .off }
 
     public var sourceDescription: String {
-        switch source { case .imported: "Imported file" }
+        switch source {
+        case .imported: "Imported file"
+        case .builtIn: "Built into Egron"
+        case .remote(let url): url.host() ?? "Subscription"
+        }
     }
     public var location: String {
-        switch source { case .imported(let p): p }
+        switch source {
+        case .imported(let p): p
+        case .builtIn: "Egron"
+        case .remote(let url): url.absoluteString
+        }
     }
+    public var isBuiltIn: Bool { if case .builtIn = source { true } else { false } }
+    public var remoteURL: URL? { if case .remote(let url) = source { url } else { nil } }
 
     public var containedKinds: String {
         var seen: [String] = []

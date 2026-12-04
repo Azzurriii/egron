@@ -66,29 +66,66 @@ public enum RuleValidator {
     }
 }
 
-/// Reads blocklist files as data: one entry per line, `#` comments, optional hosts-file format. Invalid lines are counted as rejected, never executed.
+/// Reads a blocklist as data: one entry per line, in any of the common formats. Plain domains (`ads.example`),
+/// wildcard domains (`*.example`), hosts files (`0.0.0.0 ads.example`, also with several names on a line), adblock
+/// domain rules (`||example^`, which cover the domain and its subdomains), IP addresses and CIDR ranges. `!` starts a
+/// comment line, and so does `#` at the start of a line or after a space. Anything else is counted in
+/// `rejectedLines` and skipped: adblock rules with options or exceptions, and cosmetic rules (`example.com##.ad`),
+/// which hide part of a page and name no server to block.
 public enum BlocklistParser {
-    public struct Result: Sendable {
+    public struct Result: Sendable, Equatable {
         public var entries: [BlocklistEntry]
         public var rejectedLines: Int
         public var duplicates: Int
+        /// The text holds more than `maxEntries` entries. `entries` stops at the limit and the list must not be used.
+        public var isOverLimit = false
     }
     public static let maxBytes = 64 * 1024 * 1024
+    /// The most entries one list may hold. The app and the filter extension each keep every entry in memory, and the
+    /// largest lists in common use stay under half of this.
+    public static let maxEntries = 1_000_000
 
-    public static func parse(_ text: String) -> Result {
+    /// Names every hosts file maps to the Mac itself; they are not servers to block.
+    static let hostsFileLocalNames: Set<String> = ["localhost", "localhost.localdomain", "local", "broadcasthost",
+                                                   "ip6-localhost", "ip6-loopback", "ip6-localnet", "ip6-mcastprefix",
+                                                   "ip6-allnodes", "ip6-allrouters", "ip6-allhosts", "0.0.0.0"]
+    static let hostsFileTargets: Set<String> = ["0.0.0.0", "127.0.0.1", "::1", "::", "255.255.255.255", "fe80::1%lo0", "ff00::0",
+                                                "ff02::1", "ff02::2", "ff02::3"]
+
+    public static func parse(_ text: String, maxEntries: Int = BlocklistParser.maxEntries) -> Result {
         var seen = Set<String>(), entries: [BlocklistEntry] = [], rejected = 0, dupes = 0
         for rawLine in text.split(whereSeparator: \.isNewline) {
-            var line = rawLine
-            if let hash = line.firstIndex(of: "#") { line = line[..<hash] }
-            let fields = line.split(whereSeparator: { $0 == " " || $0 == "\t" })
+            var fields = rawLine.split(whereSeparator: { $0 == " " || $0 == "\t" })
+            if let first = fields.first?.first, first == "!" || first == "[" { continue }
+            if let comment = fields.firstIndex(where: { $0.hasPrefix("#") }) { fields.removeSubrange(comment...) }
             guard !fields.isEmpty else { continue }
-            let candidate: Substring
-            if fields.count >= 2, ["0.0.0.0", "127.0.0.1", "::1", "::"].contains(String(fields[0])) { candidate = fields[1] }
-            else if fields.count == 1 { candidate = fields[0] }
-            else { rejected += 1; continue }
-            guard let entry = BlocklistEntry(String(candidate)) else { rejected += 1; continue }
-            if seen.insert(entry.value).inserted { entries.append(entry) } else { dupes += 1 }
+            // A `#` inside a field is an adblock cosmetic rule (`example.com##.ad`), not a comment after a domain.
+            if fields.contains(where: { $0.contains("#") }) { rejected += 1; continue }
+            let candidates: [String]
+            if fields.count >= 2, hostsFileTargets.contains(String(fields[0])) {
+                candidates = fields.dropFirst().filter { !hostsFileLocalNames.contains($0.lowercased()) }.map { String($0) }
+                if candidates.isEmpty { continue }
+            } else if fields.count == 1 {
+                candidates = [adblockDomain(fields[0]).map { "*." + $0 } ?? String(fields[0])]
+            } else { rejected += 1; continue }
+            var invalid = false
+            for candidate in candidates {
+                guard let entry = BlocklistEntry(candidate) else { invalid = true; continue }
+                guard seen.insert(entry.value).inserted else { dupes += 1; continue }
+                if entries.count == maxEntries {
+                    return Result(entries: entries, rejectedLines: rejected, duplicates: dupes, isOverLimit: true)
+                }
+                entries.append(entry)
+            }
+            if invalid { rejected += 1 }
         }
         return Result(entries: entries, rejectedLines: rejected, duplicates: dupes)
+    }
+
+    /// The domain of `||example.com^`, or `nil` for a rule with options or a path.
+    private static func adblockDomain(_ field: Substring) -> String? {
+        guard field.hasPrefix("||"), field.hasSuffix("^") else { return nil }
+        let domain = field.dropFirst(2).dropLast()
+        return domain.isEmpty || domain.contains(where: { "/^$*|".contains($0) }) ? nil : String(domain)
     }
 }

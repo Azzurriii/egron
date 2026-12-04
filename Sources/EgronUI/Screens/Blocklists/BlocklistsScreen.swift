@@ -9,6 +9,7 @@ struct BlocklistsScreen: View {
     @State private var removalTarget: UUID?
     @State private var isDropTargeted = false
     @State private var importsInFlight = 0
+    @State private var showsSubscribe = false
 
     var body: some View {
         @Bindable var model = model
@@ -35,6 +36,7 @@ struct BlocklistsScreen: View {
             BlocklistInspector(listID: model.selectedBlocklistID, onRemove: { removalTarget = $0 })
                 .inspectorColumnWidth(min: 280, ideal: 300, max: 420)
         }
+        .sheet(isPresented: $showsSubscribe) { BlocklistSubscribeSheet(onSubscribed: show) }
         .confirmationDialog(removalTitle, isPresented: Binding(get: { removalTarget != nil }, set: { if !$0 { removalTarget = nil } }),
                             titleVisibility: .visible, presenting: removalTarget) { id in
             Button("Remove List", role: .destructive) { model.removeBlocklist(id) }
@@ -45,10 +47,16 @@ struct BlocklistsScreen: View {
         .navigationTitle(Route.blocklists.title)
         .navigationSubtitle(subtitle)
         .toolbar {
-            if importsInFlight > 0 {
-                ToolbarStatusItem { ProgressView().controlSize(.small).help("Importing").accessibilityLabel("Importing") }
+            if importsInFlight > 0 || !model.refreshingBlocklistIDs.isEmpty {
+                ToolbarStatusItem {
+                    ProgressView().controlSize(.small)
+                        .help(importsInFlight > 0 ? "Importing" : "Updating subscribed lists")
+                        .accessibilityLabel(importsInFlight > 0 ? "Importing" : "Updating subscribed lists")
+                }
             }
             ToolbarItemGroup(placement: .primaryAction) {
+                Button("Subscribe to List…", systemImage: "link.badge.plus") { chooseSubscription() }
+                    .help("Subscribe to a list on the web that Egron keeps up to date")
                 Button("Import List…", systemImage: "square.and.arrow.down") { chooseAndImport() }
                     .keyboardShortcut("o")
                     .help("Import a text file of domains, addresses or ranges")
@@ -131,7 +139,7 @@ struct BlocklistsScreen: View {
             .alignment(.numeric)
 
             TableColumn("Status", value: \Blocklist.statusTitle) { list in
-                TagLabel(list.status.title, tone: list.statusTone)
+                TagLabel(list.statusTitle, tone: list.statusTone)
             }
             .width(min: 76, ideal: 100)
         }
@@ -140,7 +148,7 @@ struct BlocklistsScreen: View {
         } primaryAction: { ids in
             if let id = ids.first { show(id) }
         }
-        .onDeleteCommand { if let id = model.selectedBlocklistID { removalTarget = id } }
+        .onDeleteCommand { if let list = model.blocklists.first(where: { $0.id == model.selectedBlocklistID }), !list.isBuiltIn { removalTarget = list.id } }
         .overlay {
             if lists.isEmpty { ContentUnavailableView.search(text: model.searchText) }
         }
@@ -154,8 +162,14 @@ struct BlocklistsScreen: View {
             if list.importedFileURL != nil {
                 Button("Reveal Source File in Finder") { BlocklistFiles.reveal(list, model: model) }
             }
-            Divider()
-            Button("Remove List…", role: .destructive) { removalTarget = id }
+            if list.remoteURL != nil {
+                Button("Update Now") { model.refreshBlocklistReportingErrors(id) }
+                    .disabled(model.refreshingBlocklistIDs.contains(id))
+            }
+            if !list.isBuiltIn {
+                Divider()
+                Button("Remove List…", role: .destructive) { removalTarget = id }
+            }
         }
     }
 
@@ -165,10 +179,16 @@ struct BlocklistsScreen: View {
         ContentUnavailableView {
             Label("No Blocklists", systemImage: "shield.lefthalf.filled")
         } description: {
-            Text("Import a text file with one domain, address or range per line, or drop a file here.")
+            Text("Subscribe to a list on the web, import a text file with one domain, address or range per line, or drop a file here.")
         } actions: {
-            Button("Import List…") { chooseAndImport() }
+            Button("Subscribe to List…") { chooseSubscription() }
                 .buttonStyle(.borderedProminent).controlSize(.large)
+            Button("Import List…") { chooseAndImport() }
+                .controlSize(.large)
+            if !model.hasTrackerList && !model.trackerCatalog.isEmpty {
+                Button("Add Known Trackers") { model.setTrackerListEnabled(true); show(TrackerCatalog.listID) }
+                    .controlSize(.large)
+            }
         }
     }
 
@@ -184,6 +204,11 @@ struct BlocklistsScreen: View {
     }
 
     // MARK: - Import
+
+    private func chooseSubscription() {
+        guard model.requirePro(.blocklists) else { return }
+        showsSubscribe = true
+    }
 
     private func chooseAndImport() {
         guard model.requirePro(.blocklists) else { return }
@@ -222,7 +247,7 @@ struct BlocklistsScreen: View {
     private func removalMessage(_ id: UUID) -> String {
         guard let list = model.blocklists.first(where: { $0.id == id }) else { return "" }
         var text = "Its \(Formatting.count(list.entryCount)) entries stop blocking and the list is removed from all profiles."
-        text += " Your original file isn’t touched."
+        if list.remoteURL != nil { text += " Egron stops downloading it." } else { text += " Your original file isn’t touched." }
         let exceptions = model.exceptions(for: list).count
         if exceptions > 0 { text += " \(exceptions) exception \(exceptions == 1 ? "rule stays" : "rules stay") in Rules." }
         return text

@@ -1,0 +1,12 @@
+trackers.json is a database derived from the Exodus Privacy tracker database
+(https://reports.exodus-privacy.eu.org/en/trackers/), made available by Exodus Privacy under the Open Database
+License 1.0 (https://opendatacommons.org/licenses/odbl/1-0/). Rights in the individual contents are licensed under the
+Database Contents License 1.0 (https://opendatacommons.org/licenses/dbcl/1-0/).
+
+Changes made for Egron: a subset of trackers was selected; for each, only the network signature hosts (or a parent
+domain of them) that serve analytics, advertising, crash reporting, location or messaging are kept, and hosts for
+sign-in, updates, payments, maps, media and AI services are left out. The company, category and "needed" fields, and
+the tracker names where they differ, were added by the Egron project. "exodusID" names the source tracker.
+
+trackers.json is made available under the Open Database License 1.0. The rest of Egron is licensed separately (see
+LICENSE at the root of the repository).

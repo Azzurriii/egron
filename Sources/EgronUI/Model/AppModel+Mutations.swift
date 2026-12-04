@@ -367,20 +367,25 @@ extension AppModel {
             let data = try Data(contentsOf: url)
             return BlocklistParser.parse(String(decoding: data, as: UTF8.self))
         }.value
+        if parsed.isOverLimit {
+            throw NSError(domain: "io.egron", code: 4, userInfo: [NSLocalizedDescriptionKey: "“\(name)” has more than \(BlocklistParser.maxEntries.formatted()) entries."])
+        }
         guard !parsed.entries.isEmpty else {
             throw NSError(domain: "io.egron", code: 1, userInfo: [NSLocalizedDescriptionKey: "“\(name)” has no valid domains, addresses or ranges."])
         }
         // Looked up after the await so two overlapping imports of one file cannot both create a list.
-        if let i = blocklists.firstIndex(where: { Self.normalizedPath($0.location) == path }) {
+        if let i = blocklists.firstIndex(where: { if case .imported(let p) = $0.source { Self.normalizedPath(p) == path } else { false } }) {
             blocklists[i].entries = parsed.entries
             blocklists[i].updatedAt = Date()
+            blocklists[i].skippedLines = parsed.rejectedLines
             persist(.blocklist(blocklists[i], withEntries: true))
             pushConfiguration()
             return blocklists[i]
         }
-        let list = Blocklist(name: name, summary: "A plain-text list you imported. Egron reads it as data only: one domain, address or range per line. Import the file again to refresh the list.",
+        var list = Blocklist(name: name, summary: "A plain-text list you imported. Egron reads it as data only: one domain, address or range per line. Import the file again to refresh the list.",
                              source: .imported(path: path), entries: parsed.entries, updatedAt: Date(),
                              sortOrder: (blocklists.map(\.sortOrder).max() ?? -1) + 1)
+        list.skippedLines = parsed.rejectedLines
         blocklists.append(list)
         if var p = activeProfile { p.enabledBlocklistIDs.insert(list.id); updateProfile(p) }
         persist(.blocklist(list, withEntries: true))
@@ -399,7 +404,9 @@ extension AppModel {
         try (list.entries.map(\.value).joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
     }
 
+    /// The built-in Known Trackers list cannot be removed, only turned off.
     public func removeBlocklist(_ id: UUID) {
+        guard blocklists.first(where: { $0.id == id })?.isBuiltIn != true else { return }
         blocklists.removeAll { $0.id == id }
         for i in profiles.indices where profiles[i].enabledBlocklistIDs.remove(id) != nil { persist(.profiles([profiles[i]])) }
         if selectedBlocklistID == id { selectedBlocklistID = nil }

@@ -22,6 +22,7 @@ extension AppModel {
         // History saved with an older (or a since-removed) database moves to the one in use now.
         refreshLocations()
         checkCityDatabaseUpdate()
+        refreshDueBlocklists()
         tasks.append(Task { [weak self] in
             var tick = 0
             while !Task.isCancelled {
@@ -80,6 +81,9 @@ extension AppModel {
             }
             bootstrapDefaults(freshInstall: freshInstall)
             if !freshInstall, !hasAppleServices, try await store.setting(StoreKey.appleServicesOffered) == nil { appleServicesOfferPending = true }
+            if !freshInstall, !hasTrackerList, !trackerCatalog.isEmpty,
+               try await store.setting(StoreKey.trackerListOffered) == nil { trackerListOfferPending = true }
+            refreshTrackerList()
             resetDailyCounters(now: clock())
             refreshConnections()
             await purgeSessionRules()
@@ -100,6 +104,8 @@ extension AppModel {
             persist(.groups([g]))
         }
         if freshInstall && !hasAppleServices { insertAppleServices() }
+        // Before the default profile exists, so it starts with the list turned on.
+        if freshInstall && !hasTrackerList && !trackerCatalog.isEmpty { insertTrackerList() }
         if profiles.isEmpty {
             let p = Profile(name: "Default", symbolName: "person.crop.circle", mode: .alert, isFallback: true,
                             enabledGroupIDs: Set(groups.map(\.id)), enabledBlocklistIDs: Set(blocklists.map(\.id)), sortOrder: 0)
@@ -420,6 +426,8 @@ extension AppModel {
 
     func housekeeping(_ now: Date) {
         checkCityDatabaseUpdate(now: now)
+        refreshDueBlocklists(now: now)
+        extendTrackerBlocks()
         let expired = rules.filter { $0.lifetime.isExpired(at: now) }
         if !expired.isEmpty {
             let ids = Set(expired.map(\.id))

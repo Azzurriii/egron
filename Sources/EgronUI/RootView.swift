@@ -34,6 +34,13 @@ public struct RootView: View {
         } message: {
             Text("macOS connects in the background for iCloud, push notifications, time and software update. Egron can allow these with a built-in rule group that you can turn off in Rules. Apps you open, such as Safari and Mail, still follow your mode. You can also add it later in the rule editor.")
         }
+        .alert("Block known trackers?", isPresented: Binding(get: { model.isLoaded && model.lastError == nil && !model.appleServicesOfferPending && model.trackerListOfferPending },
+                                                             set: { if !$0 && model.trackerListOfferPending { model.declineTrackerListOffer() } })) {
+            Button("Block Trackers") { model.acceptTrackerListOffer() }
+            Button("Not Now", role: .cancel) { model.declineTrackerListOffer() }
+        } message: {
+            Text("Egron now includes a list of known analytics, advertising and crash reporting servers. Turning it on blocks them for every app. Sign-in, update, payment and AI services are never on it. You can turn it off in Blocklists or Settings, and allow single servers as exceptions.")
+        }
         .task { await model.start() }
     }
 }
@@ -49,6 +56,7 @@ struct RouteContent: View {
         case .applications: ApplicationsScreen()
         case .profiles: ProfilesScreen()
         case .blocklists: BlocklistsScreen()
+        case .trackers: TrackersScreen()
         case .settings: SettingsScreen()
         }
     }

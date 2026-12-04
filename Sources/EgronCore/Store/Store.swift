@@ -24,6 +24,8 @@ public enum StoreKey {
     public static let appleServicesOffered = "appleServicesOffered"
     /// The current `FilterPause` as JSON, absent when not paused.
     public static let pause = "pause"
+    /// Set once the built-in Known Trackers list was created or offered, so an existing user is asked only once.
+    public static let trackerListOffered = "trackerListOffered"
 }
 
 /// SQLite persistence (WAL) under `~/Library/Application Support/Egron/`. All SQL is constant text with bound

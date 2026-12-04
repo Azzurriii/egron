@@ -28,6 +28,7 @@ enum Composition {
             #endif
         }
         model.worldMap = worldMap
+        model.trackerCatalog = loadTrackerCatalog()
         model.countryFlags = CountryFlagLibrary(url: files(in: "Flags", withExtension: "json", roots: resourceRoots).first { $0.lastPathComponent == "flags.json" })
         // Natural Earth 1:50m, drawn once the map is zoomed in; parsed only when the map is first shown.
         model.detailedWorldMapURL = mapFiles(scale: "50m").first
@@ -87,6 +88,14 @@ enum Composition {
         for url in files(in: "Domains", withExtension: "dat", roots: resourceRoots) {
             if let list = try? PublicSuffixList(url: url), !list.isEmpty { DomainName.install(publicSuffixList: list); return }
         }
+    }
+
+    /// The known trackers (Exodus Privacy, ODbL) behind the built-in Known Trackers list and the Trackers report.
+    private static func loadTrackerCatalog() -> TrackerCatalog {
+        for url in files(in: "Trackers", withExtension: "json", roots: resourceRoots) where url.lastPathComponent == "trackers.json" {
+            if let catalog = try? TrackerCatalog(url: url), !catalog.isEmpty { return catalog }
+        }
+        return .empty
     }
 
     /// Natural Earth 1:110m outlines, used for the world view and lookups.

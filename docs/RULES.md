@@ -51,6 +51,12 @@ at the specificity of the entry (`host`/IP = host rank, `*.domain` = domain rank
 * a broader user rule loses (`Allow Safari → any server` does not override a blocklisted domain), unless it is a priority rule.
 `*.example.com` matches `example.com` and every subdomain. Blocklists never apply to incoming connections.
 
+The built-in Known Trackers list (`TrackerCatalog.listID`) and subscribed lists are ordinary blocklists here. The
+Trackers report's per-app switch adds ordinary deny rules (`App → any server in tracker domain`, outgoing) to the
+"Blocked Trackers" group (`AppModel.blockedTrackersGroupID`). Being app-specific, they beat the same entry on a
+blocklist and an any-app exception for the same domain. A host exception (what "Allow Exception" creates) is more
+specific than the domain, so it still lets that one host through, and a priority rule beats them.
+
 ## 4. Apple Services
 `AppMatcher.appleServices` matches macOS background services (`AppleServices.contains`, EgronCore/Models/AppleServices.swift):
 the code signature validates as Apple system software (`CodeSigning.Kind.appleSystem`) **and** the executable is under

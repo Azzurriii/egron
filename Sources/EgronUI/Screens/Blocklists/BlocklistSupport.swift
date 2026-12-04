@@ -3,16 +3,18 @@ import AppKit
 import EgronCore
 
 extension Blocklist {
-    /// "Local file" (also the sort key of the Source column).
+    /// "Local file", "Built in" or "Subscription" (also the sort key of the Source column).
     var sourceTitle: String {
-        switch source { case .imported: "Local file" }
+        switch source { case .imported: "Local file"; case .builtIn: "Built in"; case .remote: "Subscription" }
     }
     var sourceSymbol: String {
-        switch source { case .imported: "doc.text" }
+        switch source { case .imported: "doc.text"; case .builtIn: "shield.checkered"; case .remote: "link" }
     }
-    var statusTitle: String { status.title }
+    /// A subscribed list whose last download failed still blocks with its last good entries.
+    var statusTitle: String { lastError != nil && isEnabled ? "Update failed" : status.title }
     var statusTone: TagLabel.Tone {
-        switch status { case .on: .success; case .off: .neutral }
+        if lastError != nil && isEnabled { return .warning }
+        switch status { case .on: return .success; case .off: return .neutral }
     }
     var importedFileURL: URL? {
         if case .imported(let path) = source { URL(fileURLWithPath: path) } else { nil }
@@ -57,6 +59,18 @@ extension AppModel {
         }
         let rule = Rule(action: .allow, condition: RuleCondition(server: server), groupID: group.id, exceptionForBlocklistID: list.id)
         ruleEditorRequest = RuleEditorRequest(rule: rule, isNew: true, context: "Exception to the blocklist “\(list.name)”")
+    }
+}
+
+extension AppModel {
+    /// "Update Now": a failure is also shown as an alert.
+    func refreshBlocklistReportingErrors(_ id: UUID) {
+        Task {
+            await refreshBlocklist(id)
+            if let list = blocklists.first(where: { $0.id == id }), let error = list.lastError {
+                fail("Couldn’t update “\(list.name)”", error)
+            }
+        }
     }
 }
 
