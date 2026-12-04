@@ -18,6 +18,7 @@ struct SettingsScreen: View {
             if model.licensingEnabled { licenseSection }
             generalSection
             alertsSection
+            trackersSection
             incomingSection
             monitoringSection
             locationsSection
@@ -208,6 +209,21 @@ struct SettingsScreen: View {
             }
         } header: {
             Text("History & Privacy")
+        }
+    }
+
+    // MARK: - Trackers
+
+    @ViewBuilder private var trackersSection: some View {
+        if !model.trackerCatalog.isEmpty {
+            Section {
+                Toggle("Block known trackers", isOn: Binding(get: { model.isTrackerListBlocking },
+                                                             set: { model.setTrackerListEnabled($0) }))
+            } header: {
+                Text("Trackers")
+            } footer: {
+                Text("Uses the built-in Known Trackers list: analytics, advertising and crash reporting servers. Sign-in, update, payment and AI services are never on it. Add exceptions in Blocklists. Tracker data from Exodus Privacy (ODbL).")
+            }
         }
     }
 

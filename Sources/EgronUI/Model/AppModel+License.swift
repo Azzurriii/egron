@@ -32,7 +32,7 @@ public enum ProFeature: String, Identifiable, Hashable, Sendable, CaseIterable {
         switch self {
         case .profiles: "Keep separate sets of rules and blocklists, like Home, Work and Travel."
         case .networkSwitching: "Switch profiles automatically when you join a Wi-Fi network or plug in Ethernet."
-        case .blocklists: "Import lists of ad, tracker and malware domains, with exceptions for what you need."
+        case .blocklists: "Subscribe to or import lists of ad, tracker and malware domains, with exceptions for what you need."
         case .trafficExport: "Export traffic reports as CSV."
         case .appGroups: "Write one rule for a whole set of applications."
         case .rulesTransfer: "Back up your rules or move them to another Mac."

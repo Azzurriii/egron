@@ -228,6 +228,21 @@ import Testing
         #expect(e.evaluate(F.req(host: "x.adserver.example")).action == .deny)
     }
 
+    /// The Trackers report's switch adds `App → domain` deny rules. They beat an any-app exception for the same
+    /// domain, but a host exception (what "Allow Exception" on the Blocklists screen creates) is more specific and wins.
+    @Test func trackerSwitchRuleAgainstExceptions() {
+        let bl = F.blocklist(["*.tracker.example"])
+        let blockForSafari = F.rule(.deny, app: .app(F.safari.ref()), server: .domain("tracker.example"))
+        let domainException = F.rule(.allow, server: .domain("tracker.example"))
+        let hostException = F.rule(.allow, server: .host("cdn.tracker.example"))
+        let e = F.engine([blockForSafari, domainException, hostException], blocklists: [bl], mode: .silentAllow)
+        let other = e.evaluate(F.req(F.safari, host: "ads.tracker.example"))
+        #expect(other.action == .deny && other.matchedRuleID == blockForSafari.id)
+        let host = e.evaluate(F.req(F.safari, host: "cdn.tracker.example"))
+        #expect(host.action == .allow && host.matchedRuleID == hostException.id)
+        #expect(e.evaluate(F.req(host: "ads.tracker.example")).matchedRuleID == domainException.id)
+    }
+
     @Test func broaderUserAllowLosesToBlocklist() {
         let bl = F.blocklist(["*.tracker.example"])
         let broad = F.rule(.allow, app: .app(F.safari.ref()))

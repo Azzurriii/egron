@@ -39,7 +39,9 @@ Egron is a network monitor and application firewall for macOS, written in Swift 
 - **Alerts**: in Alert mode, connections no rule covers are held until you allow or deny them (once, until the app quits, or permanently).
 - **Rules**: match by app, app group, host, domain, IP range, port, protocol, direction and interface. Precedence is deterministic: the most specific rule wins. See [docs/RULES.md](docs/RULES.md).
 - **Tidy Up**: finds redundant rules, rules that never match, and rules for apps that are no longer installed.
-- **Blocklists**: import plain text lists of domains, addresses and ranges, with per-entry exceptions.
+- **Known Trackers**: a built-in list of analytics, advertising and crash reporting servers, on from the first run. Sign-in, update, payment and AI services are never on it.
+- **Trackers report**: which apps contacted trackers and which companies run them, with one switch per app to block them.
+- **Blocklists**: subscribe to lists on the web (updated weekly) or import text files of domains, addresses and ranges, with per-entry exceptions.
 - **Profiles**: enable rule groups and blocklists per profile; switch automatically by Wi-Fi network.
 - **Map and Traffic**: connections by destination country, or by city with the optional DB-IP city database, and per-app bytes sent and received over time.
 - **Menu bar**: current traffic and recent connections.
@@ -58,10 +60,11 @@ Until the extension is approved, Egron runs in monitor only mode: it shows conne
 
 - Rules, history and settings are stored locally.
 - No account, no analytics, no Egron server.
-- Egron makes only three connections itself, and none carries your data:
+- Egron makes only these connections itself, and none carries your data:
   - Polar (`api.polar.sh`), to activate and check an Egron Pro license. Builds without a license never make it.
   - GitHub (`github.com`, and `release-assets.githubusercontent.com` for the download), to check for and download updates in the official app. Egron asks before checking automatically, and Settings can turn it off. Builds from source never make it.
   - DB-IP (`download.db-ip.com`), only if you download the city database for the Map, and once a month if you turn on its monthly update. All lookups stay on your Mac.
+  - The address of each blocklist you subscribe to, once when you add it and then once a week. Egron never subscribes on its own; the built-in Known Trackers list ships inside the app.
 - The Map uses Apple Maps by default, which loads map imagery from Apple for the area on screen. Choose the Outlines style to keep the Map fully offline: Egron then draws it from bundled data.
 
 ## How it works
@@ -133,6 +136,7 @@ Egron is maintained by one developer. Buying [Egron Pro](https://getegron.com) i
 - Map outlines from [Natural Earth](https://www.naturalearthdata.com) 1:110m and 1:50m (public domain)
 - [Public Suffix List](https://publicsuffix.org) (MPL 2.0, unmodified)
 - Country flags from [flag-icons](https://github.com/lipis/flag-icons) 7.2.3 (MIT), drawn to PNG by `scripts/render-flags.swift`
+- Known trackers derived from the [Exodus Privacy](https://reports.exodus-privacy.eu.org/en/trackers/) tracker database (ODbL 1.0) by `scripts/build-trackers.py`; the derived list in `Resources/Trackers` is available under the same license
 
 ## License
 

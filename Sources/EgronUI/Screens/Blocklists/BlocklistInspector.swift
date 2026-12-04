@@ -28,7 +28,7 @@ struct BlocklistInspector: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(list.name).font(.title3.weight(.semibold)).textSelection(.enabled)
                         Spacer(minLength: Theme.Spacing.s)
-                        TagLabel(list.status.title, tone: list.statusTone)
+                        TagLabel(list.statusTitle, tone: list.statusTone)
                     }
                     if !list.summary.isEmpty {
                         Text(list.summary).font(.callout).foregroundStyle(.secondary)
@@ -43,10 +43,28 @@ struct BlocklistInspector: View {
                 LabeledContent("Contains", value: BlocklistKindsCache.kinds(for: list))
                 LabeledContent("Entries", value: Formatting.count(list.entryCount)).tabularNumbers()
                 LabeledContent("Blocked today", value: Formatting.count(list.blockedToday)).tabularNumbers()
-                LabeledContent("Last imported") {
+                LabeledContent(list.remoteURL == nil ? (list.isBuiltIn ? "Last updated" : "Last imported") : "Last changed") {
                     Text(list.updatedAt.formatted(date: .abbreviated, time: .shortened)).tabularNumbers()
                 }
+                if list.remoteURL != nil {
+                    LabeledContent("Last downloaded") {
+                        Text(list.checkedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Never").tabularNumbers()
+                    }
+                }
+                if let skipped = list.skippedLines, skipped > 0 {
+                    LabeledContent("Lines skipped", value: Formatting.count(skipped)).tabularNumbers()
+                        .help("Lines that are not a domain, address or range. Egron ignores them.")
+                }
                 LabeledContent("Used by", value: model.profileSummary(for: list))
+            }
+
+            if let error = list.lastError {
+                Section("Last Download") {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Theme.attention)
+                    Text("Egron keeps blocking with the entries it downloaded before and tries again within the hour, or when you choose Update Now.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
             }
 
             entriesSection(list)
@@ -56,9 +74,20 @@ struct BlocklistInspector: View {
                 if list.importedFileURL != nil {
                     Button("Reveal Source File in Finder", systemImage: "folder") { BlocklistFiles.reveal(list, model: model) }
                 }
+                if list.remoteURL != nil {
+                    let busy = model.refreshingBlocklistIDs.contains(list.id)
+                    Button(busy ? "Updating…" : "Update Now", systemImage: "arrow.clockwise") { model.refreshBlocklistReportingErrors(list.id) }
+                        .disabled(busy)
+                }
                 Button("Export Entries…", systemImage: "square.and.arrow.up") { BlocklistFiles.exportEntries(of: list, model: model) }
                     .disabled(list.entries.isEmpty)
-                Button("Remove List…", systemImage: "trash", role: .destructive) { onRemove(list.id) }
+                if !list.isBuiltIn {
+                    Button("Remove List…", systemImage: "trash", role: .destructive) { onRemove(list.id) }
+                }
+            } footer: {
+                if list.isBuiltIn {
+                    Text("This list is part of Egron and is updated with it. Turn it off to stop using it.")
+                }
             }
         }
         .formStyle(.grouped)

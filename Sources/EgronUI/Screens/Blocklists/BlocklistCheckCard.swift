@@ -65,7 +65,8 @@ struct BlocklistCheckCard: View {
                 if let list {
                     Button("Show List") { onShowList(list.id) }
                     Button("Allow Exception…") {
-                        guard model.requirePro(.blocklists) else { return }
+                        // Known Trackers is free, and so are exceptions to it.
+                        guard list.isBuiltIn || model.requirePro(.blocklists) else { return }
                         model.presentBlocklistException(for: list, query: query)
                     }
                     .help("Create an allow rule that overrides this list for this address")

@@ -1,0 +1,998 @@
+{
+  "version": 1,
+  "source": "Exodus Privacy tracker database, https://reports.exodus-privacy.eu.org/en/trackers/",
+  "license": "Open Database License 1.0, see trackers-LICENSE.txt",
+  "companies": [
+    {
+      "name": "Adform",
+      "trackers": [
+        {
+          "name": "Adform",
+          "category": "advertising",
+          "exodusID": 157,
+          "domains": [
+            "adform.net",
+            "adformdsp.net"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Adobe",
+      "trackers": [
+        {
+          "name": "Adobe Analytics",
+          "category": "analytics",
+          "exodusID": 43,
+          "domains": [
+            "omtrdc.net"
+          ]
+        },
+        {
+          "name": "Adobe Audience Manager",
+          "category": "advertising",
+          "exodusID": 40,
+          "domains": [
+            "demdex.net"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Airship",
+      "trackers": [
+        {
+          "name": "Airship",
+          "category": "messaging",
+          "exodusID": 123,
+          "domains": [
+            "device-api.urbanairship.com"
+          ],
+          "needed": true
+        }
+      ]
+    },
+    {
+      "name": "Alibaba",
+      "trackers": [
+        {
+          "name": "Umeng",
+          "category": "analytics",
+          "exodusID": 119,
+          "domains": [
+            "alog.umeng.com",
+            "alogs.umeng.com",
+            "ar.umeng.com",
+            "oc.umeng.com",
+            "uop.umeng.com"
+          ],
+          "offListDomains": [
+            "umeng.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Amazon",
+      "trackers": [
+        {
+          "name": "Amazon Mobile Analytics",
+          "category": "analytics",
+          "exodusID": 95,
+          "domains": [
+            "mobileanalytics.us-east-1.amazonaws.com"
+          ]
+        },
+        {
+          "name": "Sizmek",
+          "category": "advertising",
+          "exodusID": 22,
+          "domains": [
+            "serving-sys.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Amplitude",
+      "trackers": [
+        {
+          "name": "Amplitude",
+          "category": "analytics",
+          "exodusID": 125,
+          "domains": [
+            "api.amplitude.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "AppLovin",
+      "trackers": [
+        {
+          "name": "Adjust",
+          "category": "analytics",
+          "exodusID": 52,
+          "offListDomains": [
+            "adjust.com"
+          ]
+        },
+        {
+          "name": "AppLovin",
+          "category": "advertising",
+          "exodusID": 72,
+          "domains": [
+            "applvn.com"
+          ],
+          "offListDomains": [
+            "applovin.com"
+          ]
+        },
+        {
+          "name": "MoPub",
+          "category": "advertising",
+          "exodusID": 35,
+          "domains": [
+            "mopub.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Appodeal",
+      "trackers": [
+        {
+          "name": "Appodeal",
+          "category": "advertising",
+          "exodusID": 162,
+          "domains": [
+            "appodealx.com"
+          ],
+          "offListDomains": [
+            "appodeal.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "AppsFlyer",
+      "trackers": [
+        {
+          "name": "AppsFlyer",
+          "category": "analytics",
+          "exodusID": 12,
+          "offListDomains": [
+            "appsflyer.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Branch Metrics",
+      "trackers": [
+        {
+          "name": "Branch",
+          "category": "analytics",
+          "exodusID": 167,
+          "domains": [
+            "api.branch.io"
+          ],
+          "needed": true
+        }
+      ]
+    },
+    {
+      "name": "Braze",
+      "trackers": [
+        {
+          "name": "Braze",
+          "category": "analytics",
+          "exodusID": 17,
+          "offListDomains": [
+            "appboy.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Chartbeat",
+      "trackers": [
+        {
+          "name": "Chartbeat",
+          "category": "analytics",
+          "exodusID": 267,
+          "domains": [
+            "chartbeat.net"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Chartboost",
+      "trackers": [
+        {
+          "name": "Chartboost",
+          "category": "advertising",
+          "exodusID": 53,
+          "offListDomains": [
+            "chartboost.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Cisco",
+      "trackers": [
+        {
+          "name": "AppDynamics",
+          "category": "analytics",
+          "exodusID": 194,
+          "domains": [
+            "eum-appdynamics.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "CleverTap",
+      "trackers": [
+        {
+          "name": "CleverTap",
+          "category": "analytics",
+          "exodusID": 174,
+          "domains": [
+            "wzrkt.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "comScore",
+      "trackers": [
+        {
+          "name": "comScore",
+          "category": "analytics",
+          "exodusID": 56,
+          "offListDomains": [
+            "comscore.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Contentsquare",
+      "trackers": [
+        {
+          "name": "Heap",
+          "category": "analytics",
+          "exodusID": 300,
+          "offListDomains": [
+            "heapanalytics.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Conviva",
+      "trackers": [
+        {
+          "name": "Conviva",
+          "category": "analytics",
+          "exodusID": 202,
+          "domains": [
+            "cws.conviva.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Criteo",
+      "trackers": [
+        {
+          "name": "Criteo",
+          "category": "advertising",
+          "exodusID": 170,
+          "offListDomains": [
+            "criteo.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Cuebiq",
+      "trackers": [
+        {
+          "name": "Cuebiq",
+          "category": "location",
+          "exodusID": 57,
+          "offListDomains": [
+            "cuebiq.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Digital Turbine",
+      "trackers": [
+        {
+          "name": "AdColony",
+          "category": "advertising",
+          "exodusID": 90,
+          "domains": [
+            "adc3-launch.adcolony.com",
+            "ads30.adcolony.com",
+            "androidads20.adcolony.com",
+            "androidads21.adcolony.com",
+            "androidads23.adcolony.com",
+            "events3alt.adcolony.com",
+            "wd.adcolony.com"
+          ],
+          "offListDomains": [
+            "adcolony.com"
+          ]
+        },
+        {
+          "name": "Fyber",
+          "category": "advertising",
+          "exodusID": 104,
+          "domains": [
+            "adproxy.fyber.com",
+            "banner.fyber.com",
+            "engine.fyber.com",
+            "interstitial.fyber.com",
+            "mbe-cdn.fyber.com",
+            "offer.fyber.com",
+            "tracker.fyber.com",
+            "video-interstitial-assets-cdn.fyber.com",
+            "video.fyber.com"
+          ],
+          "offListDomains": [
+            "fyber.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Foursquare",
+      "trackers": [
+        {
+          "name": "Foursquare Pilgrim",
+          "category": "location",
+          "exodusID": 181,
+          "domains": [
+            "sdk.foursquare.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Gemius",
+      "trackers": [
+        {
+          "name": "Gemius",
+          "category": "analytics",
+          "exodusID": 227,
+          "domains": [
+            "gemius.pl"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Google",
+      "trackers": [
+        {
+          "name": "AdMob",
+          "category": "advertising",
+          "exodusID": 312,
+          "domains": [
+            "googlesyndication.com",
+            "mobileads.google.com"
+          ],
+          "offListDomains": [
+            "googleadservices.com"
+          ]
+        },
+        {
+          "name": "Crashlytics",
+          "category": "crashReporting",
+          "exodusID": 27,
+          "domains": [
+            "crashlytics.com"
+          ]
+        },
+        {
+          "name": "DoubleClick",
+          "category": "advertising",
+          "exodusID": 5,
+          "domains": [
+            "2mdn.net",
+            "doubleclick.com",
+            "doubleclick.net"
+          ]
+        },
+        {
+          "name": "Firebase Analytics",
+          "category": "analytics",
+          "exodusID": 49,
+          "domains": [
+            "firebaselogging-pa.googleapis.com"
+          ]
+        },
+        {
+          "name": "Google Analytics",
+          "category": "analytics",
+          "exodusID": 48,
+          "domains": [
+            "google-analytics.com"
+          ]
+        },
+        {
+          "name": "Google Tag Manager",
+          "category": "analytics",
+          "exodusID": 105,
+          "domains": [
+            "googletagmanager.com",
+            "googletagservices.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "INFOnline",
+      "trackers": [
+        {
+          "name": "INFOnline",
+          "category": "analytics",
+          "exodusID": 197,
+          "domains": [
+            "ioam.de"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "InMobi",
+      "trackers": [
+        {
+          "name": "InMobi",
+          "category": "advertising",
+          "exodusID": 106,
+          "domains": [
+            "config-ltvp.inmobi.com",
+            "config.inmobi.com",
+            "inmobicdn.net",
+            "w.inmobi.com"
+          ],
+          "offListDomains": [
+            "inmobi.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Integral Ad Science",
+      "trackers": [
+        {
+          "name": "Integral Ad Science",
+          "category": "advertising",
+          "exodusID": 218,
+          "domains": [
+            "adsafeprotected.com",
+            "iasds01.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Kochava",
+      "trackers": [
+        {
+          "name": "Kochava",
+          "category": "analytics",
+          "exodusID": 127,
+          "domains": [
+            "control.kochava.com",
+            "kvinit-prod.api.kochava.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Liftoff",
+      "trackers": [
+        {
+          "name": "Vungle",
+          "category": "advertising",
+          "exodusID": 169,
+          "domains": [
+            "ads.api.vungle.com",
+            "api.vungle.com",
+            "bd.vungle.com",
+            "cdn-lb.vungle.com",
+            "data.vungle.com",
+            "ingest.vungle.com",
+            "ssl.vungle.com",
+            "v.vungle.com"
+          ],
+          "offListDomains": [
+            "vungle.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Lotame",
+      "trackers": [
+        {
+          "name": "Lotame",
+          "category": "advertising",
+          "exodusID": 265,
+          "domains": [
+            "crwdcntrl.net"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Magnite",
+      "trackers": [
+        {
+          "name": "Magnite",
+          "category": "advertising",
+          "exodusID": 145,
+          "domains": [
+            "ads.rubiconproject.com",
+            "fastlane.rubiconproject.com",
+            "optimized-by.rubiconproject.com",
+            "pixel.rubiconproject.com",
+            "stats.aws.rubiconproject.com",
+            "tap2-cdn.rubiconproject.com",
+            "video-ads.rubiconproject.com"
+          ],
+          "offListDomains": [
+            "rubiconproject.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Microsoft",
+      "trackers": [
+        {
+          "name": "HockeyApp",
+          "category": "crashReporting",
+          "exodusID": 26,
+          "domains": [
+            "hockeyapp.net"
+          ]
+        },
+        {
+          "name": "Xandr",
+          "category": "advertising",
+          "exodusID": 15,
+          "domains": [
+            "adnxs.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Mixpanel",
+      "trackers": [
+        {
+          "name": "Mixpanel",
+          "category": "analytics",
+          "exodusID": 118,
+          "domains": [
+            "api.mixpanel.com",
+            "decide.mixpanel.com",
+            "switchboard.mixpanel.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Mobvista",
+      "trackers": [
+        {
+          "name": "Mintegral",
+          "category": "advertising",
+          "exodusID": 200,
+          "domains": [
+            "rayjump.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "MoEngage",
+      "trackers": [
+        {
+          "name": "MoEngage",
+          "category": "analytics",
+          "exodusID": 268,
+          "domains": [
+            "apiv2.moengage.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "New Relic",
+      "trackers": [
+        {
+          "name": "New Relic",
+          "category": "analytics",
+          "exodusID": 130,
+          "domains": [
+            "js-agent.newrelic.com",
+            "mobile-collector.newrelic.com",
+            "nr-data.net"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Ogury",
+      "trackers": [
+        {
+          "name": "Ogury",
+          "category": "advertising",
+          "exodusID": 34,
+          "domains": [
+            "presage.io"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "OneSignal",
+      "trackers": [
+        {
+          "name": "OneSignal",
+          "category": "messaging",
+          "exodusID": 193,
+          "domains": [
+            "onesignal.com"
+          ],
+          "needed": true
+        }
+      ]
+    },
+    {
+      "name": "OpenX",
+      "trackers": [
+        {
+          "name": "OpenX",
+          "category": "advertising",
+          "exodusID": 210,
+          "domains": [
+            "openx.net"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Oracle",
+      "trackers": [
+        {
+          "name": "Moat",
+          "category": "advertising",
+          "exodusID": 61,
+          "domains": [
+            "moatads.com"
+          ]
+        },
+        {
+          "name": "Oracle BlueKai",
+          "category": "advertising",
+          "exodusID": 153,
+          "domains": [
+            "stags.bluekai.com",
+            "tags.bluekai.com"
+          ],
+          "offListDomains": [
+            "bluekai.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Outbrain",
+      "trackers": [
+        {
+          "name": "Outbrain",
+          "category": "advertising",
+          "exodusID": 11,
+          "offListDomains": [
+            "outbrain.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Piano",
+      "trackers": [
+        {
+          "name": "AT Internet",
+          "category": "analytics",
+          "exodusID": 31,
+          "domains": [
+            "ati-host.net"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PubMatic",
+      "trackers": [
+        {
+          "name": "PubMatic",
+          "category": "advertising",
+          "exodusID": 236,
+          "domains": [
+            "ads.pubmatic.com",
+            "aktrack.pubmatic.com",
+            "gads.pubmatic.com",
+            "image2.pubmatic.com",
+            "simage2.pubmatic.com"
+          ],
+          "offListDomains": [
+            "pubmatic.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Quantcast",
+      "trackers": [
+        {
+          "name": "Quantcast",
+          "category": "advertising",
+          "exodusID": 133,
+          "domains": [
+            "quantcast.net"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Salesforce",
+      "trackers": [
+        {
+          "name": "Salesforce Audience Studio",
+          "category": "advertising",
+          "exodusID": 3,
+          "domains": [
+            "krxd.net"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Singular",
+      "trackers": [
+        {
+          "name": "Singular",
+          "category": "analytics",
+          "exodusID": 260,
+          "domains": [
+            "apsalar.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Start.io",
+      "trackers": [
+        {
+          "name": "Start.io",
+          "category": "advertising",
+          "exodusID": 195,
+          "domains": [
+            "startappnetwork.com",
+            "startappservice.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Taboola",
+      "trackers": [
+        {
+          "name": "Taboola",
+          "category": "advertising",
+          "exodusID": 173,
+          "offListDomains": [
+            "taboola.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TalkingData",
+      "trackers": [
+        {
+          "name": "TalkingData",
+          "category": "analytics",
+          "exodusID": 293,
+          "domains": [
+            "xdrig.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Teads",
+      "trackers": [
+        {
+          "name": "Teads",
+          "category": "advertising",
+          "exodusID": 230,
+          "offListDomains": [
+            "teads.tv"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Tealium",
+      "trackers": [
+        {
+          "name": "Tealium",
+          "category": "analytics",
+          "exodusID": 32,
+          "offListDomains": [
+            "tealiumiq.com",
+            "tiqcdn.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Tencent",
+      "trackers": [
+        {
+          "name": "Bugly",
+          "category": "crashReporting",
+          "exodusID": 190,
+          "domains": [
+            "bugly.qq.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Twilio",
+      "trackers": [
+        {
+          "name": "Segment",
+          "category": "analytics",
+          "exodusID": 62,
+          "domains": [
+            "api.segment.io"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Unity",
+      "trackers": [
+        {
+          "name": "ironSource Ads",
+          "category": "advertising",
+          "exodusID": 110,
+          "domains": [
+            "ssacdn.com",
+            "supersonicads.com"
+          ]
+        },
+        {
+          "name": "Tapjoy",
+          "category": "advertising",
+          "exodusID": 199,
+          "domains": [
+            "tapjoyads.com"
+          ],
+          "offListDomains": [
+            "tapjoy.com"
+          ]
+        },
+        {
+          "name": "Unity Ads",
+          "category": "advertising",
+          "exodusID": 121,
+          "domains": [
+            "api.uca.cloud.unity3d.com",
+            "config.uca.cloud.unity3d.com",
+            "stats.unity3d.com",
+            "unityads.unity3d.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Upland Software",
+      "trackers": [
+        {
+          "name": "Localytics",
+          "category": "analytics",
+          "exodusID": 16,
+          "domains": [
+            "analytics.localytics.com",
+            "profile.localytics.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Verve Group",
+      "trackers": [
+        {
+          "name": "Smaato",
+          "category": "advertising",
+          "exodusID": 83,
+          "domains": [
+            "smaato.net"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Weborama",
+      "trackers": [
+        {
+          "name": "Weborama",
+          "category": "advertising",
+          "exodusID": 6,
+          "domains": [
+            "weborama.net"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Webtrends",
+      "trackers": [
+        {
+          "name": "Webtrends",
+          "category": "analytics",
+          "exodusID": 129,
+          "domains": [
+            "dc.webtrends.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Yahoo",
+      "trackers": [
+        {
+          "name": "Flurry",
+          "category": "analytics",
+          "exodusID": 25,
+          "domains": [
+            "flurry.com"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Yandex",
+      "trackers": [
+        {
+          "name": "AppMetrica",
+          "category": "analytics",
+          "exodusID": 140,
+          "domains": [
+            "analytics.mobile.yandex.net",
+            "appmetrica.yandex.com",
+            "mc.yandex.ru",
+            "report.appmetrica.yandex.net"
+          ]
+        }
+      ]
+    }
+  ]
+}

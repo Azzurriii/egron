@@ -10,6 +10,7 @@ struct SidebarView: View {
                 row(.networkMonitor, badge: model.connectionCount)
                 row(.traffic)
                 row(.map)
+                row(.trackers)
             }
             Section("Firewall") {
                 row(.rules, badge: model.ruleCount)
