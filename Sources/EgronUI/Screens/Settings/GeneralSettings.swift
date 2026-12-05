@@ -31,6 +31,7 @@ struct GeneralSettings: View {
                     }
                 }
                 Toggle("Show network speed in menu bar", isOn: model.setting(\.showNetworkSpeed))
+                    .disabled(!model.settings.showMenuBarIcon)
                 Toggle("Show Dock icon", isOn: model.setting(\.showDockIcon))
                     .disabled(!model.settings.showMenuBarIcon)
                     .help("With the menu bar icon hidden, the Dock icon always shows. It also shows while an Egron window is open.")
