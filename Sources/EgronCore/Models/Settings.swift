@@ -23,6 +23,8 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var homeLocationSource: HomeLocationSource = .region
     /// The spot the user chose with Set My Location Here; used while `homeLocationSource` is `.pinned`.
     public var pinnedHomeLocation: GeoPoint?
+    /// ⌘Q and Quit in the menu bar panel ask before quitting.
+    public var askBeforeQuitting: Bool = true
 
     public init() {}
 
@@ -30,6 +32,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         case showMenuBarIcon, showDockIcon, launchAtLogin, showAlerts, playAlertSound, historyRetentionDays
         case switchProfilesAutomatically, showLocations, defaultAlertScope, defaultAlertRemember, resolveHostNames
         case allowIncomingFromLocalNetwork, updateCityDatabaseMonthly, homeLocationSource, pinnedHomeLocation
+        case askBeforeQuitting
     }
 
     /// Tolerant decoding: keys added in later versions fall back to their defaults.
@@ -52,5 +55,6 @@ public struct AppSettings: Sendable, Codable, Hashable {
         // A value written by a later version that this one does not know falls back to the region.
         homeLocationSource = (try? c.decodeIfPresent(HomeLocationSource.self, forKey: .homeLocationSource)) ?? homeLocationSource
         pinnedHomeLocation = try c.decodeIfPresent(GeoPoint.self, forKey: .pinnedHomeLocation)
+        askBeforeQuitting = try c.decodeIfPresent(Bool.self, forKey: .askBeforeQuitting) ?? askBeforeQuitting
     }
 }

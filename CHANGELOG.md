@@ -6,9 +6,9 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
-- **Quit confirmation.** Quitting with ⌘Q or from the menu bar panel asks first when it would stop alerts: while
-  Egron is closed, rules keep applying, but connections that would show an alert are allowed. Quitting from the
-  Dock, at logout or for an update does not ask.
+- **Ask before quitting.** ⌘Q and Quit in the menu bar panel ask first and say what keeps working while Egron is
+  closed: rules always apply, and in Alert mode connections that would show an alert are allowed. Turn it off with
+  Don’t ask again or in Settings › General. Quitting from the Dock, at logout or for an update does not ask.
 
 ### Changed
 

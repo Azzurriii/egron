@@ -2,24 +2,38 @@ import AppKit
 import EgronCore
 
 extension AppModel {
-    /// With no app connected the filter allows what it would have asked about, so quitting turns Alert mode into
-    /// Silent Allow for new connections. Rules keep applying.
-    public var quittingStopsAlerts: Bool {
-        status == .active && filterEnabled && mode == .alert && settings.showAlerts
-    }
-
-    /// Quits Egron, asking first when quitting stops alerts. Used by ⌘Q and the menu bar panel; quitting from the
-    /// Dock, at logout or for an update does not ask.
+    /// Quits Egron. ⌘Q and the menu bar panel come here; quitting from the Dock, at logout or for an update does not.
+    /// Asks first unless the user turned that off, here with Don't ask again or in Settings.
     public func quit() {
-        if quittingStopsAlerts {
+        if settings.askBeforeQuitting {
             NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()
             alert.messageText = "Quit Egron?"
-            alert.informativeText = "Rules keep applying, but new connections that would show an alert are allowed until Egron opens again."
+            alert.informativeText = Self.quitMessage(status: status, filterEnabled: filterEnabled, mode: mode, showAlerts: settings.showAlerts)
             alert.addButton(withTitle: "Quit")
             alert.addButton(withTitle: "Cancel")
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = "Don’t ask again"
+            let response = alert.runModal()
+            guard response == .alertFirstButtonReturn else { return }
+            if alert.suppressionButton?.state == .on { updateSettings { $0.askBeforeQuitting = false } }
         }
         NSApp.terminate(nil)
+    }
+
+    /// What stops while Egron is closed. The filter keeps applying rules and the mode with no app connected, except
+    /// that a connection it would hold for an alert is allowed.
+    nonisolated static func quitMessage(status: FilterStatus, filterEnabled: Bool, mode: OperatingMode, showAlerts: Bool) -> String {
+        guard status == .active, filterEnabled else {
+            return "Egron stops showing connections until it opens again."
+        }
+        switch mode {
+        case .alert where showAlerts:
+            return "Rules keep applying, but connections that would show an alert are allowed until Egron opens again."
+        case .silentDeny:
+            return "Rules and Silent Deny keep applying while Egron is closed."
+        case .alert, .silentAllow:
+            return "Rules keep applying while Egron is closed."
+        }
     }
 }

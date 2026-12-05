@@ -28,6 +28,7 @@ struct GeneralSettings: View {
                 Toggle("Show Dock icon", isOn: model.setting(\.showDockIcon))
                     .disabled(!model.settings.showMenuBarIcon)
                     .help("With the menu bar icon hidden, the Dock icon always shows. It also shows while an Egron window is open.")
+                Toggle("Ask before quitting", isOn: model.setting(\.askBeforeQuitting))
             }
             if let updater = model.softwareUpdater { updatesSection(updater) }
             aboutSection
