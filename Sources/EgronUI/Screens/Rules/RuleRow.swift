@@ -154,7 +154,7 @@ extension AppModel {
         return out
     }
 
-    /// Subscribed blocklists dressed up as "deny, Any app" pseudo-rules so the
+    /// Subscribed blocklists dressed up as "deny, Any app" pseudo-rules, named after the list, so the
     /// rule list shows every blocker in one place. Their
     /// id is the blocklist id, so table actions must branch on `isBlocklist`.
     func blocklistRuleRows() -> [RuleRow] {
@@ -165,7 +165,7 @@ extension AppModel {
                             createdAt: list.updatedAt, lastMatchedAt: list.blockedToday > 0 ? list.updatedAt : nil,
                             matchCount: list.blockedToday, groupID: Self.blocklistsRowGroupID)
             return RuleRow(rule: rule, groupName: "Blocklists", groupColor: .red, groupIsEnabled: true,
-                           appName: "Any app", serverText: "\(Formatting.count(list.entryCount)) entries",
+                           appName: list.name, serverText: "\(Formatting.count(list.entryCount)) entries",
                            portText: "Any", lifetimeText: "Forever", suggestion: nil, blocklist: list)
         }
     }

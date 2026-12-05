@@ -131,7 +131,11 @@ extension RulesScreen {
                     .buttonStyle(.plain)
                     .accessibilityLabel(block.hidden == nil ? "Collapse \(row.appName)" : "Expand \(row.appName)")
                 }
-                appIcon(for: row.rule)
+                if row.isBlocklist {
+                    Image(systemName: "shield.lefthalf.filled").frame(width: 18, height: 18).foregroundStyle(.secondary).accessibilityHidden(true)
+                } else {
+                    appIcon(for: row.rule)
+                }
                 Text(row.appName).fontWeight(row.group == nil ? .medium : .semibold).lineLimit(1)
                     .help(appPath(row.rule) ?? row.appName)
                 if let via = row.group?.via { Text("via \(via)").foregroundStyle(.secondary).lineLimit(1) }

@@ -18,6 +18,14 @@ import EgronCore
                           collapsedApps: collapsedApps, searching: searching, filtered: false)
     }
 
+    @Test func aBlocklistRowIsNamedAfterItsList() {
+        let m = AppModel.preview
+        m.blocklists = [Blocklist(name: "CERT Polska Domains", source: .builtIn(version: 1), updatedAt: .distantPast)]
+        let rows = m.blocklistRuleRows()
+        #expect(rows.map(\.appName) == ["CERT Polska Domains"])
+        #expect(rows[0].matches(search: "cert polska"))
+    }
+
     @Test func membersFollowTheirSeparatorAndNothingAboutTheRuleChanges() {
         let (m, a, b) = Self.model()
         let s = m.addSeparator(name: "Blocklists", color: .red)
