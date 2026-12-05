@@ -6,6 +6,9 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **AI providers.** Explanations can use the Apple on-device model, Ollama, OpenAI, Anthropic, Google Gemini or
+  OpenRouter, beside any OpenAI compatible server. Keys live in the Keychain. Readable packet text is no longer sent to
+  a model that is not on this Mac.
 - **Local Services screen.** Listening ports with their current clients, a socket list, configured MCP servers and
   connections to AI providers. Block incoming connections to a program from its details.
 - **Capture analyzer.** Packet Captures now lists files in a sidebar and shows conversations, a packet inspector,
