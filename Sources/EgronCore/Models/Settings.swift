@@ -59,6 +59,11 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var threatIntelAPIKey: String = ""
     /// Platform address when the provider is OpenCTI.
     public var threatIntelBaseURL: String = ""
+    /// AbuseIPDB checks per day the account allows.
+    public var abuseIPDBDailyLimit: Int = AppSettings.abuseIPDBPlans[0].limit
+    public static let abuseIPDBPlans: [(name: String, limit: Int)] = [
+        ("Standard", 1_000), ("Webmaster", 3_000), ("Supporter", 5_000), ("Basic", 10_000), ("Premium", 50_000),
+    ]
     /// Opt-in natural-language explanations from an OpenAI-compatible model. Off by default.
     public var aiExplanationsEnabled: Bool = false
     /// Loopback by default (OMLX, Ollama's /v1, llama.cpp server…).
@@ -145,7 +150,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         case updateCountryDatabaseMonthly
         case askBeforeQuitting
         case autoUpdateBlocklists
-        case threatIntelProvider, threatIntelAPIKey, threatIntelBaseURL
+        case threatIntelProvider, threatIntelAPIKey, threatIntelBaseURL, abuseIPDBDailyLimit
         case aiExplanationsEnabled, aiEndpointURL, aiModel, aiProvider, aiProviderModels, alertsClearedAt
         case notificationsEnabled, notifyOnPrompts, notifyOnThreats, notifyOnDevices
         case settingsEditingProtected, hasCompletedOnboarding
@@ -184,6 +189,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         threatIntelProvider = try c.decodeIfPresent(ThreatIntelProvider.self, forKey: .threatIntelProvider) ?? threatIntelProvider
         threatIntelAPIKey = try c.decodeIfPresent(String.self, forKey: .threatIntelAPIKey) ?? threatIntelAPIKey
         threatIntelBaseURL = try c.decodeIfPresent(String.self, forKey: .threatIntelBaseURL) ?? threatIntelBaseURL
+        abuseIPDBDailyLimit = try c.decodeIfPresent(Int.self, forKey: .abuseIPDBDailyLimit) ?? abuseIPDBDailyLimit
         aiExplanationsEnabled = try c.decodeIfPresent(Bool.self, forKey: .aiExplanationsEnabled) ?? aiExplanationsEnabled
         aiEndpointURL = try c.decodeIfPresent(String.self, forKey: .aiEndpointURL) ?? aiEndpointURL
         aiModel = try c.decodeIfPresent(String.self, forKey: .aiModel) ?? aiModel

@@ -43,6 +43,8 @@ public struct ThreatIntelVerdict: Sendable, Codable, Equatable {
     public var checkedAt: Date
     /// Set on `.error` verdicts only.
     public var failure: Failure?
+    /// What the provider said about the quota with this answer.
+    public var rateLimit: ThreatIntelRateLimit?
 
     public init(ip: String, provider: ThreatIntelProvider, status: Status, score: Int, detail: String,
                 checkedAt: Date = Date(), failure: Failure? = nil) {
@@ -80,8 +82,10 @@ public struct ThreatIntelFetcher: Sendable {
             case .none: return ThreatIntelVerdict(ip: ip, provider: .none, status: .error, score: 0, detail: "Threat intelligence is off")
             }
         } catch let error as ProviderError {
-            return ThreatIntelVerdict(ip: ip, provider: provider, status: .error, score: 0,
-                                      detail: error.message, failure: error.failure)
+            var verdict = ThreatIntelVerdict(ip: ip, provider: provider, status: .error, score: 0,
+                                             detail: error.message, failure: error.failure)
+            verdict.rateLimit = error.rateLimit
+            return verdict
         } catch {
             return ThreatIntelVerdict(ip: ip, provider: provider, status: .error, score: 0, detail: String(error.localizedDescription.prefix(200)))
         }
@@ -105,6 +109,7 @@ public struct ThreatIntelFetcher: Sendable {
     struct ProviderError: Error {
         let failure: ThreatIntelVerdict.Failure
         let message: String
+        var rateLimit: ThreatIntelRateLimit? = nil
     }
 
     private static func unreadable() -> ProviderError {
@@ -116,13 +121,15 @@ public struct ThreatIntelFetcher: Sendable {
     private func abuseipdb(ip: String, key: String) async throws -> ThreatIntelVerdict {
         var components = URLComponents(string: "https://api.abuseipdb.com/api/v2/check")!
         components.queryItems = [URLQueryItem(name: "ipAddress", value: ip), URLQueryItem(name: "maxAgeInDays", value: "90")]
-        let data = try await get(components.url!, headers: ["Key": key, "Accept": "application/json"])
+        let (data, rateLimit) = try await send(components.url!, headers: ["Key": key, "Accept": "application/json"])
         let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         guard let d = root?["data"] as? [String: Any], d["abuseConfidenceScore"] != nil else { throw Self.unreadable() }
         let score = Self.intValue(d["abuseConfidenceScore"])
         let status: ThreatIntelVerdict.Status = score >= 50 ? .malicious : score >= 25 ? .suspicious : .clean
-        return ThreatIntelVerdict(ip: ip, provider: .abuseipdb, status: status, score: score,
-                                  detail: "confidence \(score)%, \(Self.intValue(d["totalReports"])) reports")
+        var verdict = ThreatIntelVerdict(ip: ip, provider: .abuseipdb, status: status, score: score,
+                                         detail: "confidence \(score)%, \(Self.intValue(d["totalReports"])) reports")
+        verdict.rateLimit = rateLimit
+        return verdict
     }
 
     private func otx(ip: String, key: String) async throws -> ThreatIntelVerdict {
@@ -194,11 +201,15 @@ public struct ThreatIntelFetcher: Sendable {
     // MARK: - HTTP
 
     private func get(_ url: URL, headers: [String: String]) async throws -> Data {
+        try await send(url, headers: headers).0
+    }
+
+    private func send(_ url: URL, headers: [String: String]) async throws -> (Data, ThreatIntelRateLimit?) {
         var request = URLRequest(url: url, timeoutInterval: timeout)
         for (k, v) in headers { request.setValue(v, forHTTPHeaderField: k) }
         let (data, response) = try await session.data(for: request)
         try Self.ok(response, data: data)
-        return data
+        return (data, ThreatIntelRateLimit(response))
     }
 
     private func post(_ url: URL, body: Data, headers: [String: String]) async throws -> Data {
@@ -220,7 +231,8 @@ public struct ThreatIntelFetcher: Sendable {
         case 401, 403:
             throw ProviderError(failure: .unauthorized, message: "The provider failed: the API key was rejected")
         case 429:
-            throw ProviderError(failure: .rateLimited, message: "The provider failed: the request quota is used up")
+            throw ProviderError(failure: .rateLimited, message: "The provider failed: the request quota is used up",
+                                rateLimit: ThreatIntelRateLimit(response))
         default:
             throw ProviderError(failure: .other, message: "The provider failed: HTTP \(http.statusCode)")
         }
@@ -254,7 +266,8 @@ public struct ThreatIntelFetcher: Sendable {
 }
 
 /// When an address may be (re)checked. Pure bookkeeping, no I/O:
-/// - a successful verdict is fresh for `verdictLifetime` (24 h), then checked again;
+/// - a successful verdict is fresh for `verdictLifetime` (24 h), then checked again; AbuseIPDB, whose quota is per
+///   day, is instead asked once per address and UTC day;
 /// - a failed check backs that address off for `failureBackoff` (1 h);
 /// - HTTP 429 pauses every check for that provider for `rateLimitPause` (1 h);
 /// - HTTP 401/403 stops every check for that provider until the API key changes.
@@ -282,9 +295,14 @@ public struct ThreatIntelSchedule: Sendable {
                       verdict: ThreatIntelVerdict?, now: Date) -> Bool {
         guard providerAvailable(provider, apiKey: apiKey, now: now) else { return false }
         if let until = retryAfter[ip], now < until { return false }
-        if let verdict, verdict.provider == provider,
-           now.timeIntervalSince(verdict.checkedAt) < Self.verdictLifetime { return false }
+        if let verdict, verdict.provider == provider, Self.isFresh(verdict, now: now) { return false }
         return true
+    }
+
+    public static func isFresh(_ verdict: ThreatIntelVerdict, now: Date) -> Bool {
+        verdict.provider == .abuseipdb
+            ? ThreatIntelCache.day(verdict.checkedAt) == ThreatIntelCache.day(now)
+            : now.timeIntervalSince(verdict.checkedAt) < verdictLifetime
     }
 
     /// Record the outcome of one check made with `apiKey`.

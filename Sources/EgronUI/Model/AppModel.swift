@@ -191,6 +191,8 @@ public final class AppModel {
     @ObservationIgnored var threatIntelChecks: [String: Task<Void, Never>] = [:]
     /// Back-off and expiry bookkeeping for threat-intel checks.
     @ObservationIgnored var threatIntelSchedule = ThreatIntelSchedule()
+    /// Persisted verdicts and the day's request count.
+    var threatIntelCache = ThreatIntelCache()
     /// True while a LAN neighbour-table refresh is running, so refreshes never pile up.
     @ObservationIgnored var lanRefreshInFlight = false
     @ObservationIgnored var aiExplainer = AlertExplainer()

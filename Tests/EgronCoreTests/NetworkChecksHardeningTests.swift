@@ -270,14 +270,18 @@ struct NetworkChecksHardeningTests {
         #expect(schedule.providerAvailable(.abuseipdb, apiKey: "good", now: t0.addingTimeInterval(1)))
     }
 
-    @Test("A successful verdict is fresh for 24 hours, then due again")
+    @Test("AbuseIPDB is asked once per address and UTC day, other providers every 24 hours")
     func verdictsExpire() {
-        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        // The start of a UTC day.
+        let t0 = Date(timeIntervalSince1970: 20_000 * 86_400)
         var schedule = ThreatIntelSchedule()
         let clean = verdict("8.8.8.8", .clean, at: t0)
         schedule.record(clean, apiKey: "k", now: t0)
-        #expect(!schedule.isDue(ip: "8.8.8.8", provider: .abuseipdb, apiKey: "k", verdict: clean, now: t0.addingTimeInterval(23 * 3600)))
-        #expect(schedule.isDue(ip: "8.8.8.8", provider: .abuseipdb, apiKey: "k", verdict: clean, now: t0.addingTimeInterval(24 * 3600 + 1)))
+        #expect(!schedule.isDue(ip: "8.8.8.8", provider: .abuseipdb, apiKey: "k", verdict: clean, now: t0.addingTimeInterval(86_399)))
+        #expect(schedule.isDue(ip: "8.8.8.8", provider: .abuseipdb, apiKey: "k", verdict: clean, now: t0.addingTimeInterval(86_400)))
+        var otx = clean; otx.provider = .otx
+        #expect(!schedule.isDue(ip: "8.8.8.8", provider: .otx, apiKey: "k", verdict: otx, now: t0.addingTimeInterval(86_399)))
+        #expect(schedule.isDue(ip: "8.8.8.8", provider: .otx, apiKey: "k", verdict: otx, now: t0.addingTimeInterval(86_401)))
         // A verdict from another provider does not count for the current one.
         #expect(schedule.isDue(ip: "8.8.8.8", provider: .otx, apiKey: "k", verdict: clean, now: t0.addingTimeInterval(60)))
     }

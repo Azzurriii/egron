@@ -156,6 +156,11 @@ extension AppModel {
             }
             bootstrapDefaults(freshInstall: freshInstall)
             replaceLegacyAppleServices()
+            if let raw = try await store.setting(StoreKey.threatIntelCache),
+               let cache = try? JSONDecoder().decode(ThreatIntelCache.self, from: Data(raw.utf8)) {
+                threatIntelCache = cache
+                threatVerdicts = cache.verdicts
+            }
             if !freshInstall, !hasAppleServices, try await store.setting(StoreKey.appleServicesOffered) == nil { appleServicesOfferPending = true }
             // New installs are asked too: the list is never turned on without an answer.
             if !hasTrackerList, !trackerCatalog.isEmpty,

@@ -29,6 +29,7 @@ public enum StoreKey {
     public static let bootTime = "bootTime"
     /// Set once the built-in Apple Services group was created or offered, so an existing user is asked only once.
     public static let appleServicesOffered = "appleServicesOffered"
+    public static let threatIntelCache = "threatIntelCache"
     /// The current `FilterPause` as JSON, absent when not paused.
     public static let pause = "pause"
     /// Lockdown (panic mode) across restarts: "1" while engaged.

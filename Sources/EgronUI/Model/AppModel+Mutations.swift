@@ -766,6 +766,12 @@ extension AppModel {
         for i in rules.indices { rules[i].matchCount = 0; rules[i].lastMatchedAt = nil; dirtyRuleIDs.insert(rules[i].id) }
         selectedConnectionID = nil
         persist(.clearHistory)
+        // Cached verdicts name addresses this Mac contacted; the day's request count stays.
+        threatVerdicts = [:]
+        threatIntelCache.forgetVerdicts()
+        if let data = try? JSONEncoder().encode(threatIntelCache) {
+            persist(.setting(StoreKey.threatIntelCache, String(decoding: data, as: UTF8.self)))
+        }
     }
 
     /// All rules and groups as pretty-printed JSON, without session-only "until quit" and "until restart" rules.

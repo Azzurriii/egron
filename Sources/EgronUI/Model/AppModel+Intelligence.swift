@@ -28,7 +28,8 @@ extension AppModel {
         let key = settings.threatIntelAPIKey
         guard provider != .none, !key.isEmpty else { return }
         threatIntelSchedule.prune(now: now)
-        guard threatIntelSchedule.providerAvailable(provider, apiKey: key, now: now) else { return }
+        guard threatIntelSchedule.providerAvailable(provider, apiKey: key, now: now),
+              canSendThreatIntelCheck(now: now) else { return }
         let window = now.addingTimeInterval(-3_600)
         var candidates: [String] = []
         for connection in connections where connection.lastSeen >= window {
@@ -38,29 +39,56 @@ extension AppModel {
                   threatIntelSchedule.isDue(ip: ip, provider: provider, apiKey: key,
                                             verdict: threatVerdicts[ip], now: now) else { continue }
             candidates.append(ip)
-            if candidates.count >= 5 { break }
         }
-        for ip in candidates { startThreatIntelCheck(ip) }
+        // Addresses never asked about come before refreshing yesterday's answers.
+        let unknown = candidates.filter { threatVerdicts[$0] == nil }
+        let stale = candidates.filter { threatVerdicts[$0] != nil }
+        for ip in (unknown + stale).prefix(5) { startThreatIntelCheck(ip, now: now) }
     }
 
-    /// Re-check one address now, from the inspector or the graph card.
+    /// AbuseIPDB checks sent today with the current key.
+    public var abuseIPDBChecksToday: Int {
+        threatIntelCache.used(.abuseipdb, apiKey: settings.threatIntelAPIKey, now: clock())
+    }
+
+    private func canSendThreatIntelCheck(now: Date) -> Bool {
+        let provider = settings.threatIntelProvider
+        return threatIntelCache.canSend(provider, apiKey: settings.threatIntelAPIKey,
+                                        dailyLimit: provider == .abuseipdb ? settings.abuseIPDBDailyLimit : nil, now: now)
+    }
+
+    private func persistThreatIntelCache() {
+        guard let data = try? JSONEncoder().encode(threatIntelCache) else { return }
+        persist(.setting(StoreKey.threatIntelCache, String(decoding: data, as: UTF8.self)))
+    }
+
+    /// Re-check one address, from the inspector or the graph card. An answer that is still fresh is kept.
     public func refreshThreatVerdict(forIP ip: String) {
         guard settings.threatIntelProvider != .none else { return }
-        threatIntelChecks[ip]?.cancel()
-        threatIntelChecks[ip] = nil
-        startThreatIntelCheck(ip)
+        let now = clock()
+        guard threatIntelChecks[ip] == nil, canSendThreatIntelCheck(now: now) else { return }
+        if let verdict = threatVerdicts[ip], verdict.provider == settings.threatIntelProvider,
+           ThreatIntelSchedule.isFresh(verdict, now: now) { return }
+        startThreatIntelCheck(ip, now: now)
     }
 
-    private func startThreatIntelCheck(_ ip: String) {
+    private func startThreatIntelCheck(_ ip: String, now: Date) {
+        guard canSendThreatIntelCheck(now: now) else { return }
         let provider = settings.threatIntelProvider
         let key = settings.threatIntelAPIKey
         let base = settings.threatIntelBaseURL
         let fetcher = threatIntelFetcher
+        if ThreatIntelFetcher.isShareable(ip) {
+            threatIntelCache.spend(provider, apiKey: key, now: now)
+            persistThreatIntelCache()
+        }
         threatIntelChecks[ip] = Task { @MainActor [weak self] in
             let verdict = await fetcher.check(ip: ip, provider: provider, apiKey: key, baseURL: base)
             guard let self, !Task.isCancelled else { return }
             self.threatIntelChecks[ip] = nil
-            self.threatIntelSchedule.record(verdict, apiKey: key, now: Date())
+            self.threatIntelSchedule.record(verdict, apiKey: key, now: self.clock())
+            self.threatIntelCache.record(verdict, apiKey: key, now: self.clock())
+            self.persistThreatIntelCache()
             guard verdict.status != .error else { return }
             self.threatVerdicts[ip] = verdict
         }

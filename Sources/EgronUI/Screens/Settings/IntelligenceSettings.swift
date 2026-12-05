@@ -28,6 +28,16 @@ struct IntelligenceSettings: View {
             if model.settings.threatIntelProvider.needsAPIKey {
                 SecureField(model.settings.threatIntelProvider == .opencti ? "API token" : "API key", text: model.setting(\.threatIntelAPIKey))
             }
+            if model.settings.threatIntelProvider == .abuseipdb {
+                Picker("Account plan", selection: model.setting(\.abuseIPDBDailyLimit)) {
+                    ForEach(AppSettings.abuseIPDBPlans, id: \.limit) { plan in
+                        Text("\(plan.name) (\(plan.limit.formatted()) per day)").tag(plan.limit)
+                    }
+                }
+                LabeledContent("Checks used today") {
+                    Text("\(model.abuseIPDBChecksToday.formatted()) of \(model.settings.abuseIPDBDailyLimit.formatted())")
+                }
+            }
         } header: {
             Text("Threat Intelligence")
         }
