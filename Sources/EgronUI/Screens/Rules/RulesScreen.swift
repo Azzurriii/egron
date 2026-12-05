@@ -275,6 +275,14 @@ struct RulesScreen: View {
             }
             .help("Filter, sort and group rules")
         }
+        ToolbarItemGroup {
+            Button { setAllCollapsed(false) } label: { Label("Expand All", systemImage: "rectangle.expand.vertical") }
+                .help("Expand All")
+                .disabled(!isGrouped)
+            Button { setAllCollapsed(true) } label: { Label("Collapse All", systemImage: "rectangle.compress.vertical") }
+                .help("Collapse All")
+                .disabled(!isGrouped)
+        }
         ToolbarItem {
             Button { model.setMonitorOnly(!model.monitorOnly) } label: {
                 HStack(spacing: Theme.Spacing.xs) {

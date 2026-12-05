@@ -17,24 +17,23 @@ extension RuleRow {
             guard byApplication else { return members }
             return grouped(byApplication: members, collapsed: searching ? [] : collapsedApps, keyPrefix: prefix)
         }
-        var remaining = rows
-        var out: [RuleRow] = []
-        for separator in separators {
-            let members = remaining.filter { separator.members.contains($0.id) }
-            remaining.removeAll { separator.members.contains($0.id) }
+        func section(_ separator: RuleSeparator) -> [RuleRow] {
+            let members = rows.filter { separator.members.contains($0.id) }
             // While searching or filtering, a separator with nothing to show is noise; otherwise an empty one
             // stays, so rules can be put in it.
-            if members.isEmpty, searching || filtered { continue }
-            out.append(header(separator, count: members.count))
-            guard searching || !separator.isCollapsed else { continue }
-            out += arranged(members, prefix: "\(separator.id.uuidString)/").map { row in
+            if members.isEmpty, searching || filtered { return [] }
+            guard searching || !separator.isCollapsed else { return [header(separator, count: members.count)] }
+            return [header(separator, count: members.count)] + arranged(members, prefix: "\(separator.id.uuidString)/").map { row in
                 var row = row
                 row.separatorID = separator.id
                 row.separatorColor = separator.color
                 return row
             }
         }
-        return out + arranged(remaining, prefix: "")
+        let held = separators.reduce(into: Set<UUID>()) { $0.formUnion($1.members) }
+        return separators.filter { !$0.isAtBottom }.flatMap(section)
+            + arranged(rows.filter { !held.contains($0.id) }, prefix: "")
+            + separators.filter(\.isAtBottom).flatMap(section)
     }
 
     private static func header(_ separator: RuleSeparator, count: Int) -> RuleRow {
@@ -113,9 +112,13 @@ extension RulesScreen {
                 .pickerStyle(.inline)
             }
             Button("Move Up", systemImage: "arrow.up") { model.moveSeparator(s.id, by: -1) }
-                .disabled(model.ruleSeparators.first?.id == s.id)
+                .disabled(model.separatorSlots.first == s.id)
             Button("Move Down", systemImage: "arrow.down") { model.moveSeparator(s.id, by: 1) }
-                .disabled(model.ruleSeparators.last?.id == s.id)
+                .disabled(model.separatorSlots.last == s.id)
+            Button("Move to Top", systemImage: "arrow.up.to.line") { model.moveSeparatorToEnd(s.id, bottom: false) }
+                .disabled(model.separatorSlots.first == s.id)
+            Button("Move to Bottom", systemImage: "arrow.down.to.line") { model.moveSeparatorToEnd(s.id, bottom: true) }
+                .disabled(model.separatorSlots.last == s.id)
             Divider()
             // Nothing is lost: the rules stay, so no confirmation.
             Button("Remove Separator", systemImage: "minus.circle") { model.deleteSeparator(s.id) }
@@ -137,6 +140,17 @@ extension RulesScreen {
         }
     }
 
+    /// Opens or closes every separator and application block in the list.
+    func setAllCollapsed(_ collapsed: Bool) {
+        if offersSeparators { model.setSeparatorsCollapsed(collapsed) }
+        guard collapsed else { return collapsedApps = [] }
+        let sections = offersSeparators ? model.ruleSeparators : []
+        collapsedApps = Set(model.rules.map { rule in
+            let prefix = sections.first { $0.members.contains(rule.id) }.map { "\($0.id.uuidString)/" } ?? ""
+            return prefix + AppBlock.key(for: rule.condition.app)
+        })
+    }
+
     func separatorRow(_ header: SeparatorHeader) -> some View {
         let s = header.separator
         return HStack(spacing: Theme.Spacing.s) {
@@ -153,6 +167,10 @@ extension RulesScreen {
         .contentShape(Rectangle())
         .dropDestination(for: String.self) { payloads, _ in
             let ids = RuleDrag.ids(from: payloads)
+            if let moved = ids.first(where: { id in model.ruleSeparators.contains { $0.id == id } }) {
+                model.moveSeparator(moved, before: s.id)
+                return true
+            }
             model.assign(ids, toSeparator: s.id)
             return !ids.isEmpty
         }
@@ -164,6 +182,15 @@ extension RulesScreen {
         guard showsSeparators else { return dropOnTable(at: offset, payloads: payloads, rows: rows) }
         let ids = RuleDrag.ids(from: payloads)
         guard !ids.isEmpty else { return }
+        let isPlain = { (row: RuleRow) in row.separator == nil && row.separatorID == nil }
+        if let moved = ids.first(where: { id in model.ruleSeparators.contains { $0.id == id } }) {
+            guard offset < rows.count else { return model.moveSeparatorToEnd(moved, bottom: true) }
+            if let other = rows[offset].separator?.separator.id ?? rows[offset].separatorID {
+                return model.moveSeparator(moved, before: other)
+            }
+            // Among the other rules: above them when dropped at their start, below them otherwise.
+            return model.moveSeparator(moved, before: nil, afterRules: offset != rows.firstIndex(where: isPlain))
+        }
         // The row above the insertion point says which section it is in.
         let above = offset > 0 && offset <= rows.count ? rows[offset - 1] : nil
         let target = above?.separator?.separator.id ?? above?.separatorID
@@ -171,7 +198,7 @@ extension RulesScreen {
         if current != [target] {
             model.assign(ids, toSeparator: target)
         } else if target == nil {
-            dropOnTable(at: offset, payloads: payloads, rows: rows)
+            dropOnTable(at: rows.prefix(offset).filter(isPlain).count, payloads: payloads, rows: rows.filter(isPlain))
         }
     }
 }

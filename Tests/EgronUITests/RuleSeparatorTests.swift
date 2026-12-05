@@ -18,6 +18,24 @@ import EgronCore
                           collapsedApps: collapsedApps, searching: searching, filtered: false)
     }
 
+    @Test func aSeparatorMovesBelowTheOtherRulesAndBack() throws {
+        let m = AppModel(store: try Store(location: .memory), evaluator: CachedRuleEvaluator())
+        let a = m.addSeparator(name: "BLOCKLISTS", color: .red)
+        let b = m.addSeparator(name: "Block ALL", color: .gray)
+        m.moveSeparatorToEnd(b.id, bottom: true)
+        #expect(m.separatorSlots == [a.id, nil, b.id])
+        m.moveSeparator(a.id, by: 1)
+        #expect(m.separatorSlots == [nil, a.id, b.id])
+        let c = m.addSeparator(name: "New", color: .blue)
+        #expect(m.separatorSlots == [c.id, nil, a.id, b.id])
+        m.moveSeparator(b.id, before: c.id)
+        #expect(m.separatorSlots == [b.id, c.id, nil, a.id])
+        m.assign([a.id], toSeparator: c.id)
+        #expect(m.ruleSeparators.map(\.members) == [[], [], []])
+        m.setSeparatorsCollapsed(true)
+        #expect(m.ruleSeparators.allSatisfy { $0.isCollapsed })
+    }
+
     @Test func aBlocklistRowIsNamedAfterItsList() {
         let m = AppModel.preview
         m.blocklists = [Blocklist(name: "CERT Polska Domains", source: .builtIn(version: 1), updatedAt: .distantPast)]
