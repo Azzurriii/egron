@@ -300,19 +300,13 @@ struct SidebarView: View {
         guard !name.isEmpty else { return }
         switch prompt {
         case .new:
-            let g = model.addGroup(name: name, color: nextGroupColor())
+            let g = model.addGroup(name: name, color: model.nextGroupColor)
             model.rulesScope = .group(g.id)
         case .rename(let g):
             guard var current = model.group(id: g.id) else { return }
             current.name = name
             model.updateGroup(current)
         }
-    }
-
-    private func nextGroupColor() -> GroupColor {
-        let used = Set(model.groups.map(\.color))
-        return GroupColor.allCases.first { !used.contains($0) }
-            ?? GroupColor.allCases[model.groups.count % GroupColor.allCases.count]
     }
 
     /// One sidebar row. The tag must be the outermost modifier: inside `.badge` or a conditional the list

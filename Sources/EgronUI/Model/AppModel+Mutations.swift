@@ -202,6 +202,12 @@ extension AppModel {
 
     // MARK: - Rule groups
 
+    /// A color no rule group uses yet, else the next one in turn.
+    var nextGroupColor: GroupColor {
+        let used = Set(groups.map(\.color))
+        return GroupColor.allCases.first { !used.contains($0) } ?? GroupColor.allCases[groups.count % GroupColor.allCases.count]
+    }
+
     @discardableResult
     public func addGroup(name: String, color: GroupColor = .blue) -> RuleGroup {
         let g = RuleGroup(name: name, color: color, sortOrder: (groups.map(\.sortOrder).max() ?? -1) + 1)
