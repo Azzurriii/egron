@@ -259,6 +259,29 @@ struct SettingsScreen: View {
     private var locationsSection: some View {
         Section {
             Toggle("Show approximate locations", isOn: setting(\.showLocations))
+            LabeledContent {
+                Picker("Your location on the map", selection: setting(\.homeLocationSource)) {
+                    ForEach(HomeLocationSource.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+            } label: {
+                Text("Your location on the map")
+                if let status = homeLocationStatus { Text(status) }
+            }
+            if model.settings.homeLocationSource == .locationServices {
+                switch model.homeLocationState {
+                case .denied?:
+                    LabeledContent("Location access is off") {
+                        Button("Open Settings…") { model.openLocationPrivacySettings() }
+                    }
+                case .failed?:
+                    LabeledContent("Location unavailable") {
+                        Button("Try Again") { model.refreshLocationServicesFix() }
+                    }
+                default: EmptyView()
+                }
+            }
             LabeledContent("Location database") {
                 Text(model.geoDatabaseDescription ?? "None loaded").foregroundStyle(.secondary)
             }
@@ -286,8 +309,32 @@ struct SettingsScreen: View {
         } header: {
             Text("Locations")
         } footer: {
-            Text("Lookups stay on this Mac. IP geolocation by DB-IP (CC BY 4.0), map by Natural Earth, flags by flag-icons (MIT).")
+            Text("Lookups stay on this Mac. Location Services, when chosen, only places you on the map and is never stored. IP geolocation by DB-IP (CC BY 4.0), map by Natural Earth, flags by flag-icons (MIT).")
         }
+    }
+
+    /// Nil while a row below shows the problem with its fix.
+    private var homeLocationStatus: String? {
+        switch model.settings.homeLocationSource {
+        case .region:
+            return model.regionHomeLocationName ?? "No country set in Language & Region"
+        case .pinned:
+            return model.settings.pinnedHomeLocation.map(Self.coordinates) ?? "Right-click the map to set your location"
+        case .locationServices:
+            switch model.homeLocationState {
+            case .located?: return "Located"
+            case .locating?, nil: return "Locating…"
+            case .notDetermined?: return "Waiting for permission"
+            case .denied?, .failed?: return nil
+            }
+        }
+    }
+
+    /// Always with a decimal point: a decimal comma would blur into the comma between latitude and longitude.
+    private static func coordinates(_ p: GeoPoint) -> String {
+        let lat = String(format: "%.2f° %@", abs(p.latitude), p.latitude >= 0 ? "N" : "S")
+        let lon = String(format: "%.2f° %@", abs(p.longitude), p.longitude >= 0 ? "E" : "W")
+        return "\(lat), \(lon)"
     }
 
     private var cityDatabaseStatus: String {

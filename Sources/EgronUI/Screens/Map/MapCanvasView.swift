@@ -13,6 +13,8 @@ struct MapCanvasView: View {
     let showLines: Bool
     let selection: MapSelection
     let onSelect: (MapSelection) -> Void
+    /// Right-click items that move "You"; nil leaves the map without a context menu.
+    let homeMenu: MapHomeMenu?
 
     static let detailZoom: CGFloat = 3
     /// City names are drawn from this zoom on, where they no longer crowd the world view.
@@ -29,9 +31,10 @@ struct MapCanvasView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(geometry: MapGeometry, detail: MapGeometry?, aggregate: MapAggregate, home: CGPoint?, showLines: Bool,
-         selection: MapSelection, initialViewport: MapViewport = MapViewport(), onSelect: @escaping (MapSelection) -> Void) {
+         selection: MapSelection, initialViewport: MapViewport = MapViewport(), homeMenu: MapHomeMenu? = nil,
+         onSelect: @escaping (MapSelection) -> Void) {
         self.geometry = geometry; self.detail = detail; self.aggregate = aggregate; self.home = home
-        self.showLines = showLines; self.selection = selection; self.onSelect = onSelect
+        self.showLines = showLines; self.selection = selection; self.homeMenu = homeMenu; self.onSelect = onSelect
         _viewport = State(initialValue: initialViewport)
     }
 
@@ -67,6 +70,12 @@ struct MapCanvasView: View {
                     }
                 }
                 .pointerStyle(isDragging ? .grabActive : (hover == nil ? .grabIdle : .link))
+                .contextMenu {
+                    if let homeMenu {
+                        // The pointer stays where the right-click was while the menu is open.
+                        homeMenu.items { geoPoint(atScreen: hoverPoint, in: size) }
+                    }
+                }
                 .focusable()
                 .focusEffectDisabled()
                 .onKeyPress(phases: [.down, .repeat]) { handleKey($0, in: size, marks: marks) }
@@ -80,6 +89,13 @@ struct MapCanvasView: View {
             .onChange(of: size) { _, new in viewport = viewport.clamped(in: new) }
         }
         .background(Theme.cardBackground.overlay(Color.blue.opacity(0.04)))
+    }
+
+    /// The latitude and longitude under a point of the view, or nil off the drawn map.
+    private func geoPoint(atScreen point: CGPoint, in size: CGSize) -> GeoPoint? {
+        let base = viewport.clamped(in: size).toBase(point, in: size)
+        guard base.x >= 0, base.x <= MapProjection.width, base.y >= 0, base.y <= MapProjection.height else { return nil }
+        return MapProjection.unproject(base)
     }
 
     private var activeGeometry: MapGeometry {

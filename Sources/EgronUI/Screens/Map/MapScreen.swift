@@ -147,12 +147,18 @@ struct MapScreen: View {
                     ? CLLocationCoordinate2D(latitude: h.latitude, longitude: h.longitude) : nil
             }
             AppleMapView(style: style, geometry: geometry, aggregate: aggregate, home: coordinate,
-                         showLines: showLines && coordinate != nil, selection: selection, onSelect: select)
+                         showLines: showLines && coordinate != nil, selection: selection, onSelect: select, homeMenu: homeMenu)
                 .id(style)
         } else {
             MapCanvasView(geometry: geometry, detail: detail, aggregate: aggregate, home: home, showLines: showLines && home != nil,
-                          selection: selection, onSelect: select)
+                          selection: selection, homeMenu: homeMenu, onSelect: select)
         }
+    }
+
+    private var homeMenu: MapHomeMenu {
+        MapHomeMenu(isPinned: model.settings.homeLocationSource == .pinned,
+                    pin: { model.pinHomeLocation(latitude: $0.latitude, longitude: $0.longitude) },
+                    removePin: { model.removePinnedHomeLocation() })
     }
 
     private func footer(hasHome: Bool) -> some View {
@@ -229,7 +235,7 @@ struct MapScreen: View {
             }
             .toggleStyle(.button)
             .disabled(model.homeLocation == nil)
-            .help(model.homeLocation == nil ? "Connection lines need this Mac's location, which is not known" : "Show connection lines")
+            .help(model.homeLocation == nil ? "Connection lines need your location. Right-click the map and choose Set My Location Here." : "Show connection lines")
 
             Toggle(isOn: $showConnections.animation(.smooth(duration: 0.25))) {
                 Label("Connections Panel", systemImage: "rectangle.bottomthird.inset.filled")

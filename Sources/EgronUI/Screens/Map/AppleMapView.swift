@@ -45,12 +45,16 @@ struct AppleMapView: View {
     let showLines: Bool
     let selection: MapSelection
     let onSelect: (MapSelection) -> Void
+    /// Right-click items that move "You"; nil leaves the map without a context menu.
+    var homeMenu: MapHomeMenu? = nil
 
     @State private var position: MapCameraPosition = .automatic
     /// Screen points per degree of longitude, from the last camera change; drives grouping like the zoom does offline.
     @State private var pointsPerDegree: CGFloat = 2.5
     /// The last selection made by clicking the map, which is already in view and must not move it.
     @State private var tapped: MapSelection?
+    /// Where the pointer is over the map, for the context menu.
+    @State private var pointer: CGPoint?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -109,6 +113,17 @@ struct AppleMapView: View {
                 }
                 .onTapGesture { location in
                     tapMap(at: location, proxy: proxy, clusters: clusters, maximum: maximum)
+                }
+                .onContinuousHover { phase in
+                    if case .active(let p) = phase { pointer = p }
+                }
+                .contextMenu {
+                    if let homeMenu {
+                        homeMenu.items {
+                            guard let pointer, let c = proxy.convert(pointer, from: .local) else { return nil }
+                            return GeoPoint(longitude: c.longitude, latitude: c.latitude)
+                        }
+                    }
                 }
                 .overlay(alignment: .bottomLeading) { fitButton.padding(10) }
                 .onChange(of: selection) { _, new in reveal(new) }
