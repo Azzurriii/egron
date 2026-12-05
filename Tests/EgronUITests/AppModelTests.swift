@@ -290,7 +290,7 @@ struct NoLoginItem: LoginItemControlling {
     }
 
     @Test func routesAndShortcuts() {
-        #expect(Route.allCases.count == 9)
+        #expect(Route.allCases.count == 8)
         let keys = Route.allCases.compactMap(\.shortcutKey)
         #expect(keys.count == 8 && Set(keys.map { String($0.character) }).count == 8)
         let m = AppModel.preview

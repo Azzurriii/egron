@@ -45,6 +45,12 @@ import EgronCore
         try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
     }
 
+    /// Every Settings tab except Pro, which `ProSnapshotTests` renders licensed and unlicensed.
+    static let settingsTabs: [(SettingsTab, AnyView)] = [
+        (.general, AnyView(GeneralSettings())), (.protection, AnyView(ProtectionSettings())), (.alerts, AnyView(AlertsSettings())),
+        (.locations, AnyView(LocationsSettings())), (.data, AnyView(DataSettings())),
+    ]
+
     @Test func renderScreens() throws {
         guard let dir = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DIR"] else { return }
         let out = URL(fileURLWithPath: dir)
@@ -56,6 +62,9 @@ import EgronCore
                 try Self.render(RootView().environment(m), size: CGSize(width: 1280, height: 800), appearance: scheme, to: out.appendingPathComponent("root-\(route.rawValue)-\(name).png"))
             }
             let m = AppModel.preview
+            for (tab, view) in Self.settingsTabs {
+                try Self.render(view.environment(m), size: CGSize(width: 640, height: 640), appearance: scheme, to: out.appendingPathComponent("settings-\(tab.rawValue)-\(name).png"))
+            }
             try Self.render(MenuBarPanel().environment(m).padding(), size: CGSize(width: MenuBarMetrics.width + 40, height: MenuBarMetrics.height + 40), appearance: scheme, to: out.appendingPathComponent("menubar-\(name).png"))
             let busy = T.model()
             busy.status = .active
@@ -156,8 +165,9 @@ import EgronCore
             try Self.render(ApplicationsScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-applications-\(name).png"))
             try Self.render(ProfilesScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-profiles-\(name).png"))
             try Self.render(BlocklistsScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-blocklists-\(name).png"))
-            try Self.render(SettingsScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-settings-\(name).png"))
-            try Self.render(SettingsScreen().environment(model), size: CGSize(width: size.width, height: 2600), appearance: scheme, to: out.appendingPathComponent("data-settings-full-\(name).png"))
+            for (tab, view) in Self.settingsTabs {
+                try Self.render(view.environment(model), size: CGSize(width: 640, height: 640), appearance: scheme, to: out.appendingPathComponent("data-settings-\(tab.rawValue)-\(name).png"))
+            }
             try Self.render(MenuBarPanel().environment(model).padding(), size: CGSize(width: MenuBarMetrics.width + 40, height: MenuBarMetrics.height + 40), appearance: scheme, to: out.appendingPathComponent("data-menubar-\(name).png"))
         }
     }
@@ -261,8 +271,8 @@ import EgronCore
         pro.enableLicensing(service: ScriptedLicenseService(), vault: MemoryLicenseVault(LicenseModelTests.record()))
         for (scheme, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
             try SnapshotTests.render(ProUpgradeSheet(feature: .blocklists).environment(free), size: CGSize(width: 460, height: 620), appearance: scheme, to: out.appendingPathComponent("pro-sheet-\(name).png"))
-            try SnapshotTests.render(SettingsScreen().environment(free), size: CGSize(width: 640, height: 700), appearance: scheme, to: out.appendingPathComponent("pro-settings-free-\(name).png"))
-            try SnapshotTests.render(SettingsScreen().environment(pro), size: CGSize(width: 640, height: 700), appearance: scheme, to: out.appendingPathComponent("pro-settings-licensed-\(name).png"))
+            try SnapshotTests.render(ProSettings().environment(free), size: CGSize(width: 640, height: 640), appearance: scheme, to: out.appendingPathComponent("pro-settings-free-\(name).png"))
+            try SnapshotTests.render(ProSettings().environment(pro), size: CGSize(width: 640, height: 640), appearance: scheme, to: out.appendingPathComponent("pro-settings-licensed-\(name).png"))
             free.route = .traffic
             try SnapshotTests.render(RootView().environment(free), size: CGSize(width: 1280, height: 800), appearance: scheme, to: out.appendingPathComponent("pro-traffic-free-\(name).png"))
         }

@@ -25,7 +25,7 @@ Targets: `EgronCore` (no UI, nonisolated, all public types Sendable), `EgronUI` 
 | Profiles | `Screens/Profiles/` | `ProfilesScreen()` |
 | Blocklists | `Screens/Blocklists/` | `BlocklistsScreen()` |
 | Trackers | `Screens/Trackers/` | `TrackersScreen()` |
-| Settings (sidebar row **and** ⌘, scene) | `Screens/Settings/` | `SettingsScreen()` |
+| Settings (⌘, scene only; the sidebar button opens it) | `Screens/Settings/` | `SettingsScreen()`, a `TabView` of `GeneralSettings` `ProtectionSettings` `AlertsSettings` `LocationsSettings` `DataSettings` `ProSettings` |
 | Menu bar panel (fixed 344 x 684pt) | `MenuBar/MenuBarPanel.swift` | `MenuBarPanel()` (keep `MenuBarIcon` in that file) |
 | Alert card (~520pt, panel is transparent) | `Alert/ConnectionAlertView.swift` | `ConnectionAlertView()` |
 | Rule editor sheet | `RuleEditor/RuleEditorSheet.swift` | `RuleEditorSheet(request: RuleEditorRequest)` |

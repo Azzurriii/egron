@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The app's sections. `AppModel.route` decides what the main window shows.
 public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
-    case networkMonitor, traffic, map, rules, applications, profiles, blocklists, trackers, settings
+    case networkMonitor, traffic, map, rules, applications, profiles, blocklists, trackers
 
     public var id: String { rawValue }
 
@@ -16,7 +16,6 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .profiles: "Profiles"
         case .blocklists: "Blocklists"
         case .trackers: "Trackers"
-        case .settings: "Settings"
         }
     }
 
@@ -30,15 +29,13 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .profiles: "person.crop.circle"
         case .blocklists: "shield.lefthalf.filled"
         case .trackers: "eye.trianglebadge.exclamationmark"
-        case .settings: "gearshape"
         }
     }
 
-    public var section: String? {
+    public var section: String {
         switch self {
         case .networkMonitor, .traffic, .map, .trackers: "Monitor"
         case .rules, .applications, .profiles, .blocklists: "Firewall"
-        case .settings: nil
         }
     }
 
@@ -56,7 +53,7 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
     public var shortcutKey: KeyEquivalent? {
         switch self {
         case .networkMonitor: "1"; case .traffic: "2"; case .map: "3"; case .rules: "4"
-        case .applications: "5"; case .profiles: "6"; case .blocklists: "7"; case .trackers: "8"; case .settings: nil
+        case .applications: "5"; case .profiles: "6"; case .blocklists: "7"; case .trackers: "8"
         }
     }
 

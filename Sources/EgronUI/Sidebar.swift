@@ -5,7 +5,7 @@ struct SidebarView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        List(selection: Binding<Route?>(get: { model.route == .settings ? nil : model.route }, set: { if let r = $0 { model.select(r) } })) {
+        List(selection: Binding<Route?>(get: { model.route }, set: { if let r = $0 { model.select(r) } })) {
             Section("Monitor") {
                 row(.networkMonitor, badge: model.connectionCount)
                 row(.traffic)
@@ -34,6 +34,7 @@ struct SidebarView: View {
 
 struct SidebarFooter: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         VStack(spacing: Theme.Spacing.s) {
@@ -50,14 +51,11 @@ struct SidebarFooter: View {
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline.opacity(0.5)))
             .accessibilityElement(children: .combine)
 
-            Button { model.select(.settings) } label: {
-                Label("Settings", systemImage: Route.settings.symbolName).frame(maxWidth: .infinity, alignment: .leading)
+            Button { openSettings() } label: {
+                Label("Settings", systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
             .padding(.horizontal, Theme.Spacing.m).padding(.vertical, 6)
-            .background(model.route == .settings ? AnyShapeStyle(Color.accentColor.opacity(0.18)) : AnyShapeStyle(.clear),
-                        in: RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
-            .accessibilityLabel("Settings")
         }
         .padding(Theme.Spacing.m)
     }
