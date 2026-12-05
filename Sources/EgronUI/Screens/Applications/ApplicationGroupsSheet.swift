@@ -4,6 +4,7 @@ import EgronCore
 struct ApplicationGroupsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    var initialSelection: UUID?
     @State private var selectedID: UUID?
     @State private var pendingDelete: AppGroup?
 
@@ -22,7 +23,7 @@ struct ApplicationGroupsSheet: View {
             .padding(Theme.Spacing.m)
         }
         .frame(width: 640, height: 440)
-        .onAppear { if selectedID == nil { selectedID = model.appGroups.first?.id } }
+        .onAppear { if selectedID == nil { selectedID = initialSelection ?? model.appGroups.first?.id } }
         .confirmationDialog(pendingDelete.map { "Delete the group “\($0.name)”?" } ?? "", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                             titleVisibility: .visible, presenting: pendingDelete) { group in
             let n = model.rules(targeting: group).count
@@ -123,6 +124,12 @@ private struct GroupDetail: View {
         // Always edit the current stored value, not the snapshot the view was created with.
         let current = model.appGroups.first { $0.id == group.id } ?? group
         let candidates = model.applications().map(\.app).filter { !current.contains($0) }
+            .sorted { a, b in
+                let names = a.name.localizedStandardCompare(b.name)
+                return names == .orderedSame ? a.path < b.path : names == .orderedAscending
+            }
+        // Two programs can share a name; the folder tells them apart.
+        let shared = Set(Dictionary(grouping: candidates, by: \.name).filter { $0.value.count > 1 }.keys)
 
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             TextField("Group name", text: $name)
@@ -141,7 +148,9 @@ private struct GroupDetail: View {
                         Text("No other applications seen")
                     } else {
                         ForEach(candidates) { app in
-                            Button { add(app) } label: { Text(app.name) }
+                            Button { add(app) } label: {
+                                Text(shared.contains(app.name) ? "\(app.name) (\((app.path as NSString).deletingLastPathComponent))" : app.name)
+                            }
                         }
                     }
                 } label: {
@@ -153,7 +162,7 @@ private struct GroupDetail: View {
             }
 
             List {
-                ForEach(current.members, id: \.self) { member in
+                ForEach(current.members.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, id: \.self) { member in
                     HStack(spacing: Theme.Spacing.s) {
                         AppIconTile(ref: member, size: 22)
                         VStack(alignment: .leading, spacing: 0) {

@@ -643,6 +643,7 @@ extension AppModel {
         if route == .networkMonitor && !search.isEmpty { monitorFilter = MonitorFilter() }
         // Any navigation leaves the rules-list focus behind; the monitor's own banner clears it explicitly.
         monitorFocusApp = nil
+        applicationsGroupID = nil
         self.route = route
         rememberRoute()
         windowOpener?()

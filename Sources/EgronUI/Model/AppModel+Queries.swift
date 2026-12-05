@@ -170,7 +170,14 @@ extension AppModel {
         }
         if applySearch {
             let q = searchText.trimmingCharacters(in: .whitespaces).lowercased()
-            if !q.isEmpty { out = out.filter { $0.app.name.lowercased().contains(q) || ($0.app.bundleID ?? "").lowercased().contains(q) } }
+            if !q.isEmpty {
+                // A group's name finds its applications.
+                let groups = appGroups.filter { $0.name.lowercased().contains(q) }
+                out = out.filter { summary in
+                    summary.app.name.lowercased().contains(q) || (summary.app.bundleID ?? "").lowercased().contains(q)
+                        || groups.contains { $0.contains(summary.app) }
+                }
+            }
         }
         return out.sorted { ($0.lastSeen ?? .distantPast) > ($1.lastSeen ?? .distantPast) }
     }

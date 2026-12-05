@@ -9,6 +9,8 @@ enum SidebarSelection: Hashable {
     case allRules
     case smart(RuleSmartList)
     case ruleGroup(UUID)
+    case allApplications
+    case appGroup(UUID)
 }
 
 struct SidebarView: View {
@@ -18,6 +20,10 @@ struct SidebarView: View {
     @State private var groupNameDraft = ""
     @State private var groupToDelete: RuleGroup?
     @State private var dropTarget: UUID?
+    @State private var editedAppGroup: EditedAppGroup?
+    @AppStorage("egron.sidebar.appGroupsExpanded") private var appGroupsExpanded = true
+
+    private struct EditedAppGroup: Identifiable { let id: UUID }
     /// Whether the rule sub-list under the Rules entry is expanded. View preference, so it
     /// lives in @AppStorage like the other view-state toggles — never in the rule store.
     @AppStorage("egron.sidebar.rulesGroupsExpanded") private var rulesGroupsExpanded = true
@@ -25,14 +31,15 @@ struct SidebarView: View {
     enum GroupPrompt: Identifiable {
         case new
         case rename(RuleGroup)
+        case newAppGroup
         var id: String {
-            switch self { case .new: "new"; case .rename(let g): g.id.uuidString }
+            switch self { case .new: "new"; case .rename(let g): g.id.uuidString; case .newAppGroup: "new-app-group" }
         }
         var title: String {
-            switch self { case .new: "New Rule Group"; case .rename: "Rename Group" }
+            switch self { case .new: "New Rule Group"; case .rename: "Rename Group"; case .newAppGroup: "New Application Group" }
         }
         var confirmTitle: String {
-            switch self { case .new: "Create"; case .rename: "Rename" }
+            switch self { case .new, .newAppGroup: "Create"; case .rename: "Rename" }
         }
     }
 
@@ -50,13 +57,17 @@ struct SidebarView: View {
                 if model.route == .rules, rulesGroupsExpanded {
                     rulesSubList
                 }
-                row(.applications)
+                applicationsRow
+                if model.route == .applications, appGroupsExpanded {
+                    applicationsSubList
+                }
                 row(.profiles)
                 row(.blocklists)
             }
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom, spacing: 0) { SidebarFooter() }
+        .sheet(item: $editedAppGroup) { ApplicationGroupsSheet(initialSelection: $0.id) }
         .alert(groupPrompt?.title ?? "",
                isPresented: Binding(get: { groupPrompt != nil }, set: { if !$0 { groupPrompt = nil } }),
                presenting: groupPrompt) { prompt in
@@ -89,6 +100,9 @@ struct SidebarView: View {
                     if case .smart(let list) = model.effectiveRulesScope { return .smart(list) }
                     return .allRules
                 }
+                if model.route == .applications {
+                    return model.appGroups.first { $0.id == model.applicationsGroupID }.map { .appGroup($0.id) } ?? .allApplications
+                }
                 return .route(model.route)
             },
             set: { selection in
@@ -98,6 +112,7 @@ struct SidebarView: View {
                 case .route(let r):
                     model.select(r)
                     if r == .rules { model.rulesScope = .all }
+                    if r == .applications { model.applicationsGroupID = nil }
                 case .allRules:
                     model.select(.rules)
                     model.rulesScope = .all
@@ -107,6 +122,12 @@ struct SidebarView: View {
                 case .ruleGroup(let id):
                     model.select(.rules)
                     model.rulesScope = .group(id)
+                case .allApplications:
+                    model.select(.applications)
+                    model.applicationsGroupID = nil
+                case .appGroup(let id):
+                    model.select(.applications)
+                    model.applicationsGroupID = id
                 }
             }
         )
@@ -151,6 +172,65 @@ struct SidebarView: View {
             model.select(.rules)
             model.rulesScope = .all
         }
+    }
+
+    // MARK: - Application groups
+
+    /// Like the Rules entry: the chevron shows its groups, which narrow the Applications screen.
+    private var applicationsRow: some View {
+        Label {
+            HStack(spacing: 6) {
+                Text(Route.applications.title)
+                Spacer(minLength: 4)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) { appGroupsExpanded.toggle() }
+                    if appGroupsExpanded, model.route != .applications { model.select(.applications) }
+                } label: {
+                    Image(systemName: appGroupsExpanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 16, height: 16)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(appGroupsExpanded ? "Collapse application groups" : "Expand application groups")
+            }
+        } icon: {
+            Image(systemName: Route.applications.symbolName)
+        }
+        .tag(SidebarSelection.route(.applications))
+    }
+
+    @ViewBuilder
+    private var applicationsSubList: some View {
+        Label("All Applications", systemImage: "square.grid.2x2")
+            .padding(.leading, subListIndent)
+            .tag(SidebarSelection.allApplications)
+
+        ForEach(model.appGroups) { group in
+            Label {
+                HStack {
+                    Text(group.name).lineLimit(1)
+                    Spacer(minLength: 4)
+                    countText(group.members.count)
+                }
+            } icon: {
+                Image(systemName: "square.stack.3d.up")
+            }
+            .padding(.leading, subListIndent)
+            .contextMenu {
+                Button("Edit Group…", systemImage: "pencil") { editedAppGroup = EditedAppGroup(id: group.id) }
+            }
+            .tag(SidebarSelection.appGroup(group.id))
+        }
+
+        Button { if model.requirePro(.appGroups) { beginGroupPrompt(.newAppGroup) } } label: {
+            Label("New Application Group", systemImage: "plus").font(.callout)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, subListIndent)
     }
 
     // MARK: - Rule sub-list (Rules route only)
@@ -299,6 +379,10 @@ struct SidebarView: View {
         let name = groupNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
         switch prompt {
+        case .newAppGroup:
+            let g = model.addAppGroup(name: name)
+            model.applicationsGroupID = g.id
+            editedAppGroup = EditedAppGroup(id: g.id)
         case .new:
             let g = model.addGroup(name: name, color: model.nextGroupColor)
             model.rulesScope = .group(g.id)

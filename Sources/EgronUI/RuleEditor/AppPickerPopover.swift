@@ -17,6 +17,7 @@ struct AppPickerPopover: View {
         var taken = Set<String>()
         func unique(_ list: [AppCandidate]) -> [AppCandidate] {
             list.filter { matchesSearch($0) && taken.insert($0.id).inserted }
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         }
         let r = unique(running), s = unique(seen), i = unique(installed)
         return [("Running", r), ("Seen by Egron", s), ("Installed", i)].filter { !$0.1.isEmpty }.map { (title: $0.0, items: $0.1) }

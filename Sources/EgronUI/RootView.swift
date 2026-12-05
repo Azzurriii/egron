@@ -84,6 +84,13 @@ struct RouteSearch: ViewModifier {
         if let prompt = route.searchPrompt {
             content
                 .searchable(text: $model.searchText, prompt: prompt)
+                .searchSuggestions {
+                    if route == .applications, model.searchText.isEmpty {
+                        ForEach(model.appGroups) { group in
+                            Label(group.name, systemImage: "square.stack.3d.up").searchCompletion(group.name)
+                        }
+                    }
+                }
                 .searchFocused($focused)
                 .onChange(of: model.searchFocusToken) { focused = true }
         } else {

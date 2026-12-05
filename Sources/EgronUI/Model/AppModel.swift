@@ -123,6 +123,8 @@ public final class AppModel {
     /// Which rule group the Rules screen is narrowed to. The sidebar's group rows and the Rules
     /// screen share this; view state only, never persisted.
     var rulesScope: RulesScope = .all
+    /// The application group the Applications screen is narrowed to, picked in the sidebar.
+    var applicationsGroupID: UUID?
     /// `rulesScope`, but a group that no longer exists reads as "All Rules".
     var effectiveRulesScope: RulesScope {
         if case .group(let id) = rulesScope, group(id: id) == nil { return .all }
