@@ -14,11 +14,17 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-27
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, xcode-27]
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain
         run: |
+          sw_vers
           xcodebuild -version
           swift --version
       - name: Build (no warnings allowed)
