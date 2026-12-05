@@ -33,7 +33,7 @@
 
 Egron is a network monitor and application firewall for macOS, written in Swift and SwiftUI. It uses a Network Extension content filter to log outbound and inbound connections per process and to allow or deny them by rule.
 
-The whole app is open source under the AGPL. Every feature is free when you build it yourself; [Egron Pro](#free-and-pro) pays for the signed, notarized build with automatic updates.
+The firewall is free: monitoring, alerts, rules, blocking and tracker protection have no limits and no trial. Egron Pro is a one-time purchase that adds tools for people who manage many rules or many networks, and it is how the project is funded. The whole app is open source under the AGPL, so every feature is also free when you build it yourself.
 
 ## Features
 
@@ -46,7 +46,7 @@ The whole app is open source under the AGPL. Every feature is free when you buil
 - **Blocklists**: subscribe to lists on the web (updated weekly) or import text files of domains, addresses and ranges, with per-entry exceptions.
 - **Profiles**: enable rule groups and blocklists per profile; switch automatically by Wi-Fi network.
 - **Map and Traffic**: connections by destination country, or by city with the optional DB-IP city database, and per-app bytes sent and received over time.
-- **Menu bar**: current traffic and recent connections.
+- **Menu bar**: current traffic, recently denied connections, mode and pause controls.
 
 ## Install
 
@@ -103,22 +103,30 @@ Egron has two parts: the app you interact with, and a content filter that runs a
 
 ## Free and Pro
 
+Everything that protects your Mac is free. Pro is for organizing and moving rules at scale.
+
 | | Free | Pro |
 |---|:---:|:---:|
-| Network Monitor, alerts, rules and blocking | Yes | Yes |
+| Network Monitor with live connections per app and server | Yes | Yes |
+| Alerts for new connections, with Allow and Deny once, until quit or forever | Yes | Yes |
+| Unlimited rules by app, host, domain, IP range, port, protocol and direction | Yes | Yes |
 | Rule groups and Tidy Up | Yes | Yes |
-| Map, menu bar, 12 months of traffic history | Yes | Yes |
-| Profiles, with switching by Wi-Fi network | | Yes |
-| Blocklists | | Yes |
+| Known Trackers list and the Trackers report | Yes | Yes |
+| Alert, Silent Allow and Silent Deny modes, and Pause protection | Yes | Yes |
+| What Was Blocked, to find and undo a block | Yes | Yes |
+| Map by country, or by city with the free DB-IP database | Yes | Yes |
+| Traffic per app with 12 months of history | Yes | Yes |
+| Menu bar with live traffic, mode and pause controls | Yes | Yes |
+| Profiles | 1 | Unlimited, switching by Wi-Fi network |
+| Blocklists, subscribed or imported | | Yes |
 | Application groups | | Yes |
-| Rules import and export | | Yes |
-| Traffic export | | Yes |
+| Rules import and export, traffic export as CSV | | Yes |
 
 Egron Pro is a one-time purchase for up to 5 Macs, with no subscription and no account. The license key is sent by email and entered in Settings.
 
 Removing or losing a license does not change what Egron enforces: existing profiles, blocklists and application groups keep working.
 
-Building from source unlocks all features. A license provides the signed, notarized app with updates.
+Building from source unlocks all features. A license provides the signed, notarized app with updates, and keeps Egron maintained.
 
 ## FAQ
 
