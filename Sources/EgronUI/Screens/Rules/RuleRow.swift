@@ -64,13 +64,13 @@ struct RuleRow: Identifiable {
     /// Set for the pseudo-rows that show subscribed
     /// blocklists inside the rule list. They are not rules.
     var blocklist: Blocklist? = nil
-    /// Set on the synthesized header rows that stand for an application section
-    /// (see `RuleRow.grouped(byApplication:)`). They are not rules either.
-    var section: RuleSection? = nil
+    /// Set when the list is grouped by application (see `RuleRow.grouped(byApplication:)`).
+    var group: AppBlock? = nil
 
     var id: UUID { rule.id }
     var isBlocklist: Bool { blocklist != nil }
-    var isSection: Bool { section != nil }
+    /// A collapsed application block: one row that stands for its rules and is not a rule itself.
+    var isCollapsed: Bool { group?.hidden != nil }
     var enabledSort: Int { rule.isEnabled ? 1 : 0 }
     var actionSort: String { rule.action.rawValue }
     var directionSort: String { rule.condition.direction.rawValue }
@@ -169,23 +169,22 @@ extension AppModel {
     static let blocklistsRowGroupID = UUID(uuidString: "00000000-0000-0000-0000-e6b10c6b1157")!
 }
 
-/// One application's rules gathered under a collapsed header row. A section is a
-/// view-level grouping only: its rules keep their real group, order and drag
-/// behaviour — nothing about the stored rules changes when sections expand or collapse.
-struct RuleSection: Identifiable, Hashable {
-    /// What the section stands for, independent of where its rules sit (a rule
-    /// group never splits a section: the same app stays together across groups).
-    let key: String
-    let title: String
-    let count: Int
-    let isExpanded: Bool
-    let matcher: AppMatcher
-    /// Deterministic stand-in rule id for the header row, so table selection and
-    /// row identity survive rebuilds.
-    let standInID: UUID
+/// A rule's place in its application's block. Grouping is view-level only: rules keep their real rule group,
+/// order and drag behaviour.
+struct AppBlock: Hashable {
+    /// The block's first row, which alone names the application.
+    var isFirst: Bool
+    var isLast = true
+    /// Every other block has a background, so one application's rules read as one piece.
+    var isShaded = false
+    /// The program inside the application the rule is for, when that is not its main program.
+    var via: String?
+    var key: String
+    /// How many rules a collapsed block holds; nil while it is open.
+    var hidden: Int?
 
-    var id: String { key }
-
+    /// What a block stands for. A rule made for a program inside an application belongs to that application,
+    /// whether it identifies it by signature or by path. A tool bundled with an application stays on its own.
     static func key(for matcher: AppMatcher) -> String {
         switch matcher {
         case .any: return "any"
@@ -193,73 +192,63 @@ struct RuleSection: Identifiable, Hashable {
         case .group(let id): return "group:\(id.uuidString)"
         case .app(let ref):
             if let bundleID = ref.bundleID, !bundleID.isEmpty { return "app:\(bundleID)" }
-            if let path = ref.path, !path.isEmpty { return "path:\(path)" }
-            return "name:\(ref.name)"
+            guard let path = ref.path, !path.isEmpty else { return "name:\(ref.name)" }
+            if let owner = AppIdentityResolver.owningApplication(executablePath: path) { return "app:\(owner.bundleID)" }
+            return "path:\(path)"
         }
+    }
+
+    static func via(for matcher: AppMatcher) -> String? {
+        guard case .app(let ref) = matcher, let path = ref.path, !path.isEmpty,
+              AppIdentityResolver.owningApplication(executablePath: path)?.isMain == false else { return nil }
+        return (path as NSString).lastPathComponent
     }
 }
 
 extension RuleRow {
-    /// Splits flat rows into per-application sections: a header per app in order
-    /// of first appearance, and — when the section is expanded or `forceExpanded`
-    /// (an active search, so matches are visible) — that app's rules right below
-    /// its header. Blocklist pseudo-rows are not app rules; they stay on top, untouched.
-    static func grouped(byApplication rows: [RuleRow], expandedKeys: Set<String>, forceExpanded: Bool) -> [RuleRow] {
-        var leading: [RuleRow] = []
-        var order: [String] = []
-        var titles: [String: String] = [:]
-        var matchers: [String: AppMatcher] = [:]
-        var members: [String: [RuleRow]] = [:]
-        for row in rows {
-            guard !row.isBlocklist else { leading.append(row); continue }
-            let matcher = row.rule.condition.app
-            let key = RuleSection.key(for: matcher)
-            if matchers[key] == nil {
-                order.append(key); titles[key] = row.appName; matchers[key] = matcher; members[key] = []
+    /// Orders rows as one block per application, by name, with rules that are not about one application first.
+    /// Inside a block rows keep their order. Blocklist pseudo-rows stay on top, untouched.
+    static func grouped(byApplication rows: [RuleRow], collapsed: Set<String> = []) -> [RuleRow] {
+        let blocklists = rows.filter(\.isBlocklist)
+        let blocks = Dictionary(grouping: rows.filter { !$0.isBlocklist }) { AppBlock.key(for: $0.rule.condition.app) }
+        let isSingleApp = { (row: RuleRow) in if case .app = row.rule.condition.app { true } else { false } }
+        let ordered = blocks.sorted { a, b in
+            let (x, y) = (a.value[0], b.value[0])
+            if isSingleApp(x) != isSingleApp(y) { return !isSingleApp(x) }
+            let names = x.appName.localizedCaseInsensitiveCompare(y.appName)
+            return names == .orderedSame ? a.key < b.key : names == .orderedAscending
+        }
+        return blocklists + ordered.enumerated().flatMap { position, block in
+            let (key, members) = block
+            let isShaded = position.isMultiple(of: 2)
+            if collapsed.contains(key) { return [collapsedRow(members, key: key, isShaded: isShaded)] }
+            return members.enumerated().map { index, row in
+                var row = row
+                row.group = AppBlock(isFirst: index == 0, isLast: index == members.count - 1, isShaded: isShaded,
+                                     via: AppBlock.via(for: row.rule.condition.app), key: key)
+                return row
             }
-            members[key]!.append(row)
         }
-        var out = leading
-        for key in order {
-            guard let matcher = matchers[key], let title = titles[key] else { continue }
-            let isExpanded = forceExpanded || expandedKeys.contains(key)
-            let section = RuleSection(key: key, title: title, count: members[key]?.count ?? 0,
-                                      isExpanded: isExpanded, matcher: matcher, standInID: stableUUID(key))
-            out.append(headerRow(for: section))
-            if isExpanded { out.append(contentsOf: members[key] ?? []) }
-        }
-        return out
     }
 
-    /// The header row for a section: a stand-in rule so the table renders it like any other row.
-    static func headerRow(for section: RuleSection) -> RuleRow {
-        let rule = Rule(id: section.standInID, name: section.title, notes: "", action: .allow,
-                        condition: RuleCondition(app: section.matcher), isEnabled: true, createdAt: .distantPast,
-                        lastMatchedAt: nil, matchCount: 0, groupID: sectionsRowGroupID)
-        return RuleRow(rule: rule, groupName: "", groupColor: .gray, groupIsEnabled: true,
-                       appName: section.title, serverText: "", portText: "", lifetimeText: "",
-                       suggestion: nil, section: section)
+    /// The stand-in has an id and group of its own, so selecting it never edits or deletes a hidden rule.
+    private static func collapsedRow(_ members: [RuleRow], key: String, isShaded: Bool) -> RuleRow {
+        let first = members[0]
+        let id = stableUUID(key)
+        let rule = Rule(id: id, action: .allow, condition: RuleCondition(app: first.rule.condition.app), createdAt: .distantPast,
+                        groupID: id)
+        return RuleRow(rule: rule, groupName: "", groupColor: .gray, groupIsEnabled: true, appName: first.appName,
+                       serverText: "", portText: "", lifetimeText: "", suggestion: nil,
+                       group: AppBlock(isFirst: true, isShaded: isShaded, key: key, hidden: members.count))
     }
 
-    /// Not a real group — the stand-in rule of a section header needs some group id,
-    /// and this sentinel keeps it out of every real group's counts and re-order guards.
-    static let sectionsRowGroupID = UUID(uuidString: "00000000-0000-0000-0000-00000e5e911e")!
-
-    /// Two FNV-1a hashes of the key give a stable row identity across rebuilds
-    /// (selection survives a refresh). Collisions across a few hundred sections
-    /// are not a practical concern.
+    /// Two FNV-1a hashes of the key give the same row identity across rebuilds.
     static func stableUUID(_ key: String) -> UUID {
-        func fnv(_ s: String, _ seed: UInt64) -> UInt64 {
-            var h = seed
-            for b in s.utf8 { h = (h ^ UInt64(b)) &* 0x100000001b3 }
-            return h
+        func fnv(_ seed: UInt64) -> String {
+            String(format: "%016llx", key.utf8.reduce(seed) { ($0 ^ UInt64($1)) &* 0x100000001b3 })
         }
-        var bytes = [UInt8](repeating: 0, count: 16)
-        let h1 = fnv(key, 0xcbf29ce484222325)
-        let h2 = fnv(key, 0x84222325cbf29ce4)
-        for i in 0..<8 { bytes[i] = UInt8((h1 >> (UInt64(7 - i) * 8)) & 0xff) }
-        for i in 0..<8 { bytes[8 + i] = UInt8((h2 >> (UInt64(7 - i) * 8)) & 0xff) }
-        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
-                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+        let hex = Array(fnv(0xcbf29ce484222325) + fnv(0x84222325cbf29ce4))
+        let parts = [0..<8, 8..<12, 12..<16, 16..<20, 20..<32].map { String(hex[$0]) }
+        return UUID(uuidString: parts.joined(separator: "-"))!
     }
 }

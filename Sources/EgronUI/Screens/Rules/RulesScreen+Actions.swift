@@ -8,10 +8,7 @@ extension RulesScreen {
     /// Selects a rule and makes sure the table shows it (clears filters that would hide it).
     func reveal(_ id: UUID) {
         guard let rule = model.rule(id: id) else { return }
-        // If the list is grouped, the rule's application section has to be open for the row to be visible.
-        var keys = expandedApps
-        keys.insert(RuleSection.key(for: rule.condition.app))
-        expandedApps = keys
+        collapsedApps.remove(AppBlock.key(for: rule.condition.app))
         if case .group(let g) = model.effectiveRulesScope, g != rule.groupID { model.rulesScope = .all }
         if case .smart(let list) = model.effectiveRulesScope {
             // A rule that no longer belongs to the list (an allow rule revealed while
@@ -30,18 +27,13 @@ extension RulesScreen {
         if selection != [id] { selection = [id] }
     }
 
-    /// Expands or collapses an application section. View state only; nothing about the rules changes.
-    func toggleSection(_ section: RuleSection) {
-        var keys = expandedApps
-        if keys.contains(section.key) { keys.remove(section.key) }
-        else { keys.insert(section.key) }
-        expandedApps = keys
+    func toggleBlock(_ key: String) {
+        collapsedApps.formSymmetricDifference([key])
     }
 
-    /// Jumps to the monitor focused on the section's application — the binoculars next to a section header.
+    /// Jumps to the monitor focused on one application, from the binoculars next to its name.
     /// `navigate` clears any previous focus first, so set the new one afterwards.
-    func monitorSection(_ section: RuleSection) {
-        guard case .app(let ref) = section.matcher else { return }
+    func monitorApp(_ ref: AppRef) {
         model.navigate(to: .networkMonitor)
         model.monitorFocusApp = ref
     }

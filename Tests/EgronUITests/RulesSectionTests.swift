@@ -3,15 +3,12 @@ import Testing
 @testable import EgronCore
 @testable import EgronUI
 
-/// The per-application section grouping of the rules list: one collapsed header per app, rules only
-/// visible under their own header, and stable row identity for the synthesized header rows.
+/// The per-application grouping of the rules list: one block per app, which names it once.
 @MainActor
-@Suite("Rules application sections") struct RulesSectionTests {
+@Suite("Rules grouped by application") struct RulesSectionTests {
 
-    private func row(_ app: AppMatcher, name: String = "rule", groupID: UUID = UUID()) -> RuleRow {
-        let rule = Rule(id: UUID(), name: name, notes: "", action: .allow,
-                        condition: RuleCondition(app: app), isEnabled: true, createdAt: Date(),
-                        lastMatchedAt: nil, matchCount: 0, groupID: groupID)
+    private func row(_ app: AppMatcher, name: String, rule: String = "rule") -> RuleRow {
+        let rule = Rule(name: rule, action: .allow, condition: RuleCondition(app: app), groupID: UUID())
         return RuleRow(rule: rule, groupName: "g", groupColor: .blue, groupIsEnabled: true,
                        appName: name, serverText: "", portText: "", lifetimeText: "", suggestion: nil)
     }
@@ -20,89 +17,66 @@ import Testing
         AppRef(name: bundleID, bundleID: bundleID, identifyBy: .signature)
     }
 
-    private func header(_ row: RuleRow) -> RuleSection? { row.section }
-
-    @Test func collapsedSectionsShowOnlyHeadersInOrderOfFirstAppearance() {
-        let rows = [row(.app(appRef("com.a")), name: "a1"),
-                    row(.app(appRef("com.b")), name: "b1"),
-                    row(.app(appRef("com.a")), name: "a2")]
-        let grouped = RuleRow.grouped(byApplication: rows, expandedKeys: [], forceExpanded: false)
-        #expect(grouped.count == 2)
-        #expect(grouped.allSatisfy { $0.isSection })
-        #expect(header(grouped[0])?.title == "a1")
-        #expect(header(grouped[0])?.count == 2)
-        #expect(header(grouped[1])?.title == "b1")
-        #expect(header(grouped[1])?.count == 1)
+    @Test func eachAppIsOneBlockNamedOnItsFirstRow() {
+        let grouped = RuleRow.grouped(byApplication: [
+            row(.app(appRef("com.b")), name: "Beta", rule: "b1"),
+            row(.app(appRef("com.a")), name: "Alpha", rule: "a1"),
+            row(.any, name: "Any app", rule: "x"),
+            row(.app(appRef("com.b")), name: "Beta", rule: "b2"),
+        ])
+        #expect(grouped.map(\.rule.name) == ["x", "a1", "b1", "b2"])
+        #expect(grouped.map { $0.group?.isFirst } == [true, true, true, false])
     }
 
-    @Test func expandedSectionShowsItsRulesRightBelowItsHeader() {
-        let rows = [row(.app(appRef("com.a")), name: "a1"),
-                    row(.app(appRef("com.b")), name: "b1"),
-                    row(.app(appRef("com.a")), name: "a2")]
-        let keyA = RuleSection.key(for: .app(appRef("com.a")))
-        let grouped = RuleRow.grouped(byApplication: rows, expandedKeys: [keyA], forceExpanded: false)
-        #expect(grouped.count == 4)
-        #expect(header(grouped[0])?.key == keyA)
-        #expect(grouped[1].rule.name == "a1")
-        #expect(grouped[2].rule.name == "a2")
-        #expect(header(grouped[3])?.title == "b1")
+    @Test func aCollapsedBlockIsOneRowThatIsNotOneOfItsRules() {
+        let rows = [row(.app(appRef("com.a")), name: "Alpha", rule: "a1"), row(.app(appRef("com.a")), name: "Alpha", rule: "a2")]
+        let key = AppBlock.key(for: .app(appRef("com.a")))
+        let grouped = RuleRow.grouped(byApplication: rows, collapsed: [key])
+        #expect(grouped.count == 1 && grouped[0].isCollapsed && grouped[0].group?.hidden == 2)
+        #expect(!rows.map(\.id).contains(grouped[0].id))
+        #expect(grouped[0].id == RuleRow.grouped(byApplication: rows, collapsed: [key])[0].id)
     }
 
-    @Test func forceExpandedShowsEveryRuleUnderItsHeader() {
-        let rows = [row(.app(appRef("com.a")), name: "a1"),
-                    row(.app(appRef("com.b")), name: "b1")]
-        let grouped = RuleRow.grouped(byApplication: rows, expandedKeys: [], forceExpanded: true)
-        #expect(grouped.count == 4)
-        #expect(!grouped.contains { $0.isBlocklist })
+    @Test func rulesByPathAndBySignatureForOneAppShareItsBlock() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("egron-blocks-\(UUID().uuidString)")
+        let appURL = dir.appendingPathComponent("Temp.app")
+        for folder in ["Contents/MacOS", "Contents/Resources"] {
+            try FileManager.default.createDirectory(at: appURL.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let plist: [String: Any] = ["CFBundleIdentifier": "io.egron.test.blocks", "CFBundleExecutable": "Temp"]
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            .write(to: appURL.appendingPathComponent("Contents/Info.plist"))
+        for file in ["Contents/MacOS/Temp", "Contents/MacOS/helper", "Contents/Resources/tool"] {
+            try Data().write(to: appURL.appendingPathComponent(file))
+        }
+        func byPath(_ file: String) -> AppMatcher {
+            .app(AppRef(name: "Temp", path: appURL.appendingPathComponent(file).path, identifyBy: .path))
+        }
+        let key = AppBlock.key(for: .app(appRef("io.egron.test.blocks")))
+        #expect(AppBlock.key(for: byPath("Contents/MacOS/Temp")) == key)
+        #expect(AppBlock.via(for: byPath("Contents/MacOS/Temp")) == nil)
+        #expect(AppBlock.key(for: byPath("Contents/MacOS/helper")) == key)
+        #expect(AppBlock.via(for: byPath("Contents/MacOS/helper")) == "helper")
+        #expect(AppBlock.key(for: byPath("Contents/Resources/tool")) != key)
     }
 
     @Test func blocklistPseudoRowsStayOnTopAndAreNeverGrouped() {
         let blocklist = Blocklist(id: UUID(), name: "test list", source: .imported(path: "/tmp/x"))
-        let pseudo = RuleRow(rule: Rule(id: UUID(), name: "list", notes: "", action: .deny,
-                                        condition: RuleCondition(), isEnabled: true, createdAt: Date(),
-                                        groupID: UUID()),
-                             groupName: "", groupColor: .gray, groupIsEnabled: true,
-                             appName: "test list", serverText: "", portText: "", lifetimeText: "",
-                             suggestion: nil, blocklist: blocklist)
-        let rows = [row(.app(appRef("com.a")), name: "a1"), pseudo, row(.app(appRef("com.a")), name: "a2")]
-        let grouped = RuleRow.grouped(byApplication: rows, expandedKeys: [], forceExpanded: false)
-        #expect(grouped.first?.isBlocklist == true)
-        #expect(grouped.count == 2) // the pseudo-row stays on top; com.a collapses into one header
-        #expect(header(grouped[1])?.count == 2)
+        var pseudo = row(.any, name: "Any app", rule: "list")
+        pseudo.blocklist = blocklist
+        let grouped = RuleRow.grouped(byApplication: [row(.app(appRef("com.a")), name: "A"), pseudo])
+        #expect(grouped.first?.isBlocklist == true && grouped.first?.group == nil)
     }
 
-    @Test func sameAppAcrossDifferentRuleGroupsIsOneSection() {
-        let group1 = UUID()
-        let group2 = UUID()
-        let rows = [row(.app(appRef("com.shared")), name: "s1", groupID: group1),
-                    row(.app(appRef("com.shared")), name: "s2", groupID: group2)]
-        let grouped = RuleRow.grouped(byApplication: rows, expandedKeys: [], forceExpanded: false)
-        #expect(grouped.count == 1)
-        #expect(header(grouped.first ?? row(.any))?.count == 2)
-    }
-
-    @Test func sectionKeysFollowBundleIDThenPathThenName() {
-        #expect(RuleSection.key(for: .any) == "any")
-        #expect(RuleSection.key(for: .appleServices) == "apple-services")
+    @Test func blockKeysFollowBundleIDThenPathThenName() {
+        #expect(AppBlock.key(for: .any) == "any")
+        #expect(AppBlock.key(for: .appleServices) == "apple-services")
         let groupID = UUID()
-        #expect(RuleSection.key(for: .group(groupID)) == "group:\(groupID.uuidString)")
-        #expect(RuleSection.key(for: .app(AppRef(name: "X", bundleID: "com.x", path: "/X", identifyBy: .signature))) == "app:com.x")
-        #expect(RuleSection.key(for: .app(AppRef(name: "tool", path: "/usr/local/bin/tool", identifyBy: .path))) == "path:/usr/local/bin/tool")
-        #expect(RuleSection.key(for: .app(AppRef(name: "mystery"))) == "name:mystery")
-    }
-
-    @Test func headerRowsCarryStableDistinctIdentities() {
-        let key1 = "app:com.one"
-        let key2 = "app:com.two"
-        let id1 = RuleRow.stableUUID(key1)
-        #expect(id1 == RuleRow.stableUUID(key1))
-        #expect(id1 != RuleRow.stableUUID(key2))
-        let section = RuleSection(key: key1, title: "One", count: 1, isExpanded: false,
-                                  matcher: .app(appRef("com.one")), standInID: id1)
-        let headerRow = RuleRow.headerRow(for: section)
-        #expect(headerRow.id == id1)
-        #expect(headerRow.isSection)
-        #expect(!headerRow.isBlocklist)
+        #expect(AppBlock.key(for: .group(groupID)) == "group:\(groupID.uuidString)")
+        #expect(AppBlock.key(for: .app(AppRef(name: "X", bundleID: "com.x", path: "/X", identifyBy: .signature))) == "app:com.x")
+        #expect(AppBlock.key(for: .app(AppRef(name: "tool", path: "/usr/local/bin/tool", identifyBy: .path))) == "path:/usr/local/bin/tool")
+        #expect(AppBlock.key(for: .app(AppRef(name: "mystery"))) == "name:mystery")
     }
 
     @Test func displayNameFallsBackToTheStoredNameForUnknownApps() {

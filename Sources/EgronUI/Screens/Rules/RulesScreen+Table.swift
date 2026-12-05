@@ -14,96 +14,51 @@ extension RulesScreen {
     @ViewBuilder
     func rulesTable(rows: [RuleRow], allCount: Int) -> some View {
         Table(of: RuleRow.self, selection: $selection, sortOrder: $sortOrder, columnCustomization: $columns) {
+            TableColumn("Application", value: \.appName) { row in
+                applicationCell(row).opacity(row.isInert ? 0.5 : 1)
+            }
+            .width(min: 90, ideal: 180)
+            .customizationID("application")
+
             TableColumn("On", value: \.enabledSort) { row in
-                if row.isSection { EmptyView() } else {
-                    Toggle("Enabled", isOn: Binding(get: { row.rule.isEnabled }, set: { on in
-                        if row.isBlocklist { model.toggleBlocklist(row.id) } else { model.setRuleEnabled(row.id, on) }
-                    }))
-                        .labelsHidden().toggleStyle(.switch).controlSize(.mini)
-                        .help(row.isBlocklist ? "Turn this subscribed blocklist on or off"
-                                              : row.rule.isEnabled ? "Turn this rule off" : "Turn this rule on")
-                }
+                enabledCell(row)
             }
             .width(36)
             .customizationID("enabled")
 
             TableColumn("Action", value: \.actionSort) { row in
-                if row.isSection { EmptyView() } else {
-                    RuleActionIcon(action: row.rule.action).opacity(row.isInert ? 0.45 : 1)
-                }
+                actionCell(row)
             }
             .width(46)
             .customizationID("action")
 
-            TableColumn("Application", value: \.appName) { row in
-                if let section = row.section {
-                    SectionHeaderCell(section: section,
-                                      onToggle: { toggleSection(section) },
-                                      onMonitor: { monitorSection(section) })
-                } else {
-                    HStack(spacing: Theme.Spacing.s) {
-                        appIcon(for: row.rule)
-                        Text(row.appName).fontWeight(.medium).lineLimit(1)
-                    }
-                    .opacity(row.isInert ? 0.5 : 1)
-                }
-            }
-            .width(min: 90, ideal: 160)
-            .customizationID("application")
-
             TableColumn("Server", value: \.serverText) { row in
-                if row.isSection { EmptyView() } else {
-                    HStack(spacing: Theme.Spacing.s) {
-                        Text(row.serverText).lineLimit(1).truncationMode(.middle)
-                            .help(row.rule.displayName(appGroups: model.appGroups))
-                        if row.isBlocklist { TagLabel("Blocklist", tone: .info) }
-                        if row.rule.isPriority { TagLabel("Priority", tone: .info) }
-                        TimeLeftTag(lifetime: row.rule.lifetime)
-                        if row.rule.isUnapproved { TagLabel("Unapproved", tone: .warning) }
-                        if let kind = row.suggestion { TagLabel(kind.tag, tone: kind.tone) }
-                    }
-                    .opacity(row.isInert ? 0.5 : 1)
-                }
+                serverCell(row)
             }
             .width(min: 100, ideal: 220)
             .customizationID("server")
 
             TableColumn("Port", value: \.portText) { row in
-                if row.isSection { EmptyView() } else {
-                    Text(row.portText).tabularNumbers().foregroundStyle(.secondary).lineLimit(1).opacity(row.isInert ? 0.5 : 1)
-                }
+                portCell(row)
             }
             .width(min: 56, ideal: 80)
             .customizationID("port")
 
             TableColumn("Direction", value: \.directionSort) { row in
-                if row.isSection { EmptyView() } else {
-                    Image(systemName: row.rule.condition.direction.symbolName).foregroundStyle(.secondary)
-                        .accessibilityLabel(row.rule.condition.direction.accessibilityTitle)
-                        .help(row.rule.condition.direction.accessibilityTitle)
-                        .opacity(row.isInert ? 0.5 : 1)
-                }
+                directionCell(row)
             }
             .width(min: 56, ideal: 64, max: 80)
             .customizationID("direction")
 
             TableColumn("Lifetime", value: \.lifetimeText) { row in
-                if row.isSection { EmptyView() } else {
-                    Text(row.lifetimeText).foregroundStyle(.secondary).lineLimit(1).opacity(row.isInert ? 0.5 : 1)
-                }
+                lifetimeCell(row)
             }
             .width(min: 70, ideal: 110)
             .customizationID("lifetime")
             .defaultVisibility(.hidden)
 
             TableColumn("Group", value: \.groupName) { row in
-                if row.isSection { EmptyView() } else {
-                    HStack(spacing: 5) {
-                        Circle().fill(Theme.color(for: row.groupColor)).frame(width: 8, height: 8).accessibilityHidden(true)
-                        Text(row.groupName).lineLimit(1)
-                    }
-                    .foregroundStyle(.secondary).opacity(row.isInert ? 0.5 : 1)
-                }
+                groupCell(row)
             }
             .width(min: 80, ideal: 110)
             .customizationID("group")
@@ -111,18 +66,7 @@ extension RulesScreen {
             // Match count and when the rule last fired, merged into one column: the table
             // builder tops out at ten columns, and these two are the closest pair.
             TableColumn("Matches", value: \.matchCount) { row in
-                if row.isSection { EmptyView() } else {
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text(Formatting.count(row.rule.matchCount)).tabularNumbers()
-                        if row.rule.matchCount > 0 {
-                            Text(Formatting.relativeTime(from: row.rule.lastMatchedAt)).font(.caption2).tabularNumbers()
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .foregroundStyle(.secondary)
-                    .opacity(row.isInert ? 0.5 : 1)
-                }
+                matchesCell(row)
             }
             .width(min: 64, ideal: 84)
             .customizationID("matches")
@@ -131,36 +75,13 @@ extension RulesScreen {
             // floats the rules that are actually doing something to the top; the values shown
             // change every second, which is why the sort key is the match, not the traffic.
             TableColumn("Traffic", value: \.lastMatchedSort) { row in
-                if row.isSection { EmptyView() }
-                else if let t = row.traffic, t.isActive || t.sent + t.received > 0 {
-                    VStack(alignment: .trailing, spacing: 1) {
-                        if t.rateUp > 0 || t.rateDown > 0 {
-                            HStack(spacing: 4) {
-                                // Live dot: this rule matched a connection that is up right now.
-                                Circle().fill(Theme.allowed).frame(width: 6, height: 6).accessibilityHidden(true)
-                                    .help("Active: a connection matched by this rule is live")
-                                Text(rateText(t)).font(.caption.weight(.medium)).tabularNumbers()
-                                    .foregroundStyle(Theme.accent)
-                            }
-                        }
-                        Text("\(Formatting.bytes(t.sent + t.received)), \(Formatting.count(t.connections)) \(t.connections == 1 ? "conn" : "conns")")
-                            .font(.caption2).tabularNumbers().foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .opacity(row.isInert ? 0.5 : 1)
-                    .help("Traffic of connections this rule matched. Totals come from the monitor's current list; rates are per second.")
-                } else {
-                    Text("").frame(maxWidth: .infinity, alignment: .trailing)
-                }
+                trafficCell(row)
             }
             .width(min: 96, ideal: 136)
             .customizationID("traffic")
         } rows: {
             ForEach(rows) { row in
-                if row.isSection {
-                    // Synthesized application header: not a rule, not draggable.
-                    TableRow(row)
-                } else if row.isBlocklist {
+                if row.isBlocklist || row.isCollapsed {
                     // Pseudo-row: not draggable, not editable as a rule.
                     TableRow(row)
                 } else {
@@ -171,26 +92,8 @@ extension RulesScreen {
                 dropOnTable(at: offset, payloads: payloads, rows: rows)
             }
         }
-        .contextMenu(forSelectionType: UUID.self) { ids in
-            ruleMenu(for: ids)
-        } primaryAction: { ids in
-            if ids.count == 1, let id = ids.first, model.blocklists.contains(where: { $0.id == id }) {
-                model.selectedBlocklistID = id
-                model.navigate(to: .blocklists)
-            } else {
-                edit(ids)
-            }
-        }
-        .onDeleteCommand { requestDelete(selection) }
-        .onKeyPress(.return) {
-            guard !selection.isEmpty else { return .ignored }
-            edit(selection)
-            return .handled
-        }
+        .ruleListActions(self, rows: rows, allCount: allCount)
         .onWidthChange { adaptColumns(to: $0) }
-        .overlay {
-            if rows.isEmpty { emptyState(allCount: allCount) }
-        }
     }
 
     /// Drops the less important columns as the table gets narrower (window at its minimum size, inspector open) and
@@ -209,6 +112,47 @@ extension RulesScreen {
         }
     }
 
+    /// Grouped, only a block's first row names the application; the others say which program they are for, if any.
+    @ViewBuilder
+    func applicationCell(_ row: RuleRow) -> some View {
+        if let block = row.group, !block.isFirst {
+            Text(block.via.map { "via \($0)" } ?? "")
+                .foregroundStyle(.secondary).lineLimit(1)
+                .padding(.leading, 28 + Theme.Spacing.s * 2)
+                .accessibilityLabel(row.appName)
+        } else {
+            HStack(spacing: Theme.Spacing.s) {
+                if let block = row.group {
+                    Button { toggleBlock(block.key) } label: {
+                        Image(systemName: block.hidden == nil ? "chevron.down" : "chevron.right")
+                            .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                            .frame(width: 10)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(block.hidden == nil ? "Collapse \(row.appName)" : "Expand \(row.appName)")
+                }
+                appIcon(for: row.rule)
+                Text(row.appName).fontWeight(row.group == nil ? .medium : .semibold).lineLimit(1)
+                    .help(appPath(row.rule) ?? row.appName)
+                if let via = row.group?.via { Text("via \(via)").foregroundStyle(.secondary).lineLimit(1) }
+                if let hidden = row.group?.hidden {
+                    Text("\(hidden) \(hidden == 1 ? "rule" : "rules")").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if row.group != nil, case .app(let ref) = row.rule.condition.app {
+                    Button { monitorApp(ref) } label: { Image(systemName: "binoculars").foregroundStyle(Theme.accent) }
+                        .buttonStyle(.plain)
+                        .help("Monitor \(row.appName)'s traffic")
+                        .accessibilityLabel("Monitor \(row.appName)'s traffic")
+                }
+            }
+        }
+    }
+
+    /// Two programs can share a name; the path tells them apart.
+    private func appPath(_ rule: Rule) -> String? {
+        if case .app(let ref) = rule.condition.app { ref.path } else { nil }
+    }
+
     @ViewBuilder
     func appIcon(for rule: Rule) -> some View {
         switch rule.condition.app {
@@ -216,6 +160,118 @@ extension RulesScreen {
         case .any: Image(systemName: "app.dashed").frame(width: 18, height: 18).foregroundStyle(.secondary).accessibilityHidden(true)
         case .group: Image(systemName: "square.stack.3d.up").frame(width: 18, height: 18).foregroundStyle(.secondary).accessibilityHidden(true)
         case .appleServices: Image(systemName: "lock.shield.fill").frame(width: 18, height: 18).foregroundStyle(Theme.accent).accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    func enabledCell(_ row: RuleRow) -> some View {
+        if !row.isCollapsed {
+            Toggle("Enabled", isOn: Binding(get: { row.rule.isEnabled }, set: { on in
+                if row.isBlocklist { model.toggleBlocklist(row.id) } else { model.setRuleEnabled(row.id, on) }
+            }))
+                .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                .help(row.isBlocklist ? "Turn this subscribed blocklist on or off"
+                                      : row.rule.isEnabled ? "Turn this rule off" : "Turn this rule on")
+        }
+    }
+
+    @ViewBuilder
+    func actionCell(_ row: RuleRow) -> some View {
+        if !row.isCollapsed {
+            RuleActionIcon(action: row.rule.action).opacity(row.isInert ? 0.45 : 1)
+        }
+    }
+
+    @ViewBuilder
+    func serverCell(_ row: RuleRow) -> some View {
+        if !row.isCollapsed {
+            HStack(spacing: Theme.Spacing.s) {
+                Text(row.serverText).lineLimit(1).truncationMode(.middle)
+                    .help(row.rule.displayName(appGroups: model.appGroups))
+                if row.isBlocklist { TagLabel("Blocklist", tone: .info) }
+                if row.rule.isPriority { TagLabel("Priority", tone: .info) }
+                TimeLeftTag(lifetime: row.rule.lifetime)
+                if row.rule.isUnapproved { TagLabel("Unapproved", tone: .warning) }
+                if let kind = row.suggestion { TagLabel(kind.tag, tone: kind.tone) }
+            }
+            .opacity(row.isInert ? 0.5 : 1)
+        }
+    }
+
+    @ViewBuilder
+    func portCell(_ row: RuleRow) -> some View {
+        if !row.isCollapsed {
+            Text(row.portText).tabularNumbers().foregroundStyle(.secondary).lineLimit(1).opacity(row.isInert ? 0.5 : 1)
+        }
+    }
+
+    @ViewBuilder
+    func directionCell(_ row: RuleRow) -> some View {
+        if !row.isCollapsed {
+            Image(systemName: row.rule.condition.direction.symbolName).foregroundStyle(.secondary)
+                .accessibilityLabel(row.rule.condition.direction.accessibilityTitle)
+                .help(row.rule.condition.direction.accessibilityTitle)
+                .opacity(row.isInert ? 0.5 : 1)
+        }
+    }
+
+    @ViewBuilder
+    func lifetimeCell(_ row: RuleRow) -> some View {
+        if !row.isCollapsed {
+            Text(row.lifetimeText).foregroundStyle(.secondary).lineLimit(1).opacity(row.isInert ? 0.5 : 1)
+        }
+    }
+
+    @ViewBuilder
+    func groupCell(_ row: RuleRow) -> some View {
+        if !row.isCollapsed {
+            HStack(spacing: 5) {
+                Circle().fill(Theme.color(for: row.groupColor)).frame(width: 8, height: 8).accessibilityHidden(true)
+                Text(row.groupName).lineLimit(1)
+            }
+            .foregroundStyle(.secondary).opacity(row.isInert ? 0.5 : 1)
+        }
+    }
+
+    @ViewBuilder
+    func matchesCell(_ row: RuleRow) -> some View {
+        if !row.isCollapsed {
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(Formatting.count(row.rule.matchCount)).tabularNumbers()
+                if row.rule.matchCount > 0 {
+                    Text(Formatting.relativeTime(from: row.rule.lastMatchedAt)).font(.caption2).tabularNumbers()
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .foregroundStyle(.secondary)
+            .opacity(row.isInert ? 0.5 : 1)
+        }
+    }
+
+    @ViewBuilder
+    func trafficCell(_ row: RuleRow) -> some View {
+        if !row.isCollapsed {
+            if let t = row.traffic, t.isActive || t.sent + t.received > 0 {
+                VStack(alignment: .trailing, spacing: 1) {
+                    if t.rateUp > 0 || t.rateDown > 0 {
+                        HStack(spacing: 4) {
+                            // Live dot: this rule matched a connection that is up right now.
+                            Circle().fill(Theme.allowed).frame(width: 6, height: 6).accessibilityHidden(true)
+                                .help("Active: a connection matched by this rule is live")
+                            Text(rateText(t)).font(.caption.weight(.medium)).tabularNumbers()
+                                .foregroundStyle(Theme.accent)
+                        }
+                    }
+                    Text("\(Formatting.bytes(t.sent + t.received)), \(Formatting.count(t.connections)) \(t.connections == 1 ? "conn" : "conns")")
+                        .font(.caption2).tabularNumbers().foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .opacity(row.isInert ? 0.5 : 1)
+                .help("Traffic of connections this rule matched. Totals come from the monitor's current list; rates are per second.")
+            } else {
+                Text("").frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
     }
 
@@ -262,56 +318,27 @@ extension RulesScreen {
     }
 }
 
-/// The collapsed/expanded header of an application section: chevron, icon, name and rule count — plus,
-/// for single-app sections, the binoculars that jump to the monitor focused on that app.
-struct SectionHeaderCell: View {
-    let section: RuleSection
-    let onToggle: () -> Void
-    let onMonitor: () -> Void
-
-    var body: some View {
-        HStack(spacing: Theme.Spacing.s) {
-            Button(action: onToggle) {
-                HStack(spacing: Theme.Spacing.s) {
-                    Image(systemName: section.isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 10)
-                        .accessibilityHidden(true)
-                    appIcon
-                        .accessibilityHidden(true)
-                    Text(section.title).fontWeight(.semibold).lineLimit(1)
-                    Text("\(section.count) \(section.count == 1 ? "rule" : "rules")")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(section.isExpanded ? "Collapse this application's rules" : "Expand this application's rules")
-
-            if case .app = section.matcher {
-                Button(action: onMonitor) {
-                    Image(systemName: "binoculars")
-                        .foregroundStyle(Theme.accent)
-                }
-                .buttonStyle(.plain)
-                .help("Monitor \(section.title)'s traffic")
-                .accessibilityLabel("Monitor \(section.title)'s traffic")
+extension View {
+    /// What the table and the grouped list share: menu, double click, Delete, Return and the empty state.
+    func ruleListActions(_ screen: RulesScreen, rows: [RuleRow], allCount: Int) -> some View {
+        contextMenu(forSelectionType: UUID.self) { ids in
+            screen.ruleMenu(for: ids)
+        } primaryAction: { ids in
+            if ids.count == 1, let id = ids.first, screen.model.blocklists.contains(where: { $0.id == id }) {
+                screen.model.selectedBlocklistID = id
+                screen.model.navigate(to: .blocklists)
+            } else {
+                screen.edit(ids)
             }
         }
-        .padding(.vertical, 2)
-        .accessibilityAddTraits(.isHeader)
-    }
-
-    @ViewBuilder
-    private var appIcon: some View {
-        switch section.matcher {
-        case .app(let ref): AppIconTile(ref: ref, size: 18)
-        case .any: Image(systemName: "app.dashed").frame(width: 18, height: 18).foregroundStyle(.secondary)
-        case .group: Image(systemName: "square.stack.3d.up").frame(width: 18, height: 18).foregroundStyle(.secondary)
-        case .appleServices: Image(systemName: "lock.shield.fill").frame(width: 18, height: 18).foregroundStyle(Theme.accent)
+        .onDeleteCommand { screen.requestDelete(screen.selection) }
+        .onKeyPress(.return) {
+            guard !screen.selection.isEmpty else { return .ignored }
+            screen.edit(screen.selection)
+            return .handled
+        }
+        .overlay {
+            if rows.isEmpty { screen.emptyState(allCount: allCount) }
         }
     }
 }

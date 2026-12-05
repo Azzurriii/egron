@@ -204,6 +204,15 @@ public final class AppIdentityResolver: @unchecked Sendable {
         return innerBundle?.pathComponents == appURL.pathComponents
     }
 
+    /// The application the program at `path` is part of, and whether it is that application's main program.
+    /// Nil outside an application and for a bundled tool, which is a program of its own.
+    public static func owningApplication(executablePath path: String) -> (bundleID: String, isMain: Bool)? {
+        let url = URL(fileURLWithPath: path)
+        guard !isBundledTool(url), let app = outerApp(of: url), let bundle = Bundle(url: app),
+              let bundleID = bundle.bundleIdentifier else { return nil }
+        return (bundleID, url.path == app.appendingPathComponent("Contents/MacOS/\(bundle.executableURL?.lastPathComponent ?? "")").path)
+    }
+
     private static func isBundledTool(_ url: URL) -> Bool {
         guard let app = outerApp(of: url), let inner = innerBundle(of: url) else { return false }
         return isBundledTool(url, in: app, innerBundle: inner)

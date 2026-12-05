@@ -13,24 +13,21 @@ struct RulesScreen: View {
     @State var columns = TableColumnCustomization<RuleRow>()
     @State var showInspector = true
     @State var autoHiddenColumns: Set<String> = []
-    /// Group the list into one expandable section per application.
+    /// Width of the grouped list, which decides the columns it shows.
+    @State var listWidth: CGFloat = 1_000
+    /// Keep each application's rules together and name it once.
     /// View state only — persisted so the list looks the same next time.
     @AppStorage("egron.rules.groupByApp") var groupByApp = true
-    /// Which application sections are expanded. @AppStorage cannot store a Set,
-    /// so the keys live here as JSON — section keys contain file paths, which is
-    /// why a plain comma-joined string would be fragile.
-    @AppStorage("egron.rules.expandedApps") private var expandedAppsJSON = ""
+    /// Collapsed application blocks, stored as JSON because the keys contain file paths.
+    @AppStorage("egron.rules.collapsedApps") private var collapsedAppsJSON = ""
 
-    var expandedApps: Set<String> {
-        get {
-            guard let data = expandedAppsJSON.data(using: .utf8),
-                  let keys = try? JSONDecoder().decode([String].self, from: data) else { return [] }
-            return Set(keys)
+    var collapsedApps: Set<String> {
+        get { Set((try? JSONDecoder().decode([String].self, from: Data(collapsedAppsJSON.utf8))) ?? []) }
+        nonmutating set {
+            collapsedAppsJSON = (try? JSONEncoder().encode(newValue.sorted())).map { String(decoding: $0, as: UTF8.self) } ?? ""
         }
-        // View structs are immutable in their methods; @AppStorage's own setter is
-        // nonmutating, so the whole property can be too.
-        nonmutating set { expandedAppsJSON = (try? String(data: JSONEncoder().encode(Array(newValue)), encoding: .utf8)) ?? "" }
     }
+
     /// Which half of "Recent Changes" the list shows: the Added/Modified toggle.
     @AppStorage("egron.rules.recentChangesMode") private var recentChangesModeRaw = "added"
 
@@ -60,6 +57,9 @@ struct RulesScreen: View {
     /// Drag-to-reorder only makes sense when what is shown is the manual order of complete groups.
     var canReorder: Bool { sortOrder.isEmpty && actionFilter == .all && quickFilter == .none && searchQuery.isEmpty }
 
+    /// Blocks only make sense in manual order; a sorted list is flat by definition.
+    var isGrouped: Bool { groupByApp && sortOrder.isEmpty }
+
     func displayedRows(from all: [RuleRow]) -> [RuleRow] {
         var rows = all
         if case .group(let id) = model.effectiveRulesScope {
@@ -87,10 +87,9 @@ struct RulesScreen: View {
         let query = searchQuery
         if !query.isEmpty { rows = rows.filter { $0.matches(search: query) } }
         if !sortOrder.isEmpty { rows.sort(using: sortOrder) }
-        if groupByApp && sortOrder.isEmpty {
-            // Sections only make sense in manual order; a sorted list is flat by definition.
-            // An active search force-expands every section so matches stay visible.
-            rows = RuleRow.grouped(byApplication: rows, expandedKeys: expandedApps, forceExpanded: !query.isEmpty)
+        if isGrouped {
+            // A search opens every block, so matches stay visible.
+            rows = RuleRow.grouped(byApplication: rows, collapsed: query.isEmpty ? collapsedApps : [])
         }
         return rows
     }
@@ -99,14 +98,15 @@ struct RulesScreen: View {
         let suggestions = model.suggestionKinds
         let allRows = model.ruleRows(suggestions: suggestions)
         let rows = displayedRows(from: allRows)
-        // Section headers and blocklist pseudo-rows are not rules; the subtitle counts rules only.
-        let shownRules = rows.filter { !$0.isSection && !$0.isBlocklist }.count
+        // Blocklist pseudo-rows are not rules; the subtitle counts rules only.
+        let shownRules = rows.reduce(0) { $0 + ($1.isBlocklist ? 0 : $1.group?.hidden ?? 1) }
         let unapprovedCount = model.rules.filter(\.isUnapproved).count
         VStack(spacing: 0) {
             suggestionBanner(suggestions)
             unapprovedBanner(unapprovedCount: unapprovedCount)
             monitorBanner
-            rulesTable(rows: rows, allCount: allRows.count)
+            if isGrouped { groupedList(rows: rows, allCount: allRows.count) }
+            else { rulesTable(rows: rows, allCount: allRows.count) }
         }
         .inspector(isPresented: $showInspector) {
             inspectorContent(suggestions: suggestions)
