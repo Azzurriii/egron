@@ -35,6 +35,10 @@ struct RulesScreen: View {
     @State var pendingDelete: DeleteRequest?
     @State var pendingImport: PendingImport?
     @State var importResult: String?
+    @State var separatorPrompt: SeparatorPrompt?
+    @State var separatorName = ""
+    /// A revealed rule the list still has to scroll to.
+    @State var scrollTarget: UUID?
 
     struct DeleteRequest: Identifiable {
         let id = UUID()
@@ -58,7 +62,7 @@ struct RulesScreen: View {
     var canReorder: Bool { sortOrder.isEmpty && actionFilter == .all && quickFilter == .none && searchQuery.isEmpty }
 
     /// Blocks only make sense in manual order; a sorted list is flat by definition.
-    var isGrouped: Bool { groupByApp && sortOrder.isEmpty }
+    var isGrouped: Bool { (groupByApp || showsSeparators) && sortOrder.isEmpty }
 
     func displayedRows(from all: [RuleRow]) -> [RuleRow] {
         var rows = all
@@ -88,8 +92,13 @@ struct RulesScreen: View {
         if !query.isEmpty { rows = rows.filter { $0.matches(search: query) } }
         if !sortOrder.isEmpty { rows.sort(using: sortOrder) }
         if isGrouped {
-            // A search opens every block, so matches stay visible.
-            rows = RuleRow.grouped(byApplication: rows, collapsed: query.isEmpty ? collapsedApps : [])
+            // A search opens every block and separator, so matches stay visible.
+            if showsSeparators {
+                rows = RuleRow.sectioned(rows, separators: model.ruleSeparators, byApplication: groupByApp, collapsedApps: collapsedApps,
+                                         searching: !query.isEmpty, filtered: actionFilter != .all || quickFilter != .none)
+            } else {
+                rows = RuleRow.grouped(byApplication: rows, collapsed: query.isEmpty ? collapsedApps : [])
+            }
         }
         return rows
     }
@@ -99,14 +108,29 @@ struct RulesScreen: View {
         let allRows = model.ruleRows(suggestions: suggestions)
         let rows = displayedRows(from: allRows)
         // Blocklist pseudo-rows are not rules; the subtitle counts rules only.
-        let shownRules = rows.reduce(0) { $0 + ($1.isBlocklist ? 0 : $1.group?.hidden ?? 1) }
+        let hiddenInSeparators = rows.reduce(0) { total, row in
+            guard let header = row.separator, header.separator.isCollapsed, searchQuery.isEmpty else { return total }
+            return total + header.separator.members.count { model.rule(id: $0) != nil }
+        }
+        let shownRules = rows.reduce(hiddenInSeparators) { $0 + ($1.isBlocklist || $1.separator != nil ? 0 : $1.group?.hidden ?? 1) }
         let unapprovedCount = model.rules.filter(\.isUnapproved).count
         VStack(spacing: 0) {
             suggestionBanner(suggestions)
             unapprovedBanner(unapprovedCount: unapprovedCount)
             monitorBanner
-            if isGrouped { groupedList(rows: rows, allCount: allRows.count) }
-            else { rulesTable(rows: rows, allCount: allRows.count) }
+            ScrollViewReader { proxy in
+                Group {
+                    if isGrouped { groupedList(rows: rows, allCount: allRows.count) }
+                    else { rulesTable(rows: rows, allCount: allRows.count) }
+                }
+                // After the next layout pass, when a block or separator opened by the reveal has its rows.
+                .task(id: scrollTarget) {
+                    guard let id = scrollTarget else { return }
+                    try? await Task.sleep(for: .milliseconds(150))
+                    proxy.scrollTo(id, anchor: .center)
+                    scrollTarget = nil
+                }
+            }
         }
         .inspector(isPresented: $showInspector) {
             inspectorContent(suggestions: suggestions)
@@ -143,6 +167,12 @@ struct RulesScreen: View {
             } else {
                 Text("The file has \(item.ruleCount) \(item.ruleCount == 1 ? "rule" : "rules") in \(item.groupCount) \(item.groupCount == 1 ? "group" : "groups"). Merging keeps your rules and adds the ones you don’t have yet. Replacing deletes every current rule and group first.")
             }
+        }
+        .alert(separatorPrompt.map { if case .new = $0 { "New Separator" } else { "Rename Separator" } } ?? "",
+               isPresented: Binding(get: { separatorPrompt != nil }, set: { if !$0 { separatorPrompt = nil } }), presenting: separatorPrompt) { prompt in
+            TextField("Name", text: $separatorName)
+            Button("OK") { commitSeparatorPrompt(prompt) }
+            Button("Cancel", role: .cancel) {}
         }
         .alert("Import Finished", isPresented: Binding(get: { importResult != nil }, set: { if !$0 { importResult = nil } })) {
             Button("OK", role: .cancel) {}
@@ -304,6 +334,10 @@ struct RulesScreen: View {
                     .help("Add rules from a file")
                 Button("Export Rules…", systemImage: "square.and.arrow.up") { exportRules() }.disabled(model.rules.isEmpty)
                     .help("Save your rules to a file")
+                Divider()
+                Button("New Separator…", systemImage: "rectangle.split.1x2") { beginSeparatorPrompt(.new(members: [])) }
+                    .disabled(!offersSeparators)
+                    .help("Add a named, colored section to All Rules")
                 Divider()
                 Button("Add Catch-All Rule", systemImage: "stop.circle") {
                     if let r = model.addCatchAllRule() { reveal(r.id) }

@@ -13,6 +13,8 @@ public final class AppModel {
     public internal(set) var rules: [Rule] = [] { didSet { analysisRevision &+= 1 } }
     public internal(set) var groups: [RuleGroup] = [] { didSet { analysisRevision &+= 1 } }
     public internal(set) var appGroups: [AppGroup] = [] { didSet { analysisRevision &+= 1 } }
+    /// Sections of the All Rules list (`AppModel+Separators.swift`). View arrangement only.
+    public internal(set) var ruleSeparators: [RuleSeparator] = []
     public internal(set) var profiles: [Profile] = []
     public internal(set) var blocklists: [Blocklist] = []
     /// Newest activity first (`lastSeen` descending, then `id`). Refreshed at most once a second.

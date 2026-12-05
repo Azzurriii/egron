@@ -143,6 +143,8 @@ extension AppModel {
                let ledger = try? JSONDecoder().decode(OffenseLedger.self, from: Data(raw.utf8)) {
                 offenseLedger = ledger
             }
+            if let raw = try await store.setting(StoreKey.ruleSeparators),
+               let separators = try? JSONDecoder().decode([RuleSeparator].self, from: Data(raw.utf8)) { ruleSeparators = separators }
             if let raw = try await store.setting(StoreKey.customAlertRules) {
                 let (rules, _) = CustomAlertRuleJSON.importRules(raw)
                 customRules = CustomAlertRuleSet(rules)

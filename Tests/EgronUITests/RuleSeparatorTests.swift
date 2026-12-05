@@ -1,0 +1,87 @@
+import Foundation
+import Testing
+import EgronCore
+@testable import EgronUI
+
+/// Separators in All Rules: named, colored, collapsible sections that only arrange the list.
+@MainActor
+@Suite("Rule separators") struct RuleSeparatorTests {
+    private static func model() -> (AppModel, Rule, Rule) {
+        let m = AppModel.preview
+        let a = m.addRule(Rule(action: .allow, condition: RuleCondition(app: .app(T.slack.ref())), groupID: m.groups[0].id))!
+        let b = m.addRule(Rule(action: .deny, condition: RuleCondition(app: .app(T.browser.ref())), groupID: m.groups[0].id))!
+        return (m, a, b)
+    }
+
+    private static func rows(_ m: AppModel, byApp: Bool = true, collapsedApps: Set<String> = [], searching: Bool = false) -> [RuleRow] {
+        RuleRow.sectioned(m.ruleRows(suggestions: [:]), separators: m.ruleSeparators, byApplication: byApp,
+                          collapsedApps: collapsedApps, searching: searching, filtered: false)
+    }
+
+    @Test func membersFollowTheirSeparatorAndNothingAboutTheRuleChanges() {
+        let (m, a, b) = Self.model()
+        let s = m.addSeparator(name: "Blocklists", color: .red)
+        m.assign([b.id], toSeparator: s.id)
+        let rows = Self.rows(m)
+        #expect(rows.map(\.id) == [s.id, b.id, a.id])
+        #expect(rows[0].separator?.count == 1 && rows[1].separatorID == s.id && rows[2].separatorID == nil)
+        #expect(m.rule(id: b.id) == b)
+    }
+
+    @Test func aRuleIsInOneSeparatorAtATimeAndCanLeave() {
+        let (m, a, _) = Self.model()
+        let first = m.addSeparator(name: "One", color: .blue), second = m.addSeparator(name: "Two", color: .green)
+        m.assign([a.id], toSeparator: first.id)
+        m.assign([a.id], toSeparator: second.id)
+        #expect(m.ruleSeparators.map(\.members) == [[], [a.id]])
+        m.assign([a.id], toSeparator: nil)
+        #expect(m.ruleSeparators.map(\.members) == [[], []])
+    }
+
+    @Test func aCollapsedSeparatorHidesItsRulesUntilASearch() {
+        let (m, a, b) = Self.model()
+        var s = m.addSeparator(name: "Hidden", color: .gray)
+        m.assign([a.id, b.id], toSeparator: s.id)
+        s = m.ruleSeparators[0]
+        s.isCollapsed = true
+        m.updateSeparator(s)
+        #expect(Self.rows(m).map(\.id) == [s.id])
+        #expect(Self.rows(m)[0].separator?.count == 2)
+        #expect(Self.rows(m, searching: true).count == 3)
+    }
+
+    @Test func oneApplicationInTwoSectionsKeepsRowIdentitiesUnique() {
+        let (m, a, _) = Self.model()
+        let other = m.addRule(Rule(action: .deny, condition: RuleCondition(app: .app(T.slack.ref()), port: .single(80)), groupID: m.groups[0].id))!
+        let s = m.addSeparator(name: "One", color: .blue)
+        m.assign([a.id], toSeparator: s.id)
+        let keys = Set(Self.rows(m).compactMap(\.group?.key))
+        let collapsed = Self.rows(m, collapsedApps: keys)
+        #expect(Set(collapsed.map(\.id)).count == collapsed.count)
+        #expect(collapsed.first { $0.separatorID == s.id && $0.isCollapsed }?.group?.hiddenIDs == [a.id])
+        #expect(collapsed.contains { $0.group?.hiddenIDs == [other.id] })
+    }
+
+    @Test func deletingASeparatorKeepsItsRulesAndOrderCanChange() {
+        let (m, a, _) = Self.model()
+        let one = m.addSeparator(name: "One", color: .blue), two = m.addSeparator(name: "Two", color: .green)
+        m.assign([a.id], toSeparator: one.id)
+        m.moveSeparator(two.id, by: -1)
+        #expect(m.ruleSeparators.map(\.name) == ["Two", "One"])
+        m.deleteSeparator(one.id)
+        #expect(m.ruleSeparators.map(\.name) == ["Two"] && m.rule(id: a.id) != nil)
+    }
+
+    @Test func separatorsSurviveARestart() async throws {
+        let store = try Store(location: .memory)
+        let m = AppModel(store: store)
+        await m.start()
+        let s = m.addSeparator(name: "Kept", color: .teal)
+        let id = UUID()
+        m.assign([id], toSeparator: s.id)
+        await m.flushPersistence()
+        let again = AppModel(store: store)
+        await again.start()
+        #expect(again.ruleSeparators == [RuleSeparator(id: s.id, name: "Kept", color: .teal, members: [id])])
+    }
+}

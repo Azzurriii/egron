@@ -66,6 +66,11 @@ struct RuleRow: Identifiable {
     var blocklist: Blocklist? = nil
     /// Set when the list is grouped by application (see `RuleRow.grouped(byApplication:)`).
     var group: AppBlock? = nil
+    /// Set for a separator's header row, which is not a rule.
+    var separator: SeparatorHeader? = nil
+    /// The separator a row sits under, and its color for the row's stripe.
+    var separatorID: UUID? = nil
+    var separatorColor: GroupColor? = nil
 
     var id: UUID { rule.id }
     var isBlocklist: Bool { blocklist != nil }
@@ -182,6 +187,8 @@ struct AppBlock: Hashable {
     var key: String
     /// How many rules a collapsed block holds; nil while it is open.
     var hidden: Int?
+    /// The rules a collapsed block stands for.
+    var hiddenIDs: [UUID]? = nil
 
     /// What a block stands for. A rule made for a program inside an application belongs to that application,
     /// whether it identifies it by signature or by path. A tool bundled with an application stays on its own.
@@ -208,7 +215,7 @@ struct AppBlock: Hashable {
 extension RuleRow {
     /// Orders rows as one block per application, by name, with rules that are not about one application first.
     /// Inside a block rows keep their order. Blocklist pseudo-rows stay on top, untouched.
-    static func grouped(byApplication rows: [RuleRow], collapsed: Set<String> = []) -> [RuleRow] {
+    static func grouped(byApplication rows: [RuleRow], collapsed: Set<String> = [], keyPrefix: String = "") -> [RuleRow] {
         let blocklists = rows.filter(\.isBlocklist)
         let blocks = Dictionary(grouping: rows.filter { !$0.isBlocklist }) { AppBlock.key(for: $0.rule.condition.app) }
         let isSingleApp = { (row: RuleRow) in if case .app = row.rule.condition.app { true } else { false } }
@@ -219,7 +226,9 @@ extension RuleRow {
             return names == .orderedSame ? a.key < b.key : names == .orderedAscending
         }
         return blocklists + ordered.enumerated().flatMap { position, block in
-            let (key, members) = block
+            let (application, members) = block
+            // One application may have a block in several sections; each keeps its own identity and state.
+            let key = keyPrefix + application
             let isShaded = position.isMultiple(of: 2)
             if collapsed.contains(key) { return [collapsedRow(members, key: key, isShaded: isShaded)] }
             return members.enumerated().map { index, row in
@@ -239,7 +248,8 @@ extension RuleRow {
                         groupID: id)
         return RuleRow(rule: rule, groupName: "", groupColor: .gray, groupIsEnabled: true, appName: first.appName,
                        serverText: "", portText: "", lifetimeText: "", suggestion: nil,
-                       group: AppBlock(isFirst: true, isShaded: isShaded, key: key, hidden: members.count))
+                       group: AppBlock(isFirst: true, isShaded: isShaded, key: key, hidden: members.count,
+                                       hiddenIDs: members.map(\.id)))
     }
 
     /// Two FNV-1a hashes of the key give the same row identity across rebuilds.

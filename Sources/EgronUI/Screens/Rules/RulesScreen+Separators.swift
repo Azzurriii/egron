@@ -1,0 +1,177 @@
+import SwiftUI
+import EgronCore
+
+/// A separator's header row.
+struct SeparatorHeader: Hashable {
+    var separator: RuleSeparator
+    /// The rules and blocklists in it, shown or not.
+    var count: Int
+}
+
+extension RuleRow {
+    /// Each separator followed by its members, then everything that is in none. Grouping by application, when on,
+    /// happens inside each section.
+    static func sectioned(_ rows: [RuleRow], separators: [RuleSeparator], byApplication: Bool, collapsedApps: Set<String>,
+                          searching: Bool, filtered: Bool) -> [RuleRow] {
+        func arranged(_ members: [RuleRow], prefix: String) -> [RuleRow] {
+            guard byApplication else { return members }
+            return grouped(byApplication: members, collapsed: searching ? [] : collapsedApps, keyPrefix: prefix)
+        }
+        var remaining = rows
+        var out: [RuleRow] = []
+        for separator in separators {
+            let members = remaining.filter { separator.members.contains($0.id) }
+            remaining.removeAll { separator.members.contains($0.id) }
+            // While searching or filtering, a separator with nothing to show is noise; otherwise an empty one
+            // stays, so rules can be put in it.
+            if members.isEmpty, searching || filtered { continue }
+            out.append(header(separator, count: members.count))
+            guard searching || !separator.isCollapsed else { continue }
+            out += arranged(members, prefix: "\(separator.id.uuidString)/").map { row in
+                var row = row
+                row.separatorID = separator.id
+                row.separatorColor = separator.color
+                return row
+            }
+        }
+        return out + arranged(remaining, prefix: "")
+    }
+
+    private static func header(_ separator: RuleSeparator, count: Int) -> RuleRow {
+        let rule = Rule(id: separator.id, action: .allow, condition: RuleCondition(), createdAt: .distantPast, groupID: separator.id)
+        return RuleRow(rule: rule, groupName: "", groupColor: separator.color, groupIsEnabled: true, appName: separator.name,
+                       serverText: "", portText: "", lifetimeText: "", suggestion: nil,
+                       separator: SeparatorHeader(separator: separator, count: count))
+    }
+
+    /// The rules and blocklists a row stands for: itself, or what a collapsed application block hides.
+    var movableIDs: [UUID] {
+        if separator != nil { return [] }
+        return group?.hiddenIDs ?? [id]
+    }
+}
+
+/// The name prompt for a new separator, or for renaming one.
+enum SeparatorPrompt: Identifiable {
+    case new(members: [UUID])
+    case rename(RuleSeparator)
+
+    var id: String {
+        switch self {
+        case .new: "new"
+        case .rename(let s): s.id.uuidString
+        }
+    }
+}
+
+extension RulesScreen {
+    /// Separators belong to All Rules only; other scopes list rules as before.
+    var offersSeparators: Bool { model.effectiveRulesScope == .all }
+    var showsSeparators: Bool { offersSeparators && !model.ruleSeparators.isEmpty }
+
+    func toggleSeparator(_ separator: RuleSeparator) {
+        var next = separator
+        next.isCollapsed.toggle()
+        model.updateSeparator(next)
+    }
+
+    func beginSeparatorPrompt(_ prompt: SeparatorPrompt) {
+        if case .rename(let s) = prompt { separatorName = s.name } else { separatorName = "" }
+        separatorPrompt = prompt
+    }
+
+    func commitSeparatorPrompt(_ prompt: SeparatorPrompt) {
+        let name = separatorName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        switch prompt {
+        case .new(let members):
+            let used = Set(model.ruleSeparators.map(\.color))
+            let color = GroupColor.allCases.first { !used.contains($0) } ?? .gray
+            model.assign(members, toSeparator: model.addSeparator(name: name, color: color).id)
+        case .rename(let s):
+            guard var current = model.ruleSeparators.first(where: { $0.id == s.id }) else { return }
+            current.name = name
+            model.updateSeparator(current)
+        }
+    }
+
+    /// Context menu: for a header, the separator's own actions; for rows, where to put them.
+    @ViewBuilder
+    func separatorMenu(for ids: Set<UUID>, rows: [RuleRow]) -> some View {
+        let picked = rows.filter { ids.contains($0.id) }
+        if let header = picked.compactMap(\.separator).first {
+            let s = header.separator
+            Button("Rename…", systemImage: "pencil") { beginSeparatorPrompt(.rename(s)) }
+            Menu("Color", systemImage: "paintpalette") {
+                Picker("Color", selection: Binding(get: { s.color }, set: { color in
+                    var next = s
+                    next.color = color
+                    model.updateSeparator(next)
+                })) {
+                    ForEach(GroupColor.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                }
+                .pickerStyle(.inline)
+            }
+            Button("Move Up", systemImage: "arrow.up") { model.moveSeparator(s.id, by: -1) }
+                .disabled(model.ruleSeparators.first?.id == s.id)
+            Button("Move Down", systemImage: "arrow.down") { model.moveSeparator(s.id, by: 1) }
+                .disabled(model.ruleSeparators.last?.id == s.id)
+            Divider()
+            // Nothing is lost: the rules stay, so no confirmation.
+            Button("Remove Separator", systemImage: "minus.circle") { model.deleteSeparator(s.id) }
+        } else if offersSeparators {
+            let movable = picked.flatMap(\.movableIDs)
+            if !movable.isEmpty {
+                Divider()
+                Menu("Move to Separator", systemImage: "rectangle.split.1x2") {
+                    ForEach(model.ruleSeparators) { s in
+                        Button(s.name) { model.assign(movable, toSeparator: s.id) }
+                    }
+                    Divider()
+                    Button("New Separator…") { beginSeparatorPrompt(.new(members: movable)) }
+                    if picked.contains(where: { $0.separatorID != nil }) {
+                        Button("No Separator") { model.assign(movable, toSeparator: nil) }
+                    }
+                }
+            }
+        }
+    }
+
+    func separatorRow(_ header: SeparatorHeader) -> some View {
+        let s = header.separator
+        return HStack(spacing: Theme.Spacing.s) {
+            Button { toggleSeparator(s) } label: {
+                Image(systemName: s.isCollapsed ? "chevron.right" : "chevron.down").frame(width: 12)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(s.isCollapsed ? "Expand \(s.name)" : "Collapse \(s.name)")
+            Text(s.name).font(.headline)
+            Text("\(header.count)").font(.caption).foregroundStyle(.secondary).tabularNumbers()
+            Spacer()
+        }
+        .frame(minHeight: 28)
+        .contentShape(Rectangle())
+        .dropDestination(for: String.self) { payloads, _ in
+            let ids = RuleDrag.ids(from: payloads)
+            model.assign(ids, toSeparator: s.id)
+            return !ids.isEmpty
+        }
+    }
+
+    /// A drop between rows. Landing in another section only changes the section: the rule keeps its group and
+    /// order. Within the unsectioned rows, dragging reorders as before.
+    func dropOnList(at offset: Int, payloads: [String], rows: [RuleRow]) {
+        guard showsSeparators else { return dropOnTable(at: offset, payloads: payloads, rows: rows) }
+        let ids = RuleDrag.ids(from: payloads)
+        guard !ids.isEmpty else { return }
+        // The row above the insertion point says which section it is in.
+        let above = offset > 0 && offset <= rows.count ? rows[offset - 1] : nil
+        let target = above?.separator?.separator.id ?? above?.separatorID
+        let current = Set(ids.map { id in model.ruleSeparators.first { $0.members.contains(id) }?.id })
+        if current != [target] {
+            model.assign(ids, toSeparator: target)
+        } else if target == nil {
+            dropOnTable(at: offset, payloads: payloads, rows: rows)
+        }
+    }
+}

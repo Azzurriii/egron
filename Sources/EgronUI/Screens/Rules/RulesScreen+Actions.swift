@@ -8,7 +8,12 @@ extension RulesScreen {
     /// Selects a rule and makes sure the table shows it (clears filters that would hide it).
     func reveal(_ id: UUID) {
         guard let rule = model.rule(id: id) else { return }
-        collapsedApps.remove(AppBlock.key(for: rule.condition.app))
+        let application = AppBlock.key(for: rule.condition.app)
+        if var separator = model.ruleSeparators.first(where: { $0.members.contains(id) }) {
+            if separator.isCollapsed { separator.isCollapsed = false; model.updateSeparator(separator) }
+            collapsedApps.remove("\(separator.id.uuidString)/\(application)")
+        }
+        collapsedApps.remove(application)
         if case .group(let g) = model.effectiveRulesScope, g != rule.groupID { model.rulesScope = .all }
         if case .smart(let list) = model.effectiveRulesScope {
             // A rule that no longer belongs to the list (an allow rule revealed while
@@ -25,6 +30,7 @@ extension RulesScreen {
             if let probe, !probe.matches(search: query) { model.searchText = "" }
         }
         if selection != [id] { selection = [id] }
+        scrollTarget = id
     }
 
     func toggleBlock(_ key: String) {

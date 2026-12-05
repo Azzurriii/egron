@@ -36,13 +36,16 @@ extension RulesScreen {
             Divider()
             List(selection: $selection) {
                 ForEach(rows) { row in
-                    groupedRow(row)
-                        .draggable(row.isCollapsed || row.isBlocklist ? "" : RuleDrag.payload(row.id))
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(blockBackground(row))
+                    Group {
+                        if let header = row.separator { separatorRow(header) } else { groupedRow(row) }
+                    }
+                    // A blocklist can only be dragged into a separator.
+                    .draggable(row.separator != nil || row.isCollapsed || (row.isBlocklist && !showsSeparators) ? "" : RuleDrag.payload(row.id))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(blockBackground(row))
                 }
                 .dropDestination(for: String.self) { payloads, offset in
-                    dropOnTable(at: offset, payloads: payloads, rows: rows)
+                    dropOnList(at: offset, payloads: payloads, rows: rows)
                 }
             }
             .listStyle(.inset)
@@ -86,7 +89,21 @@ extension RulesScreen {
         .lineLimit(1)
     }
 
-    private func blockBackground(_ row: RuleRow) -> some View {
+    @ViewBuilder private func blockBackground(_ row: RuleRow) -> some View {
+        if let header = row.separator {
+            RoundedRectangle(cornerRadius: Column.blockRadius, style: .continuous)
+                .fill(Theme.color(for: header.separator.color).opacity(selection.contains(row.id) ? 0.55 : 0.3))
+                .padding(.horizontal, 8)
+        } else {
+            memberBackground(row)
+                // The separator's color runs down the side of what it holds.
+                .overlay(alignment: .leading) {
+                    if let color = row.separatorColor { Theme.color(for: color).frame(width: 3).padding(.leading, 8) }
+                }
+        }
+    }
+
+    private func memberBackground(_ row: RuleRow) -> some View {
         let block = row.group
         let top = block?.isFirst == true ? Column.blockRadius : 0
         let bottom = block?.isLast == true ? Column.blockRadius : 0

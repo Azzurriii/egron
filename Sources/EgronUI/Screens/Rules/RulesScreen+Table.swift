@@ -331,8 +331,11 @@ extension View {
     func ruleListActions(_ screen: RulesScreen, rows: [RuleRow], allCount: Int) -> some View {
         contextMenu(forSelectionType: UUID.self) { ids in
             screen.ruleMenu(for: ids)
+                screen.separatorMenu(for: ids, rows: rows)
         } primaryAction: { ids in
-            if ids.count == 1, let id = ids.first, screen.model.blocklists.contains(where: { $0.id == id }) {
+            if ids.count == 1, let separator = screen.model.ruleSeparators.first(where: { ids.contains($0.id) }) {
+                screen.toggleSeparator(separator)
+            } else if ids.count == 1, let id = ids.first, screen.model.blocklists.contains(where: { $0.id == id }) {
                 screen.model.selectedBlocklistID = id
                 screen.model.navigate(to: .blocklists)
             } else {
