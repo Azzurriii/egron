@@ -2,6 +2,20 @@
 
 All notable changes to Egron. Each version links to its GitHub release, where the DMG and checksums live.
 
+## [1.6.0] - 2026-12-05
+
+### Added
+
+- **Ask before quitting.** ⌘Q and Quit in the menu bar panel ask first and say what keeps working while Egron is
+  closed: rules always apply, and in Alert mode connections that would show an alert are allowed. Turn it off with
+  Don’t ask again or in Settings › General. Quitting from the Dock, at logout or for an update does not ask.
+
+### Changed
+
+- **Settings has tabs.** General, Protection, Alerts, Locations, Privacy & Data and Egron Pro, in the Settings
+  window. The sidebar button opens it.
+- Settings no longer shows explanatory text under controls.
+
 ## [1.5.1] - 2026-12-05
 
 ### Added
@@ -121,6 +135,7 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 - System DHCP is always allowed, so the filter cannot block IPv4 addressing.
 - UDP replies from recently contacted servers count as outgoing, not incoming.
 
+[1.6.0]: https://github.com/Azzurriii/egron/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/Azzurriii/egron/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/Azzurriii/egron/compare/v1.4.3...v1.5.0
 [1.4.3]: https://github.com/Azzurriii/egron/compare/v1.4.2...v1.4.3

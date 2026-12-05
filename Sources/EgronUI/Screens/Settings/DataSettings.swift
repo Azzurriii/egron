@@ -24,12 +24,8 @@ struct DataSettings: View {
                     Button("Reveal in Finder") { revealDataFolder() }
                 }
             }
-            Section {
+            Section("Monitoring") {
                 Toggle("Look up host names for addresses", isOn: model.setting(\.resolveHostNames))
-            } header: {
-                Text("Monitoring")
-            } footer: {
-                Text("Used only while the filter extension is off. Your DNS server sees each address looked up.")
             }
             Section {
                 LabeledContent("\(model.rules.count) \(model.rules.count == 1 ? "rule" : "rules") in \(model.groups.count) \(model.groups.count == 1 ? "group" : "groups")") {
@@ -41,8 +37,6 @@ struct DataSettings: View {
                 }
             } header: {
                 Text("Rules")
-            } footer: {
-                Text("Temporary rules are not exported.")
             }
         }
         .formStyle(.grouped)

@@ -1,0 +1,39 @@
+import AppKit
+import EgronCore
+
+extension AppModel {
+    /// Quits Egron. ⌘Q and the menu bar panel come here; quitting from the Dock, at logout or for an update does not.
+    /// Asks first unless the user turned that off, here with Don't ask again or in Settings.
+    public func quit() {
+        if settings.askBeforeQuitting {
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "Quit Egron?"
+            alert.informativeText = Self.quitMessage(status: status, filterEnabled: filterEnabled, mode: mode, showAlerts: settings.showAlerts)
+            alert.addButton(withTitle: "Quit")
+            alert.addButton(withTitle: "Cancel")
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = "Don’t ask again"
+            let response = alert.runModal()
+            guard response == .alertFirstButtonReturn else { return }
+            if alert.suppressionButton?.state == .on { updateSettings { $0.askBeforeQuitting = false } }
+        }
+        NSApp.terminate(nil)
+    }
+
+    /// What stops while Egron is closed. The filter keeps applying rules and the mode with no app connected, except
+    /// that a connection it would hold for an alert is allowed.
+    nonisolated static func quitMessage(status: FilterStatus, filterEnabled: Bool, mode: OperatingMode, showAlerts: Bool) -> String {
+        guard status == .active, filterEnabled else {
+            return "Egron stops showing connections until it opens again."
+        }
+        switch mode {
+        case .alert where showAlerts:
+            return "Rules keep applying, but connections that would show an alert are allowed until Egron opens again."
+        case .silentDeny:
+            return "Rules and Silent Deny keep applying while Egron is closed."
+        case .alert, .silentAllow:
+            return "Rules keep applying while Egron is closed."
+        }
+    }
+}

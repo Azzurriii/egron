@@ -32,12 +32,6 @@ struct ProSettings: View {
                     }
                     LicenseKeyForm()
                 }
-            } footer: {
-                if model.license.record != nil {
-                    Text("Deactivate to move the license to another Mac.")
-                } else {
-                    Text("Pro adds profiles, blocklists, traffic export, application groups and rules import and export. One purchase, up to 5 Macs.")
-                }
             }
         }
         .formStyle(.grouped)

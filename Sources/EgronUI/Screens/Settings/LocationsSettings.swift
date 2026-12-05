@@ -31,8 +31,6 @@ struct LocationsSettings: View {
                     default: EmptyView()
                     }
                 }
-            } footer: {
-                Text("Lookups stay on this Mac. Location Services, when chosen, only places you on the map and is never stored.")
             }
             Section {
                 LabeledContent("Location database") {
@@ -62,7 +60,7 @@ struct LocationsSettings: View {
             } header: {
                 Text("Database")
             } footer: {
-                Text("IP geolocation by DB-IP (CC BY 4.0), map by Natural Earth, flags by flag-icons (MIT).")
+                Text("IP geolocation by DB-IP (CC BY 4.0), map by Natural Earth, flags by flag-icons (MIT).").font(.caption)
             }
         }
         .formStyle(.grouped)
