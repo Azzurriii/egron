@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-27
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Build (no warnings allowed)
+        run: |
+          swift build 2>&1 | tee build.log
+          if grep -q "warning:" build.log; then
+            echo "::error::Compiler warnings found"
+            grep "warning:" build.log
+            exit 1
+          fi
+      - name: Test
+        run: swift test

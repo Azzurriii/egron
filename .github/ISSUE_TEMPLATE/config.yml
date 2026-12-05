@@ -1,5 +1,11 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Questions, or contact by email
+  - name: Ask a question
+    url: https://github.com/Azzurriii/egron/discussions
+    about: Questions about using Egron, ideas you want to talk through, or help with rules.
+  - name: Report a security issue
+    url: https://github.com/Azzurriii/egron/security/advisories/new
+    about: Please report vulnerabilities privately, not in a public issue.
+  - name: Contact by email
     url: https://getegron.com/contact
-    about: For questions about using Egron, or to write to us instead of opening an issue.
+    about: To write to us instead of opening an issue.

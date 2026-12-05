@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/Azzurriii/egron/releases/latest"><img src="https://img.shields.io/github/v/release/Azzurriii/egron?label=release" alt="Latest release"></a>
-  <a href="https://github.com/Azzurriii/egron/releases"><img src="https://img.shields.io/github/downloads/Azzurriii/egron/total" alt="Downloads"></a>
+  <a href="https://github.com/Azzurriii/egron/actions/workflows/ci.yml"><img src="https://github.com/Azzurriii/egron/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/macOS-15%2B-black?logo=apple" alt="macOS 15+">
   <img src="https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white" alt="Swift and SwiftUI">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue" alt="License: AGPL-3.0-or-later"></a>
@@ -26,12 +26,14 @@
 </p>
 
 <p align="center">
-  <img src=".github/assets/map.png" width="860" alt="Egron Network Monitor showing live connections grouped by app">
+  <img src=".github/assets/map.webp" width="900" alt="Egron Map: a 3D globe of the last 12 months of connections from the Mac, with the cities in the United States listed by connections and data">
 </p>
 
 ---
 
 Egron is a network monitor and application firewall for macOS, written in Swift and SwiftUI. It uses a Network Extension content filter to log outbound and inbound connections per process and to allow or deny them by rule.
+
+The whole app is open source under the AGPL. Every feature is free when you build it yourself; [Egron Pro](#free-and-pro) pays for the signed, notarized build with automatic updates.
 
 ## Features
 
@@ -55,6 +57,31 @@ Egron is a network monitor and application firewall for macOS, written in Swift 
 3. Open Egron, then allow the extension in **System Settings › General › Login Items & Extensions › Network Extensions**, and allow the content filter when prompted.
 
 Until the extension is approved, Egron runs in monitor only mode: it shows connections but cannot block them. The status indicator shows the current mode.
+
+### Verify your download
+
+Each [release](https://github.com/Azzurriii/egron/releases) lists the commit it was built from and the SHA-256 of the DMG. Egron is signed with Developer ID team `2X8CQ6FBH2` and notarized by Apple:
+
+```bash
+shasum -a 256 Egron-*.dmg
+codesign -dv --verbose=2 /Applications/Egron.app 2>&1 | grep TeamIdentifier
+spctl --assess -vv /Applications/Egron.app
+```
+
+## How Egron compares
+
+| | Egron | Little Snitch | LuLu |
+|---|:---:|:---:|:---:|
+| Open source | Yes (AGPL) | | Yes (GPL) |
+| Price | Free, or one-time Pro | Paid | Free |
+| Alerts for new connections | Yes | Yes | Yes |
+| Blocklists from files or URLs | Yes | Yes | Yes |
+| Map of destinations | Yes | Yes | |
+| 12 months of traffic history | Yes | Yes | |
+| Trackers report by app and company | Yes | | |
+| Encrypted DNS | Planned ([#18](https://github.com/Azzurriii/egron/issues/18)) | Yes | |
+
+Based on each project's own website and documentation in December 2026, not on testing. [#26](https://github.com/Azzurriii/egron/issues/26) tracks where Egron is still behind. If something here is wrong, please [open an issue](https://github.com/Azzurriii/egron/issues/new/choose).
 
 ## Privacy
 
@@ -121,7 +148,7 @@ Pro licenses don't expire. If one is removed, Egron keeps enforcing existing pro
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for building from source, the project layout and how to send changes. For larger changes, open an issue first.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for building from source, the project layout and how to send changes. For larger changes, open an issue first. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Issues labeled [good first issue](https://github.com/Azzurriii/egron/labels/good%20first%20issue) are a good place to start.
 
 Bug reports should include your macOS version, Egron version and steps to reproduce.
 
