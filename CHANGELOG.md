@@ -2,6 +2,12 @@
 
 All notable changes to Egron. Each version links to its GitHub release, where the DMG and checksums live.
 
+## [Unreleased]
+
+### Fixed
+
+- Grouping the Network Monitor by country no longer quits the app.
+
 ## [1.6.0] - 2026-12-05
 
 ### Added
