@@ -36,16 +36,20 @@ public struct AlertDecision: Sendable, Codable, Hashable {
     public enum ServerScope: String, Sendable, Codable, CaseIterable, Hashable { case host, domain, any }
     public enum PortScope: String, Sendable, Codable, CaseIterable, Hashable { case one, any }
     public enum Remember: String, Sendable, Codable, CaseIterable, Hashable {
-        case once, minutes5, minutes15, minutes30, hour, day, week, untilLogout, untilRestart, untilQuit, forever
+        case once, minute1, minutes5, minutes10, minutes15, minutes30, hour, hours2, day, week, days30, untilLogout, untilRestart, untilQuit, forever
         public var title: String {
             switch self {
             case .once: "Once"
+            case .minute1: "1 Minute"
             case .minutes5: "5 Minutes"
+            case .minutes10: "10 Minutes"
             case .minutes15: "15 Minutes"
             case .minutes30: "30 Minutes"
             case .hour: "1 Hour"
+            case .hours2: "2 Hours"
             case .day: "24 Hours"
             case .week: "1 Week"
+            case .days30: "30 Days"
             case .untilLogout: "Until Logout"
             case .untilRestart: "Until Restart"
             case .untilQuit: "Until Quit"
@@ -55,12 +59,16 @@ public struct AlertDecision: Sendable, Codable, Hashable {
         /// How long a timed answer's rule lives; nil for the others.
         public var duration: TimeInterval? {
             switch self {
+            case .minute1: 60
             case .minutes5: 300
+            case .minutes10: 600
             case .minutes15: 900
             case .minutes30: 1_800
             case .hour: 3_600
+            case .hours2: 7_200
             case .day: 86_400
             case .week: 604_800
+            case .days30: 2_592_000
             case .once, .untilLogout, .untilRestart, .untilQuit, .forever: nil
             }
         }
@@ -78,9 +86,12 @@ public struct AlertDecision: Sendable, Codable, Hashable {
     public var portScope: PortScope
     public var remember: Remember
     public var origin: Origin
+    /// Kept with the rule the answer creates.
+    public var notes: String?
 
     public init(action: RuleAction, serverScope: ServerScope = .domain, portScope: PortScope = .one, remember: Remember = .forever,
-                origin: Origin = .user) {
+                origin: Origin = .user, notes: String? = nil) {
+        self.notes = notes
         self.action = action; self.serverScope = serverScope; self.portScope = portScope; self.remember = remember; self.origin = origin
     }
 
@@ -99,7 +110,7 @@ public struct AlertDecision: Sendable, Codable, Hashable {
             else if let c = CIDR(alert.endpoint.ip) { server = .cidr(c) } else { server = .any }
         }
         let port: PortMatcher = portScope == .one ? .single(alert.endpoint.port) : .any
-        let cond = RuleCondition(app: .app(alert.app.ref()), server: server, port: port, transport: .any,
+        let cond = RuleCondition(app: .app(alert.app.ref()), server: server, port: port, transport: transport(for: alert),
                                  direction: alert.direction == .incoming ? .incoming : .outgoing)
         let session: RuleLifetime = switch remember {
         case .untilQuit: .untilQuit
@@ -108,7 +119,12 @@ public struct AlertDecision: Sendable, Codable, Hashable {
         default: .forever
         }
         let lifetime: RuleLifetime = remember.duration.map { .until(now.addingTimeInterval($0)) } ?? session
-        return Rule(action: action, condition: cond, createdAt: now, lifetime: lifetime, groupID: groupID)
+        return Rule(notes: notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", action: action, condition: cond, createdAt: now, lifetime: lifetime, groupID: groupID)
+    }
+
+    /// A rule for one port is for that port of the connection's protocol (QUIC counts as UDP).
+    private func transport(for alert: PendingAlert) -> TransportMatcher {
+        portScope == .one ? TransportMatcher(rawValue: alert.endpoint.transport.wireProtocol.rawValue) ?? .any : .any
     }
 
     public func summary(for alert: PendingAlert) -> String {
@@ -118,11 +134,11 @@ public struct AlertDecision: Sendable, Codable, Hashable {
         case .domain: server = alert.endpoint.host.map { "any server in \(DomainName.baseDomain(of: $0))" } ?? alert.endpoint.ip
         case .any: server = "any server"
         }
-        let port = portScope == .one ? "on port \(alert.endpoint.port)" : "on any port"
+        let port = portScope == .one ? "on \(alert.endpoint.transport.wireProtocol.title) port \(alert.endpoint.port)" : "on any port"
         let dur: String
         switch remember {
         case .once: dur = "for this connection only"
-        case .minutes5, .minutes15, .minutes30, .hour, .day, .week: dur = "for \(remember.title.lowercased())"
+        case .minute1, .minutes5, .minutes10, .minutes15, .minutes30, .hour, .hours2, .day, .week, .days30: dur = "for \(remember.title.lowercased())"
         case .untilLogout: dur = "until you log out"
         case .untilRestart: dur = "until the next restart"
         case .untilQuit: dur = "until \(alert.app.name) quits"

@@ -91,7 +91,7 @@ import Testing
             #expect(rule.lifetime == .until(now.addingTimeInterval(seconds)))
             #expect(AlertDecision(action: .allow, remember: remember).summary(for: alert).contains(remember.title.lowercased()))
         }
-        #expect(AlertDecision.Remember.allCases.map(\.title) == ["Once", "5 Minutes", "15 Minutes", "30 Minutes", "1 Hour", "24 Hours",
-                                                                "1 Week", "Until Logout", "Until Restart", "Until Quit", "Forever"])
+        #expect(AlertDecision.Remember.allCases.map(\.title) == ["Once", "1 Minute", "5 Minutes", "10 Minutes", "15 Minutes", "30 Minutes", "1 Hour", "2 Hours", "24 Hours",
+                                                                "1 Week", "30 Days", "Until Logout", "Until Restart", "Until Quit", "Forever"])
     }
 }

@@ -84,6 +84,15 @@ They are ordinary groups and rules: they can be turned off, deleted or edited. E
 `Allow Apple services → any server`. If it is still switched on and unchanged, it is replaced at start by the rules above
 (a group already named "Apple iCloud" is reused). A priority rule, or a more specific rule, overrides these as usual.
 
+## Tools inside application bundles
+A program under `Contents/Developer` or `Contents/Resources` of a bundle, outside any nested bundle (for example
+`git-remote-http` in `Xcode.app`), is an application of its own, identified by its code signing identifier, or by path
+when its signature does not verify. `AppIdentity.containerBundleID` names the bundle: Allow rules for that application
+do not cover the tool, Deny and Ask rules do.
+
+A rule created from an alert for one port also names the protocol (TCP or UDP). The alert shows the application macOS
+holds responsible for the process ("iTerm via git-remote-http"); it is information only and rules never match on it.
+
 ## 5. Pause
 While protection is paused (`FilterPause` in the configuration), every connection is allowed with `Verdict.Source.paused` and still
 logged. The filter switch comes first; the pause comes before rules and blocklists. A timed pause ends at its time in the extension

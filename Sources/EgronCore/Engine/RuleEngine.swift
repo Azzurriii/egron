@@ -213,7 +213,7 @@ public struct RuleEngine: Sendable {
             ref.pinnedHash = nil
             var condition = rule.condition
             condition.app = .app(ref)
-            return matches(condition, request)
+            return matches(condition, request, action: rule.action)
         }
     }
 
@@ -230,7 +230,7 @@ public struct RuleEngine: Sendable {
     public func applicableRules(for request: ConnectionRequest, now: Date) -> [Rule] {
         configuration.rules.filter { rule in
             rule.isEnabled && activeGroupIDs.contains(rule.groupID) && !rule.lifetime.isExpired(at: now)
-                && matches(rule.condition, request)
+                && matches(rule.condition, request, action: rule.action)
         }
     }
 
@@ -251,12 +251,14 @@ public struct RuleEngine: Sendable {
         }
     }
 
-    public func matches(_ c: RuleCondition, _ r: ConnectionRequest) -> Bool {
+    /// `action` is the rule's: one that holds a connection back also covers tools inside the application it names.
+    public func matches(_ c: RuleCondition, _ r: ConnectionRequest, action: RuleAction = .allow) -> Bool {
+        let covers = { (ref: AppRef) in ref.matches(r.app) || (action != .allow && ref.contains(toolIn: r.app)) }
         switch c.app {
         case .any: break
-        case .app(let ref): if !ref.matches(r.app) { return false }
+        case .app(let ref): if !covers(ref) { return false }
         case .group(let id):
-            guard let g = configuration.appGroups.first(where: { $0.id == id }), g.contains(r.app) else { return false }
+            guard let g = configuration.appGroups.first(where: { $0.id == id }), g.members.contains(where: covers) else { return false }
         case .appleServices: if !AppleServices.contains(r.app) { return false }
         }
         switch c.server {
