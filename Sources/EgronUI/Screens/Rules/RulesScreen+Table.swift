@@ -288,6 +288,14 @@ extension RulesScreen {
             }
         } else if !searchQuery.isEmpty {
             ContentUnavailableView.search(text: searchQuery)
+        } else if case .smart(let list) = model.effectiveRulesScope, list.needsFilter, !model.status.isFiltering {
+            ContentUnavailableView {
+                Label("Not Available While Only Monitoring", systemImage: list.symbolName)
+            } description: {
+                Text("Without a running filter, connections are not matched to rules.")
+            } actions: {
+                Button("Show All Rules") { model.rulesScope = .all }
+            }
         } else {
             ContentUnavailableView {
                 Label("No Matching Rules", systemImage: "line.3.horizontal.decrease.circle")

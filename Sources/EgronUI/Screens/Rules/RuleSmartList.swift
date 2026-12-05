@@ -7,6 +7,7 @@ import EgronCore
 /// pure functions of stored rule fields.
 enum RuleSmartList: String, Hashable, CaseIterable, Identifiable {
     case active
+    case allowed
     case denied
     case recentChanges
     case recentlyUsed
@@ -27,6 +28,7 @@ enum RuleSmartList: String, Hashable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .active: "Active"
+        case .allowed: "Allowed"
         case .denied: "Denied"
         case .recentChanges: "Recent Changes"
         case .recentlyUsed: "Recently Used"
@@ -37,8 +39,9 @@ enum RuleSmartList: String, Hashable, CaseIterable, Identifiable {
 
     var symbolName: String {
         switch self {
-        // The same marks the rule list draws for Allow and Deny.
-        case .active: RuleAction.allow.symbolName
+        case .active: "bolt.circle.fill"
+        // Allowed and Denied use the marks the rule list draws for Allow and Deny.
+        case .allowed: RuleAction.allow.symbolName
         case .denied: RuleAction.deny.symbolName
         case .recentChanges: "clock"
         case .recentlyUsed: "clock.arrow.circlepath"
@@ -47,11 +50,12 @@ enum RuleSmartList: String, Hashable, CaseIterable, Identifiable {
         }
     }
 
-    /// Colour coding: green for live matches and rules with a lifetime, red for denials,
+    /// Colour coding: accent for live matches, green for allowing rules and rules with a lifetime, red for denials,
     /// orange for the time lists, blue for the review queue.
     var tint: Color {
         switch self {
-        case .active: RuleAction.allow.tint
+        case .active: Theme.accent
+        case .allowed: RuleAction.allow.tint
         case .unapproved: Theme.incoming
         case .denied: RuleAction.deny.tint
         case .recentChanges, .recentlyUsed: Theme.outgoing
@@ -61,14 +65,18 @@ enum RuleSmartList: String, Hashable, CaseIterable, Identifiable {
 
     var help: String {
         switch self {
-        case .active: "Rules a live connection matched right now."
+        case .active: "Rules a live connection matched right now. Stays empty while connections are only monitored, without a filter."
+        case .allowed: "Rules whose action is Allow."
         case .denied: "Rules whose action is Deny."
         case .recentChanges: "Rules added or modified in the last seven days."
-        case .recentlyUsed: "Rules that matched a connection in the last 30 minutes."
+        case .recentlyUsed: "Rules that matched a connection in the last 30 minutes. Stays empty while connections are only monitored, without a filter."
         case .temporary: "Rules with a lifetime: until quit, until restart, or until a date."
         case .unapproved: "Rules the app made on your behalf that you have not reviewed yet."
         }
     }
+
+    /// Lists of rules that matched traffic: only a running filter records which rule did.
+    var needsFilter: Bool { self == .active || self == .recentlyUsed }
 
     /// Does this row belong to the list? `now` is injected so tests can pin the clock;
     /// `changes` picks the Added/Modified half of "Recent Changes".
@@ -76,6 +84,8 @@ enum RuleSmartList: String, Hashable, CaseIterable, Identifiable {
         switch self {
         case .active:
             return row.traffic?.isActive == true
+        case .allowed:
+            return row.rule.action == .allow
         case .denied:
             return row.rule.action == .deny
         case .recentChanges:

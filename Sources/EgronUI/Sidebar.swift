@@ -180,6 +180,7 @@ struct SidebarView: View {
         // Smart lists, grouped by dividers: the action lists,
         // then the time lists, then the lifetime and review lists.
         smartRow(.active)
+        smartRow(.allowed)
         smartRow(.denied)
         Divider()
         smartRow(.recentChanges)

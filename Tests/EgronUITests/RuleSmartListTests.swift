@@ -48,6 +48,12 @@ import Testing
     @Test func activeNeedsALiveFlow() {
         let now = Date()
         #expect(RuleSmartList.active.matches(row(traffic: RuleTraffic(flows: 1)), now: now))
+        // Allowed and Denied are the two halves by action, and Active has a mark of its own.
+        let allowedRow = row(traffic: nil)
+        #expect(RuleSmartList.allowed.matches(allowedRow, now: now) == (allowedRow.rule.action == .allow))
+        #expect(RuleSmartList.allowed.symbolName == RuleAction.allow.symbolName)
+        #expect(RuleSmartList.active.symbolName != RuleSmartList.allowed.symbolName)
+        #expect(RuleSmartList.allCases.filter(\.needsFilter) == [.active, .recentlyUsed])
         #expect(!RuleSmartList.active.matches(row(traffic: RuleTraffic(flows: 0)), now: now))
         #expect(!RuleSmartList.active.matches(row(traffic: nil), now: now))
     }
