@@ -73,24 +73,26 @@ public final class AppIdentityResolver: @unchecked Sendable {
         var code: SecCode?
         guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: tokenData] as CFDictionary, [], &code) == errSecSuccess,
               let code else {
-            guard var identity = Self.executablePath(pid: key.pid).map({ identity(executablePath: $0) }) else { return Self.unreadable(fallbackName) }
-            identity.signing.cdhash = Self.runningCodeHash(token)
-            return identity
+            guard var fromFile = Self.executablePath(pid: key.pid).map({ self.identity(executablePath: $0) }) else { return Self.unreadable(fallbackName) }
+            fromFile.signing.cdhash = Self.runningCodeHash(token)
+            return fromFile
         }
         // The kernel's path of the running executable (the code object's own path is its bundle folder).
+        // No local is named `identity` here: Swift 6.3 (Xcode 26) crashes type-checking this function when one
+        // shadows the `identity(...)` methods.
         guard let path = Self.executablePath(pid: key.pid) else { return Self.unreadable(fallbackName) }
         var signing = Self.codeSigning(running: code)
         // What runs, from the kernel, not the file now at the path.
         signing.cdhash = Self.runningCodeHash(token)
-        let identity = Self.describe(path: path, signing: signing)
+        let resolved = Self.describe(path: path, signing: signing)
         lock.withLock {
             if byProcess.count >= capacity {
                 byProcess = byProcess.filter { Self.isRunning(pid: $0.key.pid) }
                 if byProcess.count >= capacity { byProcess.removeAll(keepingCapacity: true) }
             }
-            byProcess[key] = identity
+            byProcess[key] = resolved
         }
-        return identity
+        return resolved
     }
 
     /// The identity of a running process by pid, checked as running code like `identity(auditToken:)`. Not cached:

@@ -26,9 +26,11 @@ jobs:
         run: |
           sw_vers
           xcodebuild -version
+          ls /Applications | grep Xcode
           swift --version
       - name: Build (no warnings allowed)
         run: |
+          set -o pipefail
           swift build 2>&1 | tee build.log
           if grep -q "warning:" build.log; then
             echo "::error::Compiler warnings found"
