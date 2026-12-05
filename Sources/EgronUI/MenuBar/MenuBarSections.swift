@@ -408,7 +408,7 @@ struct MenuBarFooter: View {
                 .keyboardShortcut(",", modifiers: .command)
                 ReportProblemMenu(model: model)
                 Divider()
-                Button("Quit Egron") { NSApp.terminate(nil) }
+                Button("Quit Egron") { model.quit() }
                     .keyboardShortcut("q", modifiers: .command)
             } label: {
                 Image(systemName: "gearshape")

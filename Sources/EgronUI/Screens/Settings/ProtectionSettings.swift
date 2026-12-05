@@ -15,8 +15,6 @@ struct ProtectionSettings: View {
                 Toggle("Switch profiles automatically", isOn: model.setting(\.switchProfilesAutomatically))
             } header: {
                 Text("Filtering")
-            } footer: {
-                Text(model.mode.summary)
             }
             if !model.trackerCatalog.isEmpty {
                 Section {
@@ -25,15 +23,11 @@ struct ProtectionSettings: View {
                 } header: {
                     Text("Trackers")
                 } footer: {
-                    Text("Uses the built-in Known Trackers list of analytics, advertising and crash reporting servers. Add exceptions in Blocklists. Tracker data from Exodus Privacy (ODbL).")
+                    Text("Tracker data from Exodus Privacy (ODbL).").font(.caption)
                 }
             }
-            Section {
+            Section("Incoming Connections") {
                 Toggle("Allow incoming connections from the local network", isOn: model.setting(\.allowIncomingFromLocalNetwork))
-            } header: {
-                Text("Incoming Connections")
-            } footer: {
-                Text("Keeps printers, AirPlay and your iPhone working when no rule matches. On public Wi-Fi this also lets in others on that network.")
             }
         }
         .formStyle(.grouped)

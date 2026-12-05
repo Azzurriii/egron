@@ -8,10 +8,6 @@ struct AlertsSettings: View {
         Form {
             Section {
                 Toggle("Show an alert for new connections", isOn: model.setting(\.showAlerts))
-                if !model.settings.showAlerts {
-                    Text("Alert Mode now allows connections without a rule.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
                 Toggle("Play a sound when an alert appears", isOn: model.setting(\.playAlertSound)).disabled(!model.settings.showAlerts)
             }
             Section("Quick Decisions") {

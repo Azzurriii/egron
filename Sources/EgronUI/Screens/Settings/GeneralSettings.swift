@@ -48,8 +48,6 @@ struct GeneralSettings: View {
             }
         } header: {
             Text("Updates")
-        } footer: {
-            Text("Updates come from GitHub and install only if signed by Egron.")
         }
     }
 
