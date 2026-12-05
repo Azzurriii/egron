@@ -2,6 +2,19 @@
 
 All notable changes to Egron. Each version links to its GitHub release, where the DMG and checksums live.
 
+## [1.5.1] - 2026-12-05
+
+### Added
+
+- **Your location on the map.** Settings › Locations › Your location on the map chooses where "You" is drawn:
+  the country from Language & Region (the default, as before), Location Services, or a spot you pin by
+  right-clicking the map and choosing **Set My Location Here**. Location Services is opt in: Egron asks macOS for
+  the Mac's position at about a kilometer of accuracy, uses it only for the map and never stores it
+  ([#30](https://github.com/Azzurriii/egron/issues/30)).
+- **Report a Problem** in the Help menu and the menu bar panel's menu opens a GitHub issue or an email with the app
+  version, macOS version, Mac model and filter state filled in. **Copy Diagnostics** copies the same facts and the
+  last 30 minutes of the app's log. Egron sends nothing itself.
+
 ## [1.5.0] - 2026-12-04
 
 ### Added
@@ -108,6 +121,7 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 - System DHCP is always allowed, so the filter cannot block IPv4 addressing.
 - UDP replies from recently contacted servers count as outgoing, not incoming.
 
+[1.5.1]: https://github.com/Azzurriii/egron/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/Azzurriii/egron/compare/v1.4.3...v1.5.0
 [1.4.3]: https://github.com/Azzurriii/egron/compare/v1.4.2...v1.4.3
 [1.4.2]: https://github.com/Azzurriii/egron/compare/v1.4.1...v1.4.2
