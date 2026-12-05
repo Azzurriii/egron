@@ -71,9 +71,24 @@ public struct MenuBarIcon: View {
             Image(systemName: "lock.fill")
                 .accessibilityLabel("Egron, lockdown is on")
         } else {
+            HStack(spacing: 5) {
+            if model?.settings.showNetworkSpeed == true {
+                MenuBarSpeedLabel(received: model?.liveInRate ?? 0, sent: model?.liveOutRate ?? 0)
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+            }
             Image(nsImage: Self.image(paused: isPaused))
-                .accessibilityLabel(isPaused ? "Egron, protection paused" : "Egron")
         }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(accessibilityLabel)
+        }
+    }
+
+    private var accessibilityLabel: String {
+        var label = isPaused ? "Egron, protection paused" : "Egron"
+        if model?.settings.showNetworkSpeed == true, let model {
+            label += ". \(MenuBarSpeedLabel.accessibilityText(received: model.liveInRate, sent: model.liveOutRate))"
+        }
+        return label
     }
 
     private static func image(paused: Bool) -> NSImage {
