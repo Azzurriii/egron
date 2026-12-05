@@ -356,6 +356,7 @@ public final class AppModel {
     @ObservationIgnored var dirtyBlocklistIDs: Set<UUID> = []
     @ObservationIgnored var flowChanges = FlowChanges()
     @ObservationIgnored var analysisRevision = 0
+    @ObservationIgnored var undecidedCache = UndecidedCache()
     @ObservationIgnored var analysisCache = AnalysisCache()
     @ObservationIgnored var dataVersion = 0
     @ObservationIgnored var trafficCache = TrafficCache()

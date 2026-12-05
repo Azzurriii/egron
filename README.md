@@ -37,7 +37,7 @@ The firewall is free: monitoring, alerts, rules, blocking and tracker protection
 
 ## Features
 
-- **Network Monitor**: live connections grouped by app or server, with traffic, state and the matching rule.
+- **Network Monitor**: live connections grouped by app or server, with traffic, state and the matching rule. Connections no rule decides are marked, can be filtered and take a rule in one click.
 - **Alerts**: in Alert mode, connections no rule covers are held until you allow or deny them (once, for 5, 15 or 30 minutes, an hour, a day or a week, until the app quits, until you log out or restart, or permanently). The prompt shows who operates the network, the host name, a known tracker behind it, a suggestion learned on your Mac from your own rules, and, if you set up a model, its explanation.
 - **Rules**: match by app, app group, host, domain, IP range, port, protocol, direction and interface. Precedence is deterministic: the most specific rule wins. See [docs/RULES.md](docs/RULES.md).
 - **Connection Log**: every connection as it was decided, kept as long as your history (at most 200,000 entries), with filters you can save, details and CSV export (Pro in the official app).

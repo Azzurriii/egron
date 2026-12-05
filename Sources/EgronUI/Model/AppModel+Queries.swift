@@ -75,7 +75,9 @@ extension AppModel {
     public var monitorSummary: String {
         let list = connectionsSince(Date().addingTimeInterval(-monitorRange.duration))
         let apps = Set(list.map(\.app.id)).count
-        return "\(apps) \(apps == 1 ? "app" : "apps"), \(list.count) \(list.count == 1 ? "connection" : "connections"), \(monitorRange.title.lowercased())"
+        let undecided = undecidedIDs(among: list).count
+        return "\(apps) \(apps == 1 ? "app" : "apps"), \(list.count) \(list.count == 1 ? "connection" : "connections"), "
+            + (undecided > 0 ? "\(undecided) undecided, " : "") + monitorRange.title.lowercased()
     }
 
     // MARK: - Rules

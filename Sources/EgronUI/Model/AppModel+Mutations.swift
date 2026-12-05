@@ -582,9 +582,7 @@ extension AppModel {
         var rule = Rule(action: .allow, condition: RuleCondition(), groupID: g.id)
         var context: String?
         if let c = connection {
-            rule.condition = RuleCondition(app: .app(c.app.ref()),
-                                           server: c.endpoint.host.map { .domain(DomainName.baseDomain(of: $0)) } ?? CIDR(c.endpoint.ip).map { .cidr($0) } ?? .any,
-                                           port: .single(c.endpoint.port), direction: c.direction == .incoming ? .incoming : .outgoing)
+            rule = connectionRule(.allow, for: c, groupID: g.id) ?? rule
             context = "From the connection to \(c.endpoint.displayHost)"
         }
         ruleEditorRequest = RuleEditorRequest(rule: rule, isNew: true, context: context)

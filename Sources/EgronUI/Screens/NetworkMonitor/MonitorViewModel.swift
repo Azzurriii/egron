@@ -164,7 +164,9 @@ final class MonitorViewModel {
         if let focus { focused = inRange.filter { Self.matchesFocus(focus, $0.app) }[...] }
         else { focused = inRange }
         let searched = term.isEmpty ? focused : focused.filter(model.matchesSearch)[...]
-        let visible = filters.isActive ? searched.filter(filters.accepts)[...] : searched
+        let undecided = model.undecidedIDs(among: searched)
+        var visible = filters.isActive ? searched.filter(filters.accepts)[...] : searched
+        if filters.decision == .undecided { visible = visible.filter { undecided.contains($0.id) }[...] }
 
         let reason: MonitorEmptyReason?
         if model.connections.isEmpty { reason = .noConnections }
@@ -174,7 +176,7 @@ final class MonitorViewModel {
         else if visible.isEmpty { reason = .filtered }
         else { reason = nil }
 
-        var built = Self.makeGroups(from: visible, grouping: grouping, sortOrder: sortOrder, resolvedHosts: model.resolvedHosts)
+        var built = Self.makeGroups(from: visible, grouping: grouping, sortOrder: sortOrder, resolvedHosts: model.resolvedHosts, undecided: undecided)
         let basis = ShownOrder.Basis(grouping: grouping, range: range, filters: filters, term: term, sortOrder: sortOrder)
         if hold, shownOrder.basis == basis { built = shownOrder.applied(to: built) }
         shownOrder = ShownOrder(basis: basis, rows: built)
@@ -196,7 +198,7 @@ final class MonitorViewModel {
         ref.isSameApp(as: app.ref())
     }
 
-    private static func makeGroups(from list: ArraySlice<Connection>, grouping: ConnectionGrouping, sortOrder: [KeyPathComparator<MonitorRow>], resolvedHosts: [String: String]) -> [MonitorRow] {
+    private static func makeGroups(from list: ArraySlice<Connection>, grouping: ConnectionGrouping, sortOrder: [KeyPathComparator<MonitorRow>], resolvedHosts: [String: String], undecided: Set<String>) -> [MonitorRow] {
         func key(_ c: Connection) -> String {
             switch grouping {
             case .apps: c.app.id
@@ -217,14 +219,18 @@ final class MonitorViewModel {
             }
             let location = GroupLocation.text(for: cs, groupedByCountry: grouping == .countries)
             let denied = cs.filter(\.isDenied).count
-            let servers = cs.map { serverRow($0, grouping: grouping, resolvedHosts: resolvedHosts) }.sorted(using: sortOrder)
+            let servers = cs.map { c in
+                var row = serverRow(c, grouping: grouping, resolvedHosts: resolvedHosts)
+                row.isUndecided = undecided.contains(c.id)
+                return row
+            }.sorted(using: sortOrder)
             return MonitorRow(
                 id: "\(grouping.rawValue):\(k)", kind: .group, grouping: grouping, title: title, subtitle: nil,
                 app: grouping == .apps ? first.app : nil, countryCode: grouping == .countries ? k : nil,
                 verdict: denied == 0 ? .allowed : (denied == cs.count ? .denied : .mixed), location: location,
                 port: 0, portText: "", sent: cs.reduce(0) { $0 + $1.bytesSent }, received: cs.reduce(0) { $0 + $1.bytesReceived },
                 lastSeen: cs.map(\.lastSeen).max() ?? .distantPast, isLive: cs.contains { $0.isLive }, isIncoming: false,
-                childCount: cs.count, servers: servers, connection: nil)
+                childCount: cs.count, servers: servers, connection: nil, undecidedCount: servers.filter(\.isUndecided).count)
         }.sorted(using: sortOrder)
     }
 

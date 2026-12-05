@@ -25,9 +25,14 @@ nonisolated struct MonitorRow: Identifiable, Sendable {
     let childCount: Int
     var servers: [MonitorRow] = []
     let connection: Connection?
+    /// No rule or blocklist decides this server.
+    var isUndecided = false
+    /// For a group: how many of its servers are undecided.
+    var undecidedCount = 0
 
     var ruleRank: Int {
-        switch verdict { case .allowed: 0; case .mixed: 1; case .denied: 2 }
+        if isUndecided || undecidedCount > 0 { return 3 }
+        return switch verdict { case .allowed: 0; case .mixed: 1; case .denied: 2 }
     }
     var isGroup: Bool { kind == .group }
 }

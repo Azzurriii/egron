@@ -38,6 +38,11 @@ private struct ConnectionInspector: View {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                         Text(matched.title).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         Text(matched.meta).font(.caption).foregroundStyle(.secondary).tabularNumbers()
+                        // A connection that was only observed records no rule: show the one that would decide it.
+                        if matched.ruleID == nil, matched.blocklistID == nil, let rule = model.decidingRule(for: c) {
+                            Text("Not enforced: \(model.ruleSentence(rule))").font(.caption).fixedSize(horizontal: false, vertical: true)
+                            Button("Go to Rule") { model.showRule(rule.id) }.buttonStyle(.link).font(.caption)
+                        }
                         if matched.ruleID != nil || matched.blocklistID != nil {
                             Button(matched.ruleID != nil ? "Show Rule" : "Show Blocklist") { showMatch(matched) }
                                 .buttonStyle(.link).font(.caption)
@@ -78,14 +83,22 @@ private struct ConnectionInspector: View {
 
     private func actions(_ c: Connection) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Picker("Decision for this server", selection: Binding(
-                get: { c.isDenied ? RuleAction.deny : RuleAction.allow },
-                set: { model.setDecision($0, for: c) })) {
-                Text("Allow").tag(RuleAction.allow)
-                Text("Deny").tag(RuleAction.deny)
+            if model.undecidedIDs(among: [c]).contains(c.id) {
+                // Nothing is selected: no rule has decided yet.
+                HStack(spacing: Theme.Spacing.s) {
+                    Button("Allow", systemImage: "checkmark.circle") { model.decideUndecided(.allow, for: c) }
+                    Button("Deny", systemImage: "xmark.circle") { model.decideUndecided(.deny, for: c) }
+                }
+            } else {
+                Picker("Decision for this server", selection: Binding(
+                    get: { c.isDenied ? RuleAction.deny : RuleAction.allow },
+                    set: { model.setDecision($0, for: c) })) {
+                    Text("Allow").tag(RuleAction.allow)
+                    Text("Deny").tag(RuleAction.deny)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
             SecondaryActions {
                 Button("New Rule…", systemImage: "plus") { model.presentNewRuleEditor(for: c) }
                 Button("Show Related", systemImage: "magnifyingglass") { model.showInMonitor(c) }
