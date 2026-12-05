@@ -13,6 +13,7 @@ extension AppModel {
             networkWatcher = NetworkWatcher(onChange: { [weak self] in self?.networkChanged($0) },
                                             onAccess: { [weak self] in self?.wifiNameAccess = $0 })
         }
+        syncHomeLocator()
         onSettingsChanged?(settings)
         exitWatcher = ProcessExitWatcher { [weak self] appID in
             Task { @MainActor in self?.appDidQuit(appID: appID) }
@@ -45,6 +46,7 @@ extension AppModel {
         tasks.forEach { $0.cancel() }
         tasks.removeAll()
         networkWatcher = nil
+        homeLocator = nil
         exitWatcher?.stopAll()
         exitWatcher = nil
         pauseExpiry?.cancel()
@@ -56,6 +58,7 @@ extension AppModel {
     func load() async {
         do {
             settings = try await store.loadAppSettings()
+            refreshHomeLocation()
             let retention = Date().addingTimeInterval(-Double(max(1, settings.historyRetentionDays)) * 86_400)
             let snapshot = try await store.loadSnapshot(connectionsSince: retention)
             let freshInstall = snapshot.groups.isEmpty && snapshot.rules.isEmpty && snapshot.profiles.isEmpty

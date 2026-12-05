@@ -48,6 +48,8 @@ extension AppModel {
         let isChange = context != network
         networkReported = true
         network = context
+        // A new network often means a new place; the first report comes as the locator starts, which reads anyway.
+        if isChange, !isFirst { homeLocator?.refresh() }
         guard settings.switchProfilesAutomatically, isFirst || isChange else { return }
         let target = isFirst ? profiles.sorted { $0.sortOrder < $1.sortOrder }.first { $0.matches(context) }
                              : ProfileSwitcher.select(from: profiles, for: context)
@@ -583,8 +585,10 @@ extension AppModel {
         }
         let alertsSwitchedOff = settings.showAlerts && !updated.showAlerts
         let allowancesChanged = updated.allowIncomingFromLocalNetwork != settings.allowIncomingFromLocalNetwork
+        let homeSourceChanged = updated.homeLocationSource != settings.homeLocationSource
         settings = updated
         if allowancesChanged { pushConfiguration() }
+        if homeSourceChanged { syncHomeLocator() } else { refreshHomeLocation() }
         if alertsSwitchedOff, let queue = alertQueue {
             releaseUnasked(queue.alerts.flatMap { queue.resolve($0) })
         }
@@ -624,7 +628,8 @@ extension AppModel {
         }
     }
 
-    /// Only the network name is read, never the location. Call only from a button the user pressed.
+    /// Only the network name is read here, never the location (`HomeLocator` reads that, and only when the user
+    /// chose Location Services for the map). Call only from a button the user pressed.
     public func requestWiFiNameAccess() { networkWatcher?.requestAccess() }
 
     public func openLocationPrivacySettings() {

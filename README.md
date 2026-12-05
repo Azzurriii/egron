@@ -65,6 +65,7 @@ Until the extension is approved, Egron runs in monitor only mode: it shows conne
   - GitHub (`github.com`, and `release-assets.githubusercontent.com` for the download), to check for and download updates in the official app. Egron asks before checking automatically, and Settings can turn it off. Builds from source never make it.
   - DB-IP (`download.db-ip.com`), only if you download the city database for the Map, and once a month if you turn on its monthly update. All lookups stay on your Mac.
   - The address of each blocklist you subscribe to, once when you add it and then once a week. Egron never subscribes on its own.
+- "You" on the Map is the country set in Language & Region, found offline. You can pin your own spot instead (right-click the map), or choose Location Services in Settings: macOS then works out the Mac's position, which Egron rounds to about a kilometer, uses only for the Map and never stores.
 - The Map uses Apple Maps by default, which loads map imagery from Apple for the area on screen. Choose the Outlines style to keep the Map fully offline: Egron then draws it from bundled data.
 
 ## How it works

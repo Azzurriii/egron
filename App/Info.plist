@@ -16,8 +16,8 @@
 	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSHumanReadableCopyright</key><string>Egron</string>
-	<key>NSLocationUsageDescription</key><string>Egron reads the name of the Wi-Fi network you are on to switch profiles automatically. macOS only provides network names to apps with Location access. Egron never reads or stores your location.</string>
-	<key>NSLocationWhenInUseUsageDescription</key><string>Egron reads the name of the Wi-Fi network you are on to switch profiles automatically. macOS only provides network names to apps with Location access. Egron never reads or stores your location.</string>
+	<key>NSLocationUsageDescription</key><string>Egron reads the name of the Wi-Fi network you are on to switch profiles automatically, which macOS only provides to apps with Location access. Egron reads your location only if you choose Location Services for the map in Settings, rounds it to about a kilometer and never stores it.</string>
+	<key>NSLocationWhenInUseUsageDescription</key><string>Egron reads the name of the Wi-Fi network you are on to switch profiles automatically, which macOS only provides to apps with Location access. Egron reads your location only if you choose Location Services for the map in Settings, rounds it to about a kilometer and never stores it.</string>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
 	<key>EgronIssuesURL</key><string>$(EGRON_ISSUES_URL)</string>
 	<key>EgronContactURL</key><string>$(EGRON_CONTACT_URL)</string>

@@ -30,6 +30,8 @@ public final class AppModel {
     public internal(set) var mode: OperatingMode = .alert
     public internal(set) var activeProfileID: UUID?
     public internal(set) var network = NetworkContext()
+    /// Where "You" is drawn: from the region, Location Services or a pin, as `settings.homeLocationSource` says.
+    /// Updated by `refreshHomeLocation()`.
     public internal(set) var homeLocation: GeoLocation?
     public var worldMap: WorldMap = .empty
     public var countryFlags: CountryFlagLibrary = .empty
@@ -44,8 +46,13 @@ public final class AppModel {
     public internal(set) var cityDatabaseActivity: CityDatabaseActivity = .idle
     /// Why the last background monthly update failed, until one succeeds.
     public internal(set) var cityDatabaseUpdateError: String?
-    /// Derived from the system region; nothing is looked up online.
-    public func setHomeLocation(_ location: GeoLocation?) { homeLocation = location }
+    /// What Location Services last reported; nil while it is not the chosen source for the map.
+    public internal(set) var homeLocationState: HomeLocatorState?
+    /// The country of the system region, drawn at its centre. Derived offline; nothing is looked up online.
+    public func setRegionHomeLocation(_ location: GeoLocation?) {
+        regionHomeLocation = location
+        refreshHomeLocation()
+    }
     public internal(set) var settings = AppSettings()
 
     // MARK: - Live traffic
@@ -133,6 +140,11 @@ public final class AppModel {
     @ObservationIgnored var monitorExpansionSeeded = false
     @ObservationIgnored var watchesNetwork = true
     @ObservationIgnored var networkWatcher: NetworkWatcher?
+    /// Runs only while the user chose Location Services for the map (and `watchesNetwork` is on).
+    @ObservationIgnored var homeLocator: HomeLocator?
+    @ObservationIgnored var regionHomeLocation: GeoLocation?
+    /// The last Location Services position, rounded to about a kilometre. Held in memory only, never stored.
+    @ObservationIgnored var homeLocationFix: GeoPoint?
     /// Ends "Until Quit" rules when the app's last process exits, command-line tools included (set by `start()`).
     @ObservationIgnored var exitWatcher: ProcessExitWatcher?
     /// Clears `pause` when a timed pause runs out.

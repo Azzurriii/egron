@@ -33,9 +33,10 @@ enum Composition {
         // Natural Earth 1:50m, drawn once the map is zoomed in; parsed only when the map is first shown.
         model.detailedWorldMapURL = mapFiles(scale: "50m").first
         model.attachGeoLibrary(geo)
-        // "You" on the map is the system region's country; nothing is looked up online.
+        // The fallback for "You" on the map: the system region's country, found offline. Settings can use
+        // Location Services or a pinned spot instead.
         if let region = Locale.current.region?.identifier, let country = worldMap.country(code: region) {
-            model.setHomeLocation(GeoLocation(country: country.name, countryCode: country.code,
+            model.setRegionHomeLocation(GeoLocation(country: country.name, countryCode: country.code,
                                               latitude: country.labelPoint.latitude, longitude: country.labelPoint.longitude))
         }
         model.onSettingsChanged = { settings in

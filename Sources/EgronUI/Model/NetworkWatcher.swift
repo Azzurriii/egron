@@ -17,8 +17,9 @@ public enum WiFiNameAccess: Sendable, Hashable {
     }
 }
 
-/// Reports the current network for automatic profile switching. Only the network name is read, never the location;
-/// Location access is requested only from `requestAccess()`, never at launch.
+/// Reports the current network for automatic profile switching. Only the network name is read here, never the
+/// location (`HomeLocator` reads that, only for the map and only when the user chose it). Location access is requested
+/// only from `requestAccess()`, never at launch.
 final class NetworkWatcher: NSObject, CLLocationManagerDelegate {
     private let monitor = NWPathMonitor()
     private let queue = DispatchQueue(label: "io.egron.network-watcher")
