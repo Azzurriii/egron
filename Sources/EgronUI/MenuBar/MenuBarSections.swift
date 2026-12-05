@@ -406,6 +406,7 @@ struct MenuBarFooter: View {
                     openSettings()
                 }
                 .keyboardShortcut(",", modifiers: .command)
+                ReportProblemMenu(model: model)
                 Divider()
                 Button("Quit Egron") { NSApp.terminate(nil) }
                     .keyboardShortcut("q", modifiers: .command)
@@ -417,8 +418,8 @@ struct MenuBarFooter: View {
             .glassButton()
             .buttonBorderShape(.circle)
             .fixedSize()
-            .help("Settings and quit")
-            .accessibilityLabel("Settings and quit")
+            .help("Settings, report a problem and quit")
+            .accessibilityLabel("Settings, report a problem and quit")
         }
         .frame(height: MenuBarMetrics.footer)
     }

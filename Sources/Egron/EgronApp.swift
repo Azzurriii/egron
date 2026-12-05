@@ -118,6 +118,8 @@ struct EgronCommands: Commands {
                 NSApp.activate(ignoringOtherApps: true)
                 openWindow(id: AppModel.whatWasBlockedWindowID)
             }
+            Divider()
+            ReportProblemMenu(model: model)
         }
         CommandMenu("Go") {
             ForEach(Route.allCases.filter { $0.shortcutKey != nil }) { route in

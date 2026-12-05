@@ -1,0 +1,54 @@
+name: Report a problem
+description: Something in Egron does not work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. If you opened this from Egron (Help > Report a Problem), the version fields below are already filled in.
+        Please leave out anything private, such as host names or rules, unless they are needed to show the problem.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+  - type: input
+    id: version
+    attributes:
+      label: Egron version
+      placeholder: "1.5.0 (9)"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "15.3.1 (24D70)"
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac
+      placeholder: "Mac14,2, Apple silicon"
+  - type: input
+    id: filter
+    attributes:
+      label: Filter state
+      placeholder: "Filter active, Alert mode"
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Optional. In Egron, choose Help > Report a Problem > Copy Diagnostics and paste here.
+      render: text

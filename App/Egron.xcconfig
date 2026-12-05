@@ -18,4 +18,11 @@ EGRON_BUNDLE_PREFIX = io.egron
 EGRON_UPDATE_FEED_URL = https:/$()/github.com/Azzurriii/egron/releases/latest/download/appcast.xml
 EGRON_UPDATE_PUBLIC_KEY = eLroXVIbbU5GXOre8SBOpFTGBdUoqSY3pjkrel/jzgY=
 
+// Report a Problem (Help menu and the menu bar panel's menu). The issues URL is the repository's new issue page, the
+// email receives reports sent by email, and the contact URL is the website's contact page. Leave any empty to hide
+// its menu item.
+EGRON_ISSUES_URL = https:/$()/github.com/Azzurriii/egron/issues/new
+EGRON_SUPPORT_EMAIL = support@getegron.com
+EGRON_CONTACT_URL = https:/$()/getegron.com/contact
+
 #include? "Local.xcconfig"
