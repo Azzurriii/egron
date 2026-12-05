@@ -113,6 +113,12 @@ extension RulesScreen {
     func ruleMenu(for ids: Set<UUID>) -> some View {
         let rules = orderedRules(ids)
         if !rules.isEmpty {
+            if rules.allSatisfy({ $0.groupID == Scanners.groupID }) {
+                Button("Block for 24 Hours", systemImage: "clock") { rules.forEach { model.setScannerBlock($0.id, .temporary(86_400)) } }
+                Button("Block Permanently", systemImage: "hand.raised") { rules.forEach { model.setScannerBlock($0.id, .permanent) } }
+                Button("Never Block", systemImage: "hand.raised.slash") { rules.forEach { model.setScannerBlock($0.id, .never) } }
+                Divider()
+            }
             Button("Edit…", systemImage: "pencil") { edit(ids) }
             Button("Duplicate", systemImage: "plus.square.on.square") { duplicate(ids) }
             Divider()

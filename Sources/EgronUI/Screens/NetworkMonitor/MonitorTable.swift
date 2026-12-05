@@ -196,6 +196,12 @@ private struct MonitorRowMenu: View {
             if let rule = model.decidingRule(for: c) {
                 Button("Go to Rule", systemImage: "arrow.right.circle") { model.showRule(rule.id) }
             }
+            if c.direction == .incoming {
+                Menu("Block Address", systemImage: "hand.raised") {
+                    Button("For 24 Hours") { model.blockAddress(c.endpoint.ip, for: 86_400) }
+                    Button("Permanently") { model.blockAddress(c.endpoint.ip, for: nil) }
+                }
+            }
             Button("Create Rule…", systemImage: "plus.rectangle.on.rectangle") { model.presentNewRuleEditor(for: c) }
             Button("Show Related", systemImage: "magnifyingglass") { model.showInMonitor(c) }
             Divider()

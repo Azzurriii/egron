@@ -83,8 +83,15 @@ extension AppModel {
         // Escalation: repeat offenses earn longer blocks between two floors: the TTL never
         // drops below the base policy TTL, and offenses age down one tier after half the
         // lookback (floor-protected ones never do).
+        // Scans and password guessing aimed at this Mac are listed in the Scanners group instead.
+        let scans = patternEngine.confirmedPatterns.filter { $0.isInbound == true }
+        listScanners(newlyConfirmed.filter { $0.isInbound == true })
+        blockScanners(scans.filter {
+            $0.lastSeen >= blockCutoff && !alertFeedback.isSuppressed(kind: Self.alertKind(for: $0.kind), entity: $0.entity)
+        }, policy: policy, now: now)
+        let listed = Set(scans.map(\.id))
         var candidates = patternEngine.autoBlockCandidates(now: now).filter {
-            fresh.contains("\($0.patternKind.rawValue)|\($0.entity)")
+            fresh.contains("\($0.patternKind.rawValue)|\($0.entity)") && !listed.contains("\($0.patternKind.rawValue)|\($0.entity)")
                 && !alertFeedback.isSuppressed(kind: Self.alertKind(for: $0.patternKind), entity: $0.entity)
         }
         for i in candidates.indices {

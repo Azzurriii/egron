@@ -79,6 +79,8 @@ public struct ThreatPattern: Sendable, Codable, Hashable, Identifiable {
     public var firstSeen: Date
     public var lastSeen: Date
     public var occurrences: Int
+    /// Set for patterns made by the other end connecting to this Mac.
+    public var isInbound: Bool? = nil
 
     /// Stable identity: one pattern per (kind, entity) pair.
     public var id: String { "\(kind.rawValue)|\(entity)" }
@@ -102,10 +104,8 @@ public struct ThreatPattern: Sendable, Codable, Hashable, Identifiable {
 public struct PatternFeed: Sendable, Codable, Hashable {
     /// Remote endpoint address the event is about.
     public var ip: String
-    /// Local port, when the source knows it. Optional: flow records from the
-    /// extension often don't carry it.
-    public var localPort: UInt16?
-    public var remotePort: UInt16
+    /// The port of the service: this Mac's for an incoming connection, the server's otherwise.
+    public var servicePort: UInt16
     /// Bytes this Mac SENT in this event. Received bytes never count: a download is
     /// not data leaving the machine.
     public var bytes: UInt64
@@ -114,27 +114,34 @@ public struct PatternFeed: Sendable, Codable, Hashable {
     /// Connections this event stands for. An aggregated flow record can carry many
     /// connections in one observation; 0 means only bytes moved.
     public var count: Int
+    /// The other end is on one of this Mac's own networks.
+    public var isLocalPeer: Bool
 
-    public init(ip: String, localPort: UInt16? = nil, remotePort: UInt16,
-                bytes: UInt64, direction: TrafficDirection, timestamp: Date, count: Int = 1) {
+    public init(ip: String, servicePort: UInt16,
+                bytes: UInt64, direction: TrafficDirection, timestamp: Date, count: Int = 1,
+                isLocalPeer: Bool = false) {
         self.ip = ip
-        self.localPort = localPort
-        self.remotePort = remotePort
+        self.servicePort = servicePort
         self.bytes = bytes
         self.direction = direction
         self.timestamp = timestamp
         self.count = max(0, count)
+        self.isLocalPeer = isLocalPeer
     }
 
     /// Map an engine flow record onto the neutral feed shape: one connection and the
     /// bytes it sent.
     public init(_ connection: Connection) {
         self.init(ip: connection.endpoint.ip,
-                  localPort: nil,
-                  remotePort: connection.endpoint.port,
+                  servicePort: connection.servicePort,
                   bytes: connection.bytesSent,
                   direction: connection.direction,
-                  timestamp: connection.lastSeen)
+                  timestamp: connection.lastSeen,
+                  isLocalPeer: PatternFeed.isLocal(connection.endpoint))
+    }
+
+    static func isLocal(_ endpoint: Endpoint) -> Bool {
+        endpoint.onLocalSubnet == true || IPAddress(endpoint.ip)?.isLocalNetwork == true
     }
 }
 
@@ -175,8 +182,9 @@ public struct PatternFeedCursor: Sendable, Hashable {
             bytes = 0
         }
         guard count > 0 || bytes > 0 else { return (nil, cursor) }
-        let feed = PatternFeed(ip: connection.endpoint.ip, remotePort: connection.endpoint.port, bytes: bytes,
-                               direction: connection.direction, timestamp: connection.lastSeen, count: count)
+        let feed = PatternFeed(ip: connection.endpoint.ip, servicePort: connection.servicePort, bytes: bytes,
+                               direction: connection.direction, timestamp: connection.lastSeen, count: count,
+                               isLocalPeer: PatternFeed.isLocal(connection.endpoint))
         return (feed, cursor)
     }
 }
@@ -197,9 +205,19 @@ public enum AttackPatternGuard {
         return false
     }
 
+    /// A well known public resolver or time server.
+    public static func isWellKnownService(_ address: String) -> Bool {
+        SecurityAlertEngine.beaconWhitelist.contains(address)
+    }
+
     /// True when a flow may be fed to the pattern detectors.
     public static func shouldFeed(_ connection: Connection) -> Bool {
         let endpoint = connection.endpoint
+        // Probes of this Mac come mostly from its own network. Only TCP counts: a UDP source address proves nothing.
+        if connection.direction == .incoming {
+            guard endpoint.transport == .tcp, let address = IPAddress(endpoint.ip) else { return false }
+            return !address.isLoopback && !address.isMulticast
+        }
         if endpoint.geo?.isLocal == true || endpoint.onLocalSubnet == true { return false }
         if SecurityAlertEngine.resolverPorts.contains(endpoint.port) { return false }
         return !isProtected(entity: endpoint.ip)
@@ -261,27 +279,35 @@ public struct PortScanDetector: Sendable {
 
     public let window: TimeInterval
     public let minDistinctPorts: Int
+    /// A port below 1024 counts this many times towards `minDistinctPorts`.
+    public let systemPortWeight: Int
     private var events: PatternEventWindow
+
+    /// Score that confirms a scan of this Mac. It only sees ports something listens on, which are few.
+    public static let inboundThreshold = 10
+    public static let inboundSystemPortWeight = 3
 
     public init(window: TimeInterval = PortScanDetector.defaultWindow,
                 minDistinctPorts: Int = PortScanDetector.defaultMinDistinctPorts,
-                maxStoredEvents: Int = PortScanDetector.defaultMaxStoredEvents) {
+                maxStoredEvents: Int = PortScanDetector.defaultMaxStoredEvents,
+                systemPortWeight: Int = 1) {
         self.window = window
         self.minDistinctPorts = minDistinctPorts
+        self.systemPortWeight = systemPortWeight
         self.events = PatternEventWindow(window: window, maxStored: maxStoredEvents)
     }
 
     /// Returns the scan pattern for `ip` once its distinct-port count inside
     /// the window reaches `minDistinctPorts`, else nil.
-    public mutating func observe(ip: String, remotePort: UInt16, now: Date, count: Int = 1) -> ThreatPattern? {
+    public mutating func observe(ip: String, servicePort: UInt16, now: Date, count: Int = 1) -> ThreatPattern? {
         guard count > 0 else { return nil }
-        let feed = PatternFeed(ip: ip, remotePort: remotePort, bytes: 0,
+        let feed = PatternFeed(ip: ip, servicePort: servicePort, bytes: 0,
                                direction: .outgoing, timestamp: now, count: count)
         events.record(feed, now: now)
         // Events newer than `now` belong to a later window, not to this one.
         let mine = events.events.filter { $0.ip == ip && $0.timestamp <= now }
-        let ports = Set(mine.map(\.remotePort))
-        guard ports.count >= minDistinctPorts else { return nil }
+        let ports = Set(mine.map(\.servicePort))
+        guard ports.reduce(0, { $0 + ($1 < 1_024 ? systemPortWeight : 1) }) >= minDistinctPorts else { return nil }
         return ThreatPattern(
             kind: .portScan,
             entity: ip,
@@ -321,7 +347,7 @@ public struct ConnectionBurstDetector: Sendable {
 
     public mutating func observe(ip: String, now: Date, count: Int = 1) -> ThreatPattern? {
         guard count > 0 else { return nil }
-        let feed = PatternFeed(ip: ip, remotePort: 0, bytes: 0,
+        let feed = PatternFeed(ip: ip, servicePort: 0, bytes: 0,
                                direction: .outgoing, timestamp: now, count: count)
         events.record(feed, now: now)
         let mine = events.events.filter { $0.ip == ip && $0.timestamp <= now }
@@ -354,6 +380,9 @@ public struct BruteForceDetector: Sendable {
     /// SSH, Telnet, RDP, PostgreSQL, MySQL, MSSQL.
     public static let defaultPorts: Set<UInt16> = [22, 23, 3_389, 5_432, 3_306, 1_433]
 
+    /// Services someone might guess a password for on this Mac, Screen Sharing included.
+    public static let inboundPorts: Set<UInt16> = defaultPorts.union([5_900])
+
     public let window: TimeInterval
     public let ports: Set<UInt16>
     public let minAttempts: Int
@@ -372,18 +401,18 @@ public struct BruteForceDetector: Sendable {
     /// Attempts to ports outside `ports` are ignored entirely — they are not
     /// recorded, so a chatty service on another port cannot ever push this
     /// detector over its threshold.
-    public mutating func observe(ip: String, remotePort: UInt16, now: Date, count: Int = 1) -> ThreatPattern? {
-        guard ports.contains(remotePort), count > 0 else { return nil }
-        let feed = PatternFeed(ip: ip, remotePort: remotePort, bytes: 0,
+    public mutating func observe(ip: String, servicePort: UInt16, now: Date, count: Int = 1) -> ThreatPattern? {
+        guard ports.contains(servicePort), count > 0 else { return nil }
+        let feed = PatternFeed(ip: ip, servicePort: servicePort, bytes: 0,
                                direction: .outgoing, timestamp: now, count: count)
         events.record(feed, now: now)
-        let mine = events.events.filter { $0.ip == ip && $0.remotePort == remotePort && $0.timestamp <= now }
+        let mine = events.events.filter { $0.ip == ip && $0.servicePort == servicePort && $0.timestamp <= now }
         let total = mine.reduce(0) { $0 + $1.count }
         guard total >= minAttempts else { return nil }
         return ThreatPattern(
             kind: .bruteForce,
             entity: ip,
-            detail: "\(total) connection attempts to port \(remotePort) from \(ip) within \(Int(window))s",
+            detail: "\(total) connection attempts to port \(servicePort) from \(ip) within \(Int(window))s",
             firstSeen: mine.map(\.timestamp).min() ?? now,
             lastSeen: mine.map(\.timestamp).max() ?? now,
             occurrences: total)
@@ -420,7 +449,7 @@ public struct ExfiltrationDetector: Sendable {
 
     public mutating func observe(ip: String, bytes: UInt64, direction: TrafficDirection, now: Date) -> ThreatPattern? {
         guard direction == .outgoing, bytes > 0 else { return nil }
-        let feed = PatternFeed(ip: ip, remotePort: 0, bytes: bytes,
+        let feed = PatternFeed(ip: ip, servicePort: 0, bytes: bytes,
                                direction: direction, timestamp: now)
         events.record(feed, now: now)
         let mine = events.events.filter { $0.ip == ip && $0.direction == .outgoing && $0.timestamp <= now }
@@ -629,6 +658,8 @@ public struct PatternEngine: Sendable {
     private var burst: ConnectionBurstDetector
     private var bruteForce: BruteForceDetector
     private var exfiltration: ExfiltrationDetector
+    private var inboundScan: PortScanDetector
+    private var inboundBruteForce: BruteForceDetector
 
     /// Patterns confirmed so far. A confirmed pattern stays until `reset()`;
     /// its window state keeps refreshing while the detector keeps firing.
@@ -649,22 +680,32 @@ public struct PatternEngine: Sendable {
         self.burst = ConnectionBurstDetector(window: window, minConnections: minConnections)
         self.bruteForce = BruteForceDetector(window: window, ports: bruteForcePorts, minAttempts: minAttempts)
         self.exfiltration = ExfiltrationDetector(window: window, minBytes: minOutboundBytes)
+        self.inboundScan = PortScanDetector(window: window, minDistinctPorts: PortScanDetector.inboundThreshold,
+                                            systemPortWeight: PortScanDetector.inboundSystemPortWeight)
+        self.inboundBruteForce = BruteForceDetector(window: window, ports: BruteForceDetector.inboundPorts, minAttempts: minAttempts)
     }
 
     /// Feed one observation to every enabled detector and return the patterns
     /// that became confirmed on THIS event (see type docs for the exact gate).
     public mutating func observe(_ feed: PatternFeed) -> [ThreatPattern] {
         var candidates: [ThreatPattern] = []
+        let isInbound = feed.direction == .incoming
+        // Who connects to this Mac and what this Mac connects to are counted apart.
         if enabledKinds.contains(.portScan),
-           let p = portScan.observe(ip: feed.ip, remotePort: feed.remotePort, now: feed.timestamp, count: feed.count) {
-            candidates.append(p)
-        }
-        if enabledKinds.contains(.connectionBurst),
-           let p = burst.observe(ip: feed.ip, now: feed.timestamp, count: feed.count) {
+           var p = isInbound ? inboundScan.observe(ip: feed.ip, servicePort: feed.servicePort, now: feed.timestamp, count: feed.count)
+                             : portScan.observe(ip: feed.ip, servicePort: feed.servicePort, now: feed.timestamp, count: feed.count) {
+            if isInbound { p.isInbound = true }
             candidates.append(p)
         }
         if enabledKinds.contains(.bruteForce),
-           let p = bruteForce.observe(ip: feed.ip, remotePort: feed.remotePort, now: feed.timestamp, count: feed.count) {
+           var p = isInbound ? inboundBruteForce.observe(ip: feed.ip, servicePort: feed.servicePort, now: feed.timestamp, count: feed.count)
+                             : bruteForce.observe(ip: feed.ip, servicePort: feed.servicePort, now: feed.timestamp, count: feed.count) {
+            if isInbound { p.isInbound = true }
+            candidates.append(p)
+        }
+        // A busy neighbour on the local network is not a flood worth reporting.
+        if enabledKinds.contains(.connectionBurst), !(isInbound && feed.isLocalPeer),
+           let p = burst.observe(ip: feed.ip, now: feed.timestamp, count: feed.count) {
             candidates.append(p)
         }
         if enabledKinds.contains(.exfiltrationBurst),
@@ -675,7 +716,7 @@ public struct PatternEngine: Sendable {
         var newly: [ThreatPattern] = []
         for pattern in candidates {
             guard pattern.occurrences >= policy.minOccurrences else { continue }
-            if let idx = confirmedPatterns.firstIndex(where: { $0.kind == pattern.kind && $0.entity == pattern.entity }) {
+            if let idx = confirmedPatterns.firstIndex(where: { $0.kind == pattern.kind && $0.entity == pattern.entity && $0.isInbound == pattern.isInbound }) {
                 // Already confirmed — keep the freshest evidence, stay silent.
                 confirmedPatterns[idx] = pattern
                 continue
@@ -706,6 +747,8 @@ public struct PatternEngine: Sendable {
         burst.reset()
         bruteForce.reset()
         exfiltration.reset()
+        inboundScan.reset()
+        inboundBruteForce.reset()
         confirmedPatterns = []
     }
 }

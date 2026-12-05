@@ -36,10 +36,10 @@ struct AttackPatternsTests {
         var scan = PortScanDetector() // defaults: 12 distinct ports / 60 s
         let ip = "198.51.100.7"
         for port in 1...11 {
-            let r = scan.observe(ip: ip, remotePort: UInt16(port), now: at(0))
+            let r = scan.observe(ip: ip, servicePort: UInt16(port), now: at(0))
             #expect(r == nil)
         }
-        let twelfth = scan.observe(ip: ip, remotePort: 12, now: at(0))
+        let twelfth = scan.observe(ip: ip, servicePort: 12, now: at(0))
         let pattern = try #require(twelfth)
         #expect(pattern.kind == .portScan)
         #expect(pattern.entity == ip)
@@ -50,7 +50,7 @@ struct AttackPatternsTests {
         #expect(pattern.detail.contains("12 distinct"))
 
         // Re-hitting an already-seen port keeps the distinct count at 12.
-        let repeatHit = scan.observe(ip: ip, remotePort: 1, now: at(5))
+        let repeatHit = scan.observe(ip: ip, servicePort: 1, now: at(5))
         let again = try #require(repeatHit)
         #expect(again.occurrences == 12)
         #expect(again.lastSeen == at(5))
@@ -60,17 +60,17 @@ struct AttackPatternsTests {
     func portScanWindowPrunes() throws {
         var scan = PortScanDetector(window: 60, minDistinctPorts: 12)
         let ip = "198.51.100.8"
-        for port in 1...12 { _ = scan.observe(ip: ip, remotePort: UInt16(port), now: at(0)) }
-        let thirteenth = scan.observe(ip: ip, remotePort: 13, now: at(0))
+        for port in 1...12 { _ = scan.observe(ip: ip, servicePort: UInt16(port), now: at(0)) }
+        let thirteenth = scan.observe(ip: ip, servicePort: 13, now: at(0))
         #expect(thirteenth != nil) // 13 distinct
 
         // 61 s later the whole first burst is outside the window: one port alone must not fire.
-        let stale = scan.observe(ip: ip, remotePort: 14, now: at(61))
+        let stale = scan.observe(ip: ip, servicePort: 14, now: at(61))
         #expect(stale == nil)
 
         // Re-filling the fresh window to 12 distinct ports fires again, with firstSeen at the new burst.
-        for port in 2...11 { _ = scan.observe(ip: ip, remotePort: UInt16(port), now: at(61)) }
-        let refire = scan.observe(ip: ip, remotePort: 12, now: at(61))
+        for port in 2...11 { _ = scan.observe(ip: ip, servicePort: UInt16(port), now: at(61)) }
+        let refire = scan.observe(ip: ip, servicePort: 12, now: at(61))
         let refired = try #require(refire)
         #expect(refired.occurrences == 12) // ports 14, 2...12
         #expect(refired.firstSeen == at(61))
@@ -103,10 +103,10 @@ struct AttackPatternsTests {
         var bf = BruteForceDetector() // defaults: 20 attempts on 22/23/3389/5432/3306/1433
         let ip = "192.0.2.44"
         for i in 0..<19 {
-            let r = bf.observe(ip: ip, remotePort: 22, now: at(Double(i)))
+            let r = bf.observe(ip: ip, servicePort: 22, now: at(Double(i)))
             #expect(r == nil)
         }
-        let twentieth = bf.observe(ip: ip, remotePort: 22, now: at(19))
+        let twentieth = bf.observe(ip: ip, servicePort: 22, now: at(19))
         let hit = try #require(twentieth)
         #expect(hit.kind == .bruteForce)
         #expect(hit.occurrences == 20)
@@ -114,11 +114,11 @@ struct AttackPatternsTests {
 
         // 50 attempts at an unrelated port change nothing (they are not recorded).
         for i in 0..<50 {
-            let r = bf.observe(ip: ip, remotePort: 443, now: at(20 + Double(i)))
+            let r = bf.observe(ip: ip, servicePort: 443, now: at(20 + Double(i)))
             #expect(r == nil)
         }
         // Counters are per (ip, port): a fresh service port starts at 1, so nil.
-        let freshPort = bf.observe(ip: ip, remotePort: 3_306, now: at(100))
+        let freshPort = bf.observe(ip: ip, servicePort: 3_306, now: at(100))
         #expect(freshPort == nil)
     }
 
@@ -128,14 +128,14 @@ struct AttackPatternsTests {
         let ip = "192.0.2.45"
         // 22 is a default port but not in the custom set: ignored.
         for i in 0..<10 {
-            let r = custom.observe(ip: ip, remotePort: 22, now: at(Double(i)))
+            let r = custom.observe(ip: ip, servicePort: 22, now: at(Double(i)))
             #expect(r == nil)
         }
-        let first = custom.observe(ip: ip, remotePort: 8080, now: at(20))
+        let first = custom.observe(ip: ip, servicePort: 8080, now: at(20))
         #expect(first == nil)
-        let second = custom.observe(ip: ip, remotePort: 8080, now: at(21))
+        let second = custom.observe(ip: ip, servicePort: 8080, now: at(21))
         #expect(second == nil)
-        let third = custom.observe(ip: ip, remotePort: 8080, now: at(22))
+        let third = custom.observe(ip: ip, servicePort: 8080, now: at(22))
         let hit = try #require(third)
         #expect(hit.occurrences == 3)
     }
@@ -288,21 +288,21 @@ struct AttackPatternsTests {
         var engine = PatternEngine(policy: AutoBlockPolicy(minOccurrences: 3),
                                    minDistinctPorts: 2)
         let ip = "203.0.113.9"
-        let first = engine.observe(PatternFeed(ip: ip, remotePort: 80, bytes: 0,
+        let first = engine.observe(PatternFeed(ip: ip, servicePort: 80, bytes: 0,
                                                direction: .outgoing, timestamp: at(0)))
         #expect(first.isEmpty)
         // Detector fires (2 distinct ports) but occurrences 2 < minOccurrences 3.
-        let second = engine.observe(PatternFeed(ip: ip, remotePort: 443, bytes: 0,
+        let second = engine.observe(PatternFeed(ip: ip, servicePort: 443, bytes: 0,
                                                 direction: .outgoing, timestamp: at(1)))
         #expect(second.isEmpty)
-        let third = engine.observe(PatternFeed(ip: ip, remotePort: 8_080, bytes: 0,
+        let third = engine.observe(PatternFeed(ip: ip, servicePort: 8_080, bytes: 0,
                                                direction: .outgoing, timestamp: at(2)))
         #expect(third.count == 1)
         #expect(third.first?.occurrences == 3)
         #expect(engine.confirmedPatterns.count == 1)
 
         // Fourth distinct port: detector re-fires, engine refreshes in place, stays silent.
-        let fourth = engine.observe(PatternFeed(ip: ip, remotePort: 9_093, bytes: 0,
+        let fourth = engine.observe(PatternFeed(ip: ip, servicePort: 9_093, bytes: 0,
                                                 direction: .outgoing, timestamp: at(3)))
         #expect(fourth.isEmpty)
         #expect(engine.confirmedPatterns.count == 1)
@@ -315,17 +315,17 @@ struct AttackPatternsTests {
                                    minAttempts: 2, enabledKinds: [.bruteForce])
         let ip = "203.0.113.10"
         // Port-scan-shaped events: kind disabled, detector never fed, nothing fires.
-        let first = engine.observe(PatternFeed(ip: ip, remotePort: 80, bytes: 0,
+        let first = engine.observe(PatternFeed(ip: ip, servicePort: 80, bytes: 0,
                                                direction: .outgoing, timestamp: at(0)))
         #expect(first.isEmpty)
-        let second = engine.observe(PatternFeed(ip: ip, remotePort: 443, bytes: 0,
+        let second = engine.observe(PatternFeed(ip: ip, servicePort: 443, bytes: 0,
                                                 direction: .outgoing, timestamp: at(1)))
         #expect(second.isEmpty)
         // Brute force is enabled: two attempts on 22 confirm.
-        let third = engine.observe(PatternFeed(ip: ip, remotePort: 22, bytes: 0,
+        let third = engine.observe(PatternFeed(ip: ip, servicePort: 22, bytes: 0,
                                                direction: .outgoing, timestamp: at(2)))
         #expect(third.isEmpty)
-        let fourth = engine.observe(PatternFeed(ip: ip, remotePort: 22, bytes: 0,
+        let fourth = engine.observe(PatternFeed(ip: ip, servicePort: 22, bytes: 0,
                                                 direction: .outgoing, timestamp: at(3)))
         #expect(fourth.count == 1)
         #expect(fourth.first?.kind == .bruteForce)
@@ -336,8 +336,8 @@ struct AttackPatternsTests {
         let ip = "203.0.113.11"
         var engine = PatternEngine(policy: AutoBlockPolicy(ttlSeconds: 900, minOccurrences: 1),
                                    minDistinctPorts: 2)
-        _ = engine.observe(PatternFeed(ip: ip, remotePort: 80, bytes: 0, direction: .outgoing, timestamp: at(0)))
-        _ = engine.observe(PatternFeed(ip: ip, remotePort: 443, bytes: 0, direction: .outgoing, timestamp: at(1)))
+        _ = engine.observe(PatternFeed(ip: ip, servicePort: 80, bytes: 0, direction: .outgoing, timestamp: at(0)))
+        _ = engine.observe(PatternFeed(ip: ip, servicePort: 443, bytes: 0, direction: .outgoing, timestamp: at(1)))
         #expect(engine.confirmedPatterns.count == 1)
 
         let candidates = engine.autoBlockCandidates(now: at(5))
@@ -351,8 +351,8 @@ struct AttackPatternsTests {
         // A disabled policy proposes nothing, even with a confirmed pattern.
         var off = PatternEngine(policy: AutoBlockPolicy(enabled: false, minOccurrences: 1),
                                 minDistinctPorts: 2)
-        _ = off.observe(PatternFeed(ip: ip, remotePort: 80, bytes: 0, direction: .outgoing, timestamp: at(0)))
-        _ = off.observe(PatternFeed(ip: ip, remotePort: 443, bytes: 0, direction: .outgoing, timestamp: at(1)))
+        _ = off.observe(PatternFeed(ip: ip, servicePort: 80, bytes: 0, direction: .outgoing, timestamp: at(0)))
+        _ = off.observe(PatternFeed(ip: ip, servicePort: 443, bytes: 0, direction: .outgoing, timestamp: at(1)))
         #expect(off.confirmedPatterns.count == 1)
         #expect(off.autoBlockCandidates(now: at(5)).isEmpty)
     }
@@ -362,13 +362,13 @@ struct AttackPatternsTests {
         var engine = PatternEngine(policy: AutoBlockPolicy(minOccurrences: 1),
                                    minDistinctPorts: 2)
         let ip = "203.0.113.12"
-        _ = engine.observe(PatternFeed(ip: ip, remotePort: 80, bytes: 0, direction: .outgoing, timestamp: at(0)))
-        let confirm = engine.observe(PatternFeed(ip: ip, remotePort: 443, bytes: 0, direction: .outgoing, timestamp: at(1)))
+        _ = engine.observe(PatternFeed(ip: ip, servicePort: 80, bytes: 0, direction: .outgoing, timestamp: at(0)))
+        let confirm = engine.observe(PatternFeed(ip: ip, servicePort: 443, bytes: 0, direction: .outgoing, timestamp: at(1)))
         #expect(confirm.count == 1)
         engine.reset()
         #expect(engine.confirmedPatterns.isEmpty)
         // Windows are gone too: one fresh port must not re-fire the threshold.
-        let fresh = engine.observe(PatternFeed(ip: ip, remotePort: 8_080, bytes: 0, direction: .outgoing, timestamp: at(2)))
+        let fresh = engine.observe(PatternFeed(ip: ip, servicePort: 8_080, bytes: 0, direction: .outgoing, timestamp: at(2)))
         #expect(fresh.isEmpty)
     }
 
@@ -376,11 +376,11 @@ struct AttackPatternsTests {
     func detectorReset() throws {
         var scan = PortScanDetector(window: 60, minDistinctPorts: 2)
         let ip = "198.51.100.30"
-        _ = scan.observe(ip: ip, remotePort: 80, now: at(0))
-        let fired = scan.observe(ip: ip, remotePort: 443, now: at(1))
+        _ = scan.observe(ip: ip, servicePort: 80, now: at(0))
+        let fired = scan.observe(ip: ip, servicePort: 443, now: at(1))
         #expect(fired != nil)
         scan.reset()
-        let afterReset = scan.observe(ip: ip, remotePort: 8_080, now: at(2))
+        let afterReset = scan.observe(ip: ip, servicePort: 8_080, now: at(2))
         #expect(afterReset == nil)
     }
 
@@ -393,8 +393,8 @@ struct AttackPatternsTests {
                                   first: at(-100), last: at(0))
         let feed = PatternFeed(conn)
         #expect(feed.ip == "93.184.216.34")
-        #expect(feed.remotePort == 443)
-        #expect(feed.localPort == nil)
+        #expect(feed.servicePort == 443)
+        #expect(!feed.isLocalPeer)
         #expect(feed.bytes == 1_000) // sent only: received bytes are not outbound
         #expect(feed.direction == .outgoing)
         #expect(feed.timestamp == at(0)) // lastSeen, not firstSeen

@@ -390,6 +390,8 @@ public final class AppModel {
     /// When the Mac started (`kern.boottime`), which unlike `now - systemUptime` does not move while it sleeps.
     @ObservationIgnored var systemBoot: () -> Date = SystemBoot.time
     @ObservationIgnored var loginSession: () -> Int? = LoginSession.id
+    /// The routers and DNS servers in use, which are never blocked automatically.
+    @ObservationIgnored var infrastructureAddresses: () -> Set<String> = { NetworkInfrastructure.addresses() }
     @ObservationIgnored var accumulatedIn: Double = 0
     @ObservationIgnored var accumulatedOut: Double = 0
     @ObservationIgnored var accumulatedByApp: [String: Double] = [:]
