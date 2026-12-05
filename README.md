@@ -58,6 +58,8 @@ The firewall is free: monitoring, alerts, rules, blocking and tracker protection
 
 Until the extension is approved, Egron runs in monitor only mode: it shows connections but cannot block them. The status indicator shows the current mode.
 
+To remove Egron, or to start again from a clean install, see [UNINSTALL.md](UNINSTALL.md).
+
 ### Verify your download
 
 Each [release](https://github.com/Azzurriii/egron/releases) lists the commit it was built from and the SHA-256 of the DMG. Egron is signed with Developer ID team `2X8CQ6FBH2` and notarized by Apple:
