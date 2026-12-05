@@ -36,7 +36,7 @@ struct AlertInsightView: View {
             if let match = insight.tracker {
                 Text("\(match.tracker.name) by \(match.tracker.company), \(match.tracker.category.title)").lineLimit(1)
             } else {
-                Text(PortServices.name(for: alert.endpoint.port) ?? "Unknown").foregroundStyle(.secondary).lineLimit(1)
+                Text(PortServices.name(for: alert.endpoint.servicePort(alert.direction)) ?? "Unknown").foregroundStyle(.secondary).lineLimit(1)
             }
         }
     }

@@ -239,8 +239,10 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         let interface = Self.localAddress(of: flow).flatMap { interfaces.interface(forLocalAddress: $0) }
             ?? interfaces.interface(routingTo: remote.ip)
             ?? NetworkInterface(name: "unknown", kind: .other)
+        let localPort = Self.localPort(of: flow)
         func judge(_ host: String?) -> (Endpoint, Verdict) {
-            let endpoint = Endpoint(host: host, ip: remote.ip, port: remote.port, transport: transport, onLocalSubnet: onLocalSubnet)
+            let endpoint = Endpoint(host: host, ip: remote.ip, port: remote.port, transport: transport, onLocalSubnet: onLocalSubnet,
+                                    localPort: localPort)
             return (endpoint, currentEngine.evaluate(ConnectionRequest(app: app, endpoint: endpoint, direction: direction, interface: interface), now: now))
         }
         // A name the system resolver does not back is judged next to what it does know; the stricter verdict wins.
@@ -400,6 +402,11 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         let bare = text.split(separator: "%").first.map(String.init) ?? text
         guard let address = IPAddress(bare) else { return nil }
         return (address.description, port.rawValue)
+    }
+
+    private static func localPort(of flow: NEFilterSocketFlow) -> UInt16? {
+        guard case .hostPort(_, let port)? = flow.localFlowEndpoint, port.rawValue != 0 else { return nil }
+        return port.rawValue
     }
 
     private static func localAddress(of flow: NEFilterSocketFlow) -> String? {

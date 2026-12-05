@@ -251,6 +251,15 @@ public struct Blocklist: Sendable, Codable, Hashable, Identifiable {
     public var isBuiltIn: Bool { if case .builtIn = source { true } else { false } }
     public var remoteURL: URL? { if case .remote(let url) = source { url } else { nil } }
 
+    /// Whether the list can also block incoming connections. Only the first entries are looked at: a list holds
+    /// one kind of thing, and some hold hundreds of thousands.
+    public var hasAddressEntries: Bool {
+        entries.prefix(1_000).contains { e in
+            if e.kind == .ip || e.kind == .cidr { return true }
+            return e.kind == .url && URL(string: e.value)?.host.map { IPAddress($0.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))) != nil } == true
+        }
+    }
+
     public var containedKinds: String {
         var seen: [String] = []
         for e in entries {

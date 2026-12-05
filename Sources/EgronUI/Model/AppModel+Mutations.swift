@@ -184,7 +184,7 @@ extension AppModel {
     public func setDecision(_ action: RuleAction, for c: Connection) -> Rule? {
         let ref = c.app.ref()
         let server: ServerMatcher = c.endpoint.host.map { .host($0) } ?? CIDR(c.endpoint.ip).map { .cidr($0) } ?? .any
-        let cond = RuleCondition(app: .app(ref), server: server, port: .single(c.endpoint.port), transport: .any,
+        let cond = RuleCondition(app: .app(ref), server: server, port: .single(c.servicePort), transport: .any,
                                  direction: c.direction == .incoming ? .incoming : .outgoing)
         let stored: Rule
         if var existing = rules.first(where: { $0.condition == cond && $0.lifetime == .forever }) {
@@ -599,7 +599,7 @@ extension AppModel {
         guard let g = defaultGroup else { fail("No rule group", "Create a rule group first."); return }
         let d = decision ?? AlertDecision(action: .allow, serverScope: settings.defaultAlertScope, portScope: .one, remember: .forever)
         let rule = d.makeRule(for: alert, groupID: g.id)
-            ?? Rule(action: d.action, condition: RuleCondition(app: .app(alert.app.ref()), server: .host(alert.endpoint.displayHost), port: .single(alert.endpoint.port)), groupID: g.id)
+            ?? Rule(action: d.action, condition: RuleCondition(app: .app(alert.app.ref()), server: .host(alert.endpoint.displayHost), port: .single(alert.endpoint.servicePort(alert.direction))), groupID: g.id)
         ruleEditorRequest = RuleEditorRequest(rule: rule, isNew: true, context: "From the connection to \(alert.endpoint.displayHost)", alert: alert)
         windowOpener?()
     }

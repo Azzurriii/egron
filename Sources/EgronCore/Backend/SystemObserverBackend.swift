@@ -180,7 +180,7 @@ public actor SystemObserverBackend: FilterBackend {
                     }
                     let host = hostNames[remote.ip] ?? nil
                     let transport: TransportProtocol = socket.isTCP ? .tcp : (remote.port == 443 ? .quic : .udp)
-                    let endpoint = Endpoint(host: host, ip: remote.ip, port: remote.port, transport: transport)
+                    let endpoint = Endpoint(host: host, ip: remote.ip, port: remote.port, transport: transport, localPort: socket.localPort)
                     let direction: TrafficDirection = socket.isTCP && socket.localPort.map(listening.contains) == true ? .incoming : .outgoing
                     let connection = Connection(
                         app: app, endpoint: endpoint, direction: direction, interface: interfaces.interface(named: socket.interface),

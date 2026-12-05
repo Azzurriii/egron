@@ -12,6 +12,8 @@ A rule is considered only if all of these hold:
    An `untilRestart` or `untilLogout` rule is removed when the app next starts and sees a new boot time or login
    session; until the app has started, the filter keeps enforcing the configuration it saved.
 4. all of its conditions match: app (signature or path, app group, or Apple services), server (host, domain, CIDR/IP), port, protocol (QUIC counts as UDP), direction, interface, geographic scope (see section 8).
+   A port condition is about the service: the server's port for an outgoing connection, this Mac's own port for an incoming
+   one. An incoming connection whose local port is unknown matches no port condition.
 
 App by signature: the bundle identifier must match **and** the running code's signature must validate and belong to the rule's
 team. A rule without a team is for Apple's own software (Apple platform code has no team identifier), so it needs Apple's signature;
@@ -46,12 +48,14 @@ CIDR works for IPv4 and IPv6 (IPv4-mapped IPv6 is normalised to IPv4; v4 never m
 4. Newest `createdAt`, then rule id (total order).
 
 ## 3. Blocklists
-Entries of enabled blocklists (enabled in the active profile) act like deny rules for outgoing connections with any app and any port,
+Entries of enabled blocklists (enabled in the active profile) act like deny rules with any app and any port,
 at the specificity of the entry (`host`/IP = host rank, `*.domain` = domain rank, CIDR = CIDR rank). Consequences:
 * a user rule of equal specificity wins whether allow or deny, which is how "exceptions" to a list work
   (`Allow Safari → cdn.adserver.example` beats `*.adserver.example`);
 * a broader user rule loses (`Allow Safari → any server` does not override a blocklisted domain), unless it is a priority rule.
-`*.example.com` matches `example.com` and every subdomain. Blocklists never apply to incoming connections.
+`*.example.com` matches `example.com` and every subdomain.
+Outgoing connections are matched by name and address. Incoming connections are matched by address only (IP and CIDR entries,
+and URL entries that name an address): the caller's name is whatever its own DNS says.
 
 The built-in Known Trackers list (`TrackerCatalog.listID`) and subscribed lists are ordinary blocklists here. The
 Trackers report's per-app switch adds ordinary deny rules (`App → any server in tracker domain`, outgoing) to the

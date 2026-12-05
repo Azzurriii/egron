@@ -5,6 +5,27 @@ import Testing
 @Suite("RuleEngine precedence") struct RuleEnginePrecedenceTests {
     typealias F = Fx
 
+    @Test func blocklistsStopIncomingConnectionsByAddressOnly() {
+        let engine = F.engine([], blocklists: [F.blocklist(["203.0.113.0/24", "bad.example"])])
+        let listed = F.req(host: nil, ip: "203.0.113.9", port: 51_234, direction: .incoming)
+        #expect(engine.evaluate(listed).action == .deny)
+        let named = F.req(host: "bad.example", ip: "198.51.100.9", port: 51_234, direction: .incoming)
+        if case .blocklist = engine.evaluate(named).source { Issue.record("a caller's name must not match") }
+    }
+
+    @Test func anIncomingPortRuleIsAboutThisMacsPort() {
+        let onSSH = F.rule(.deny, port: .single(22), direction: .incoming)
+        var request = F.req(host: nil, ip: "203.0.113.9", port: 51_234, direction: .incoming)
+        request.localPort = 22
+        #expect(F.engine([onSSH]).evaluate(request).matchedRuleID == onSSH.id)
+        // The caller's port never stands in for ours.
+        request.port = 22
+        request.localPort = 5_000
+        #expect(F.engine([onSSH]).evaluate(request).matchedRuleID == nil)
+        request.localPort = nil
+        #expect(F.engine([onSSH]).evaluate(request).matchedRuleID == nil)
+    }
+
     @Test func specificServerBeatsBroader() {
         let any = F.rule(.deny)
         let cidr = F.rule(.allow, server: .cidr(CIDR("203.0.113.0/24")!))

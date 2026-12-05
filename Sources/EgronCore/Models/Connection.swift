@@ -36,8 +36,10 @@ public struct Connection: Sendable, Codable, Hashable, Identifiable {
     }
 
     public static func makeID(app: AppIdentity, endpoint: Endpoint, direction: TrafficDirection) -> String {
-        "\(app.id)|\(endpoint.displayHost)|\(endpoint.port)|\(endpoint.transport.rawValue)|\(direction.rawValue)"
+        "\(app.id)|\(endpoint.displayHost)|\(endpoint.servicePort(direction))|\(endpoint.transport.rawValue)|\(direction.rawValue)"
     }
+
+    public var servicePort: UInt16 { endpoint.servicePort(direction) }
 
     public var isDenied: Bool { verdict.action == .deny }
 

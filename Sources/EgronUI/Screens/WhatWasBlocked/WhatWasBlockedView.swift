@@ -156,7 +156,7 @@ private struct BlockedRow: View {
     }
 
     private var portText: String {
-        connection.endpoint.port == 0 ? connection.endpoint.transport.title : "Port \(connection.endpoint.port), \(connection.endpoint.transport.title)"
+        connection.servicePort == 0 ? connection.endpoint.transport.title : "Port \(connection.servicePort), \(connection.endpoint.transport.title)"
     }
 
     var body: some View {

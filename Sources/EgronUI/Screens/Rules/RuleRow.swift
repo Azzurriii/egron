@@ -161,7 +161,7 @@ extension AppModel {
         blocklists.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }.map { list in
             let rule = Rule(id: list.id, name: list.name,
                             notes: "Subscribed blocklist with \(Formatting.count(list.entryCount)) entries, managed on the Blocklists screen.",
-                            action: .deny, condition: RuleCondition(), isEnabled: list.isEnabled,
+                            action: .deny, condition: RuleCondition(direction: list.hasAddressEntries ? .both : .outgoing), isEnabled: list.isEnabled,
                             createdAt: list.updatedAt, lastMatchedAt: list.blockedToday > 0 ? list.updatedAt : nil,
                             matchCount: list.blockedToday, groupID: Self.blocklistsRowGroupID)
             return RuleRow(rule: rule, groupName: "Blocklists", groupColor: .red, groupIsEnabled: true,

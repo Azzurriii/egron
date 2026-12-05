@@ -238,7 +238,7 @@ extension AppModel {
     private func connectionFacts(_ c: Connection) -> String {
         var lines = [
             "App: \(c.app.name)",
-            "To: \(c.endpoint.displayHost) port \(c.endpoint.port) (\(c.endpoint.transport.title), \(c.direction.title))",
+            "To: \(c.endpoint.displayHost) port \(c.servicePort) (\(c.endpoint.transport.title), \(c.direction.title))",
             "Verdict at the time: \(c.isDenied ? "blocked by Egron" : "allowed")",
             "Bytes: sent \(c.bytesSent), received \(c.bytesReceived)",
         ]
@@ -253,7 +253,7 @@ extension AppModel {
         let insight = alertInsight(for: a)
         var lines = [
             "App: \(a.app.name)",
-            "Wants: \(a.endpoint.displayHost) port \(a.endpoint.port) (\(a.endpoint.transport.title), \(a.direction.title))",
+            "Wants: \(a.endpoint.displayHost) port \(a.endpoint.servicePort(a.direction)) (\(a.endpoint.transport.title), \(a.direction.title))",
             "Attempts so far: \(a.attemptCount)",
             "Address: \(a.endpoint.ip)",
             "Signature: \(a.app.signing.summary)",

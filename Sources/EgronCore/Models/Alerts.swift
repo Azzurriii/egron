@@ -19,11 +19,11 @@ public struct PendingAlert: Sendable, Codable, Hashable, Identifiable {
 
     /// Alerts with the same key are folded into one and answered together, so the key covers the application, server, port, direction and wire protocol.
     public var dedupeKey: String {
-        "\(app.id)|\(endpoint.displayHost)|\(endpoint.port)|\(direction.rawValue)|\(endpoint.transport.wireProtocol.rawValue)"
+        "\(app.id)|\(endpoint.displayHost)|\(endpoint.servicePort(direction))|\(direction.rawValue)|\(endpoint.transport.wireProtocol.rawValue)"
     }
 
     public var detailLine: String {
-        var s = "\(direction.title), \(endpoint.transport.title) port \(PortServices.display(endpoint.port))"
+        var s = "\(direction.title), \(endpoint.transport.title) port \(PortServices.display(endpoint.servicePort(direction)))"
         if let helper = app.helperName { s += ", via \(helper)" }
         return s
     }
@@ -109,7 +109,7 @@ public struct AlertDecision: Sendable, Codable, Hashable {
             if let h = alert.endpoint.host { server = .domain(DomainName.baseDomain(of: h)) }
             else if let c = CIDR(alert.endpoint.ip) { server = .cidr(c) } else { server = .any }
         }
-        let port: PortMatcher = portScope == .one ? .single(alert.endpoint.port) : .any
+        let port: PortMatcher = portScope == .one ? .single(alert.endpoint.servicePort(alert.direction)) : .any
         let cond = RuleCondition(app: .app(alert.app.ref()), server: server, port: port, transport: transport(for: alert),
                                  direction: alert.direction == .incoming ? .incoming : .outgoing)
         let session: RuleLifetime = switch remember {
@@ -134,7 +134,7 @@ public struct AlertDecision: Sendable, Codable, Hashable {
         case .domain: server = alert.endpoint.host.map { "any server in \(DomainName.baseDomain(of: $0))" } ?? alert.endpoint.ip
         case .any: server = "any server"
         }
-        let port = portScope == .one ? "on \(alert.endpoint.transport.wireProtocol.title) port \(alert.endpoint.port)" : "on any port"
+        let port = portScope == .one ? "on \(alert.endpoint.transport.wireProtocol.title) port \(alert.endpoint.servicePort(alert.direction))" : "on any port"
         let dur: String
         switch remember {
         case .once: dur = "for this connection only"

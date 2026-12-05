@@ -186,7 +186,7 @@ struct ApplicationInspector: View {
                                 RuleBadge(c.isDenied ? .denied : .allowed, size: 13)
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(c.endpoint.displayHost).font(.egMonoSmall).lineLimit(1).truncationMode(.middle)
-                                    Text("\(c.endpoint.transport.title), port \(PortServices.display(c.endpoint.port))")
+                                    Text("\(c.endpoint.transport.title), port \(PortServices.display(c.servicePort))")
                                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer(minLength: 0)

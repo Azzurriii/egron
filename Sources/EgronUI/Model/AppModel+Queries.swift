@@ -25,8 +25,8 @@ extension AppModel {
         let q = searchText.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return true }
         // The resolved reverse-DNS name is what the monitor shows for an unnamed address, so it is searchable too.
-        var hay = [c.app.name, c.endpoint.host ?? "", resolvedHosts[c.endpoint.ip] ?? "", c.endpoint.ip, String(c.endpoint.port), c.endpoint.transport.title,
-                   PortServices.name(for: c.endpoint.port) ?? ""]
+        var hay = [c.app.name, c.endpoint.host ?? "", resolvedHosts[c.endpoint.ip] ?? "", c.endpoint.ip, String(c.servicePort), c.endpoint.transport.title,
+                   PortServices.name(for: c.servicePort) ?? ""]
         if settings.showLocations { hay += [c.endpoint.geo?.city ?? "", c.endpoint.geo?.country ?? "", c.endpoint.geo?.countryCode ?? ""] }
         return hay.contains { $0.lowercased().contains(q) }
     }

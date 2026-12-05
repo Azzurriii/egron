@@ -301,7 +301,7 @@ private struct AlertCard: View {
             ScopePicker(title: "Server", options: serverOptions, selection: $serverScope, style: .menu)
                 .help(serverOptions.first { $0.0 == serverScope }?.1 ?? "")
             HStack(alignment: .top, spacing: 12) {
-                ScopePicker(title: "Port", options: [(.one, String(alert.endpoint.port)), (.any, "Any")], selection: $portScope)
+                ScopePicker(title: "Port", options: [(.one, String(alert.endpoint.servicePort(alert.direction))), (.any, "Any")], selection: $portScope)
                 ScopePicker(title: "Remember", options: AlertDecision.Remember.allCases.map { ($0, $0.title) }, selection: $remember, style: .menu)
             }
             Text(decision.summary(for: alert))

@@ -149,7 +149,8 @@ public struct RuleEngine: Sendable {
             let c = Candidate(rule: rule, spec: rule.condition.specificity)
             if best == nil || c.beats(best!) { best = c }
         }
-        if request.direction == .outgoing, let hit = blocklistIndex.match(host: request.host, ip: request.ip) {
+        // Incoming connections are matched by address only: the caller's name is whatever its own DNS says.
+        if let hit = blocklistIndex.match(host: request.direction == .outgoing ? request.host : nil, ip: request.ip) {
             // A browsers-only list ignores connections from every other app: the list
             // then acts as an “ads in browsers” control instead of a global block.
             let scope = blocklistScopes[hit.listID] ?? .allApps
@@ -269,7 +270,7 @@ public struct RuleEngine: Sendable {
             guard let ip = r.ip.flatMap(IPAddress.init), range.contains(ip) else { return false }
         }
         if !geoMatches(c.geo, r) { return false }
-        return c.port.matches(r.port) && c.transport.matches(r.transport) && c.direction.matches(r.direction) && c.interface.matches(r.interface)
+        return c.port.matches(r.servicePort) && c.transport.matches(r.transport) && c.direction.matches(r.direction) && c.interface.matches(r.interface)
     }
 
     /// Geo condition: without a country lookup (no database yet) the condition never
