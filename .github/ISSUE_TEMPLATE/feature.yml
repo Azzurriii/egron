@@ -1,0 +1,26 @@
+name: Suggest a feature
+description: An idea that would make Egron more useful.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. Please check the [roadmap issue](https://github.com/Azzurriii/egron/issues/26) and open issues first, in case it is already there.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: The situation or problem, rather than the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like Egron to do
+    validations:
+      required: true
+  - type: textarea
+    id: elsewhere
+    attributes:
+      label: How other tools handle it
+      description: Optional. Little Snitch, LuLu or another app, if one already does this.
