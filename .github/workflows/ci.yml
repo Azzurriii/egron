@@ -21,7 +21,6 @@ jobs:
         run: |
           sw_vers
           xcodebuild -version
-          ls /Applications | grep Xcode
           swift --version
       - name: Build (no warnings allowed)
         run: |
