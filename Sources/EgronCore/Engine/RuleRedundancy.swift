@@ -10,12 +10,12 @@ struct Redundancy {
     /// Rules that cannot stand in for another: reported for another reason, or already found redundant.
     private var unavailable: Set<UUID>
 
-    init(rules: [Rule], groups: [RuleGroup], profiles: [Profile], blocklists: [Blocklist], now: Date, unavailable: Set<UUID>) {
+    init(rules: [Rule], groups: [RuleGroup], profiles: [Profile], blocked: BlocklistIndex, now: Date, unavailable: Set<UUID>) {
         let enabledGroups = Set(groups.filter(\.isEnabled).map(\.id))
         self.rules = rules
         self.profiles = profiles
         self.live = rules.filter { $0.isEnabled && enabledGroups.contains($0.groupID) && !$0.lifetime.isExpired(at: now) }
-        self.blocked = BlocklistIndex(lists: blocklists.filter(\.isEnabled))
+        self.blocked = blocked
         self.unavailable = unavailable
     }
 
@@ -32,6 +32,12 @@ struct Redundancy {
             result[rule.id] = cover
             unavailable.insert(rule.id)
         }
+        // Whatever is reported must still have a cover once every reported rule is gone.
+        while let orphan = order.first(where: { result[$0.id] != nil && cover(for: $0) == nil }) {
+            result[orphan.id] = nil
+            unavailable.remove(orphan.id)
+        }
+        for rule in order where result[rule.id] != nil { result[rule.id] = cover(for: rule) }
         return result
     }
 

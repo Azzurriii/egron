@@ -28,8 +28,8 @@ public struct RuleSuggestion: Sendable, Hashable, Identifiable {
 public enum RuleAnalyzer {
     /// `appInstalled` reports whether a rule's app still exists, and `codeHash` the code directory hash of the file
     /// at a path now; both injectable for tests. Deleting every rule reported as redundant changes no verdict.
-    public static func suggestions(rules: [Rule], groups: [RuleGroup], profiles: [Profile] = [], blocklists: [Blocklist] = [],
-                                   now: Date = Date(), appInstalled: (AppRef) -> Bool = defaultAppInstalled,
+    public static func suggestions(rules: [Rule], groups: [RuleGroup], profiles: [Profile] = [],
+                                   blocked: BlocklistIndex = BlocklistIndex(lists: []), now: Date = Date(), appInstalled: (AppRef) -> Bool = defaultAppInstalled,
                                    codeHash: (String) -> String? = AppIdentityResolver.codeHash(executablePath:)) -> [RuleSuggestion] {
         var found: [UUID: RuleSuggestion] = [:]
         for r in rules {
@@ -39,7 +39,7 @@ public enum RuleAnalyzer {
             else if let last = r.lastMatchedAt, now.timeIntervalSince(last) > 90 * 86_400 { found[r.id] = .init(ruleID: r.id, kind: .unused) }
         }
         // A rule that may be deleted for another reason must not be the one that makes a rule redundant.
-        var redundancy = Redundancy(rules: rules, groups: groups, profiles: profiles, blocklists: blocklists, now: now,
+        var redundancy = Redundancy(rules: rules, groups: groups, profiles: profiles, blocked: blocked, now: now,
                                     unavailable: Set(found.keys))
         for (id, cover) in redundancy.findAll() { found[id] = .init(ruleID: id, kind: .redundant, coveredBy: cover) }
         return rules.compactMap { found[$0.id] }
@@ -90,7 +90,7 @@ public enum RuleAnalyzer {
 
     /// "More specific than ‘Allow Slack → any server’, so it decides first." etc.
     public static func explanation(for rule: Rule, in rules: [Rule], groups: [RuleGroup], appGroups: [AppGroup] = [],
-                                   profiles: [Profile] = [], blocklists: [Blocklist] = [],
+                                   profiles: [Profile] = [], blocked: BlocklistIndex = BlocklistIndex(lists: []),
                                    appInstalled: (AppRef) -> Bool = defaultAppInstalled) -> String {
         var parts: [String] = []
         if !rule.isEnabled { return "This rule is turned off, so connections fall through to the next rule or your mode." }
@@ -111,7 +111,7 @@ public enum RuleAnalyzer {
         if let broader = others.first(where: { covers($0, rule) && $0.condition.specificity < rule.condition.specificity }) {
             parts.append("More specific than “\(broader.title(appGroups: appGroups))”, so it decides first.")
         }
-        let redundancy = Redundancy(rules: rules, groups: groups, profiles: profiles, blocklists: blocklists, now: Date(), unavailable: [])
+        let redundancy = Redundancy(rules: rules, groups: groups, profiles: profiles, blocked: blocked, now: Date(), unavailable: [])
         if let id = redundancy.cover(for: rule), let redundant = rules.first(where: { $0.id == id }) {
             parts.append("Every connection this rule matches is already decided the same way by “\(redundant.title(appGroups: appGroups))”.")
         }

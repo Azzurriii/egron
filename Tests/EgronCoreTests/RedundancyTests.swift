@@ -5,7 +5,8 @@ import Testing
 /// "Redundant" is advice to delete, so deleting every rule it names must change no verdict.
 @Suite("Redundant rules") struct RedundancyTests {
     private func redundant(_ rules: [Rule], groups: [RuleGroup] = [Fx.group], profiles: [Profile] = [], blocklists: [Blocklist] = []) -> [UUID: UUID] {
-        let found = RuleAnalyzer.suggestions(rules: rules, groups: groups, profiles: profiles, blocklists: blocklists,
+        let found = RuleAnalyzer.suggestions(rules: rules, groups: groups, profiles: profiles,
+                                             blocked: BlocklistIndex(lists: blocklists),
                                              now: Fx.t0, appInstalled: { _ in true })
         return Dictionary(uniqueKeysWithValues: found.compactMap { s in s.coveredBy.map { (s.ruleID, $0) } })
     }
