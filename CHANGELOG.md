@@ -100,6 +100,8 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Fixed
 
+- Tidy Up no longer calls a rule redundant when deleting it would change a decision: the covering rule must be on
+  in every profile that uses it, last as long, cover the same countries, and no other rule or blocklist may take over.
 - Monitoring only mode no longer keeps more than a processor core busy: `nettop` is given an idle input.
 
 ## [1.6.0] - 2026-12-05

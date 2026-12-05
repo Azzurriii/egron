@@ -97,7 +97,8 @@ extension AppModel {
     public var ruleSuggestions: [RuleSuggestion] {
         refreshAnalysisCache()
         if let cached = analysisCache.suggestions { return cached }
-        let fresh = RuleAnalyzer.suggestions(rules: rules, groups: groups, appInstalled: appInstalled)
+        let fresh = RuleAnalyzer.suggestions(rules: rules, groups: groups, profiles: profiles, blocklists: blocklists,
+                                              appInstalled: appInstalled)
         analysisCache.suggestions = fresh
         analysisCache.byRule = Dictionary(fresh.map { ($0.ruleID, $0.kind) }, uniquingKeysWith: { a, _ in a })
         return fresh
@@ -109,7 +110,8 @@ extension AppModel {
     public func explanation(for rule: Rule) -> String {
         refreshAnalysisCache()
         if let text = analysisCache.explanations[rule.id] { return text }
-        let text = RuleAnalyzer.explanation(for: rule, in: rules, groups: groups, appGroups: appGroups, appInstalled: appInstalled)
+        let text = RuleAnalyzer.explanation(for: rule, in: rules, groups: groups, appGroups: appGroups, profiles: profiles,
+                                            blocklists: blocklists, appInstalled: appInstalled)
         analysisCache.explanations[rule.id] = text
         return text
     }
