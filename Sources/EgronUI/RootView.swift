@@ -41,7 +41,7 @@ public struct RootView: View {
             Button("Allow Apple Services") { model.acceptAppleServicesOffer() }
             Button("Don’t Allow", role: .cancel) { model.declineAppleServicesOffer() }
         } message: {
-            Text("macOS connects in the background for iCloud, push notifications, time and software update. Egron can allow these with a built-in rule group that you can turn off in Rules. Apps you open, such as Safari and Mail, still follow your mode. You can also add it later in the rule editor.")
+            Text("macOS connects in the background for iCloud, push notifications, time and software update. Egron can allow Apple and iCloud domains for any app, and DNS lookups by macOS, with built-in rule groups that you can turn off in Rules. Other servers still follow your mode.")
         }
         .alert("Block known trackers?", isPresented: Binding(get: { model.isLoaded && model.lastError == nil && !model.appleServicesOfferPending && model.trackerListOfferPending },
                                                              set: { if !$0 && model.trackerListOfferPending { model.declineTrackerListOffer() } })) {

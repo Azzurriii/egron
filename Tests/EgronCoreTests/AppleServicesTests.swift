@@ -71,7 +71,7 @@ import Testing
     // MARK: - Engine
 
     static let group = AppleServices.group(sortOrder: 1)
-    static let rule = AppleServices.rule(createdAt: Fx.t0)
+    static let rule = AppleServices.legacyRule(createdAt: Fx.t0)
     static let apsd = apple("/System/Library/PrivateFrameworks/ApplePushService.framework/apsd")
     static let curl = apple("/usr/bin/curl")
 
@@ -81,7 +81,7 @@ import Testing
 
     @Test func verifiedDaemonIsAllowedByTheGroupRule() {
         let v = engine().evaluate(F.req(Self.apsd, host: "courier.push.apple.com", ip: "17.0.0.1"))
-        #expect(v.action == .allow && v.source == .rule(AppleServices.ruleID))
+        #expect(v.action == .allow && v.source == .rule(AppleServices.legacyRuleID))
         #expect(v.reason == "Allow Apple services → any server")
     }
 
@@ -137,5 +137,30 @@ import Testing
         let s = RuleAnalyzer.suggestions(rules: [Self.rule, mine], groups: [F.group, Self.group], now: F.t0, appInstalled: { _ in true })
         #expect(s.isEmpty)
         #expect(RuleAnalyzer.covers(F.rule(.allow), Self.rule))
+    }
+
+    // MARK: - Built-in domain rules
+
+    @Test func builtInRulesAllowOnlyAppleDomainsAndSystemDNS() {
+        let iCloud = AppleServices.iCloudGroup(sortOrder: 2)
+        let e = F.engine(AppleServices.rules(createdAt: F.t0) + AppleServices.iCloudRules(createdAt: F.t0),
+                         groups: [Self.group, iCloud], mode: .alert)
+        for host in ["courier.push.apple.com", "bag.itunes.apple", "is1-ssl.mzstatic.com"] {
+            #expect(e.evaluate(F.req(Self.apsd, host: host)).action == .allow)
+        }
+        #expect(e.evaluate(F.req(Self.curl, host: "p1.icloud.com", port: 443)).action == .allow)
+        #expect(e.evaluate(F.req(Self.curl, host: "p1.icloud.com", port: 80)).action == .ask)
+        #expect(e.evaluate(F.req(Self.apsd, host: "example.com")).action == .ask)
+        #expect(e.evaluate(F.req(Self.apsd, host: "notapple.com")).action == .ask)
+        let resolver = Self.apple("/usr/sbin/mDNSResponder")
+        #expect(e.evaluate(F.req(resolver, host: nil, ip: "192.168.1.1", port: 53)).action == .allow)
+        #expect(e.evaluate(F.req(resolver, host: nil, ip: "203.0.113.9", port: 443)).action == .ask)
+    }
+
+    @Test func onlyTheShippedLegacyRuleIsRecognised() {
+        #expect(AppleServices.isUntouchedLegacyRule(Self.rule))
+        var narrowed = Self.rule; narrowed.condition.server = .domain("icloud.com")
+        var off = Self.rule; off.isEnabled = false
+        #expect(!AppleServices.isUntouchedLegacyRule(narrowed) && !AppleServices.isUntouchedLegacyRule(off))
     }
 }

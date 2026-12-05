@@ -233,7 +233,7 @@ extension AppModel {
 
     // MARK: - Apple Services
 
-    /// True when the built-in Apple Services group, or any rule for Apple services, exists.
+    /// True when a built-in Apple Services group, or any rule for Apple services, exists.
     public var hasAppleServices: Bool {
         groups.contains { $0.id == AppleServices.groupID } || rules.contains { $0.condition.app == .appleServices }
     }
@@ -252,16 +252,57 @@ extension AppModel {
     }
 
     func insertAppleServices() {
-        let g = AppleServices.group(sortOrder: (groups.map(\.sortOrder).max() ?? -1) + 1)
-        let r = AppleServices.rule(createdAt: clock())
-        groups.append(g)
-        rules.append(r)
-        persist(.groups([g])); persist(.rules([r]))
-        for i in profiles.indices {
-            profiles[i].enabledGroupIDs.insert(g.id)
+        let now = clock()
+        let next = (groups.map(\.sortOrder).max() ?? -1) + 1
+        add(AppleServices.group(sortOrder: next), rules: AppleServices.rules(createdAt: now), enabledIn: Set(profiles.map(\.id)))
+        insertAppleICloud(isEnabled: true, enabledIn: Set(profiles.map(\.id)), createdAt: now)
+        persist(.setting(StoreKey.appleServicesOffered, "1"))
+    }
+
+    /// Replaces the earlier "every background service to any server" rule with the domain rules, where the user
+    /// left it as shipped. The new groups are on wherever the old one was.
+    func replaceLegacyAppleServices() {
+        guard let legacy = rules.first(where: AppleServices.isUntouchedLegacyRule),
+              let old = group(id: legacy.groupID) else { return }
+        let enabledIn = Set(profiles.filter { $0.enabledGroupIDs.contains(old.id) }.map(\.id))
+        let now = clock()
+        rules.removeAll { $0.id == legacy.id }
+        if selectedRuleID == legacy.id { selectedRuleID = nil }
+        persist(.deleteRules([legacy.id]))
+        add(old, rules: AppleServices.rules(createdAt: now), enabledIn: [])
+        insertAppleICloud(isEnabled: old.isEnabled, enabledIn: enabledIn, createdAt: now)
+    }
+
+    /// Reuses a group the user already named "Apple iCloud".
+    private func insertAppleICloud(isEnabled: Bool, enabledIn: Set<UUID>, createdAt: Date) {
+        let existing = groups.first { $0.id == AppleServices.iCloudGroupID || $0.name == AppleServices.iCloudGroupName }
+        var new = AppleServices.iCloudGroup(sortOrder: (groups.map(\.sortOrder).max() ?? -1) + 1)
+        new.isEnabled = isEnabled
+        add(existing ?? new, rules: AppleServices.iCloudRules(createdAt: createdAt), enabledIn: existing == nil ? enabledIn : [])
+    }
+
+    /// Adds `group` if it is missing and every rule it does not already hold.
+    private func add(_ group: RuleGroup, rules new: [Rule], enabledIn profileIDs: Set<UUID>) {
+        if !groups.contains(where: { $0.id == group.id }) {
+            groups.append(group)
+            persist(.groups([group]))
+        }
+        let held = rules.filter { $0.groupID == group.id }
+        var next = (held.map(\.sortOrder).max() ?? -1) + 1
+        let missing = new.compactMap { rule -> Rule? in
+            guard !held.contains(where: { $0.condition == rule.condition }) else { return nil }
+            var rule = rule
+            rule.groupID = group.id
+            rule.sortOrder = next
+            next += 1
+            return rule
+        }
+        rules.append(contentsOf: missing)
+        persist(.rules(missing))
+        for i in profiles.indices where profileIDs.contains(profiles[i].id) {
+            profiles[i].enabledGroupIDs.insert(group.id)
             persist(.profiles([profiles[i]]))
         }
-        persist(.setting(StoreKey.appleServicesOffered, "1"))
     }
 
     public func setGroupEnabled(_ id: UUID, _ enabled: Bool) {

@@ -1,7 +1,10 @@
 import Foundation
 
-/// The background services that are part of macOS (iCloud, push notifications, time, software update, Bonjour…) and
-/// the built-in "Apple Services" rule group that allows them, so a new user is not asked about every one of them.
+/// The built-in "Apple Services" and "Apple iCloud" rule groups, and the matcher for macOS background services.
+///
+/// The groups allow Apple's own domains for any app, plus DNS for the system resolver, so a new user is not asked
+/// about every system connection. The matcher (`contains`) is not part of them: it covers any server, so it is only
+/// used by rules a user writes.
 ///
 /// A process counts when its code signature validates as Apple system software and its executable lives in a system
 /// location that holds daemons, agents and frameworks. Left out on purpose:
@@ -18,7 +21,7 @@ import Foundation
 /// Those still follow the operating mode like any other software.
 public enum AppleServices {
     public static let groupID = UUID(uuidString: "A99E5E7C-0000-4000-8000-0000000A991E")!
-    public static let ruleID = UUID(uuidString: "A99E5E7C-0001-4000-8000-0000000A991E")!
+    public static let legacyRuleID = UUID(uuidString: "A99E5E7C-0001-4000-8000-0000000A991E")!
     public static let groupName = "Apple Services"
     public static let title = "Apple services"
 
@@ -42,14 +45,63 @@ public enum AppleServices {
         return !excludedExecutables.contains(String(name)) && !excludedFragments.contains(where: path.contains)
     }
 
+    public static let iCloudGroupID = UUID(uuidString: "A99E5E7C-0000-4000-8000-0000000A991F")!
+    public static let iCloudGroupName = "Apple iCloud"
+    public static let dnsRuleID = UUID(uuidString: "A99E5E7C-0002-4000-8000-000000000000")!
+    public static let domains = ["apple", "apple-cloudkit.com", "apple-mapkit.com", "apple.com", "apple.news",
+                                 "cdn-apple.com", "mzstatic.com"]
+    public static let iCloudDomains = ["icloud-content.com", "icloud.com"]
+    static let systemResolverPath = "/usr/sbin/mDNSResponder"
+
     public static func group(sortOrder: Int) -> RuleGroup {
         RuleGroup(id: groupID, name: groupName, color: .gray, sortOrder: sortOrder)
     }
 
-    public static func rule(createdAt: Date) -> Rule {
-        Rule(id: ruleID,
+    public static func iCloudGroup(sortOrder: Int) -> RuleGroup {
+        RuleGroup(id: iCloudGroupID, name: iCloudGroupName, color: .gray, sortOrder: sortOrder)
+    }
+
+    /// Any app to each Apple domain, and the system resolver on port 53.
+    public static func rules(createdAt: Date) -> [Rule] {
+        let allowed = domains.enumerated().map { index, domain in
+            domainRule(domain, id: ruleID(2, index + 1), port: .any, groupID: groupID, sortOrder: index, createdAt: createdAt)
+        }
+        let resolver = AppRef(name: "mDNSResponder", path: systemResolverPath, identifyBy: .path)
+        let dns = Rule(id: dnsRuleID, action: .allow,
+                       condition: RuleCondition(app: .app(resolver), server: .any, port: .single(53), direction: .outgoing),
+                       createdAt: createdAt, groupID: groupID, sortOrder: domains.count)
+        return allowed + [dns]
+    }
+
+    public static func iCloudRules(createdAt: Date) -> [Rule] {
+        iCloudDomains.enumerated().map { index, domain in
+            domainRule(domain, id: ruleID(3, index + 1), port: .single(443), groupID: iCloudGroupID, sortOrder: index,
+                       createdAt: createdAt)
+        }
+    }
+
+    /// The single rule earlier versions put in the group: every background service to any server.
+    public static func legacyRule(createdAt: Date) -> Rule {
+        Rule(id: legacyRuleID,
              notes: "Background services that are part of macOS, such as iCloud, push notifications, time and software update. Apps you open, web content and command line tools are not included.",
              action: .allow, condition: RuleCondition(app: .appleServices, server: .any, port: .any, transport: .any, direction: .outgoing),
              createdAt: createdAt, groupID: groupID)
+    }
+
+    /// True for the earlier built-in rule as it was shipped and still switched on. An edited or disabled one is the user's.
+    public static func isUntouchedLegacyRule(_ rule: Rule) -> Bool {
+        let shipped = legacyRule(createdAt: rule.createdAt)
+        return rule.id == shipped.id && rule.condition == shipped.condition && rule.action == shipped.action
+            && rule.isEnabled && !rule.isPriority && rule.lifetime == shipped.lifetime
+    }
+
+    private static func ruleID(_ set: Int, _ index: Int) -> UUID {
+        UUID(uuidString: String(format: "A99E5E7C-%04X-4000-8000-%012X", set, index))!
+    }
+
+    private static func domainRule(_ domain: String, id: UUID, port: PortMatcher, groupID: UUID, sortOrder: Int,
+                                   createdAt: Date) -> Rule {
+        Rule(id: id, action: .allow, condition: RuleCondition(server: .domain(domain), port: port, direction: .outgoing),
+             createdAt: createdAt, groupID: groupID, sortOrder: sortOrder)
     }
 }

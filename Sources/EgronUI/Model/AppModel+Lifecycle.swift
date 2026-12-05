@@ -155,6 +155,7 @@ extension AppModel {
                 canaryMonitor = TripwireMonitor.decodeFromJSON(Data(raw.utf8))
             }
             bootstrapDefaults(freshInstall: freshInstall)
+            replaceLegacyAppleServices()
             if !freshInstall, !hasAppleServices, try await store.setting(StoreKey.appleServicesOffered) == nil { appleServicesOfferPending = true }
             // New installs are asked too: the list is never turned on without an answer.
             if !hasTrackerList, !trackerCatalog.isEmpty,
@@ -174,7 +175,7 @@ extension AppModel {
         syncControlServer()
     }
 
-    /// `freshInstall` also turns on the built-in Apple Services group. It is false when loading failed, so a
+    /// `freshInstall` also turns on the built-in Apple groups. It is false when loading failed, so a
     /// store that could not be read never counts as a new install.
     func bootstrapDefaults(freshInstall: Bool = false) {
         if groups.isEmpty {

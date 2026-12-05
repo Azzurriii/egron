@@ -72,10 +72,17 @@ anything in an `Applications` folder (Safari, Mail, Messages, their widgets), `/
 interpreters), Safari's cryptex (`Cryptexes/App`), WebKit's networking process (it carries web traffic for every app),
 `nsurlsessiond` (it runs background transfers for any app) and `/Library/Developer` (Simulator runtimes). An ad hoc or unsigned binary at a system path never matches.
 
-New installs get a built-in group **Apple Services** (fixed id `AppleServices.groupID`) with one rule,
-`Allow Apple services → any server`, outgoing only, enabled in every profile. It is an ordinary group and rule: it can be turned off,
-deleted, or edited to narrow it. Existing users are asked once (`StoreKey.appleServicesOffered`); a load that failed never counts as a new install.
-Because the rule names no server, any blocklist entry and any user rule naming a server or a specific app is more specific and wins.
+The matcher covers any server, so no built-in rule uses it; it is there for rules a user writes.
+
+New installs get two built-in groups, enabled in every profile, with outgoing Allow rules:
+- **Apple Services** (`AppleServices.groupID`): any app → `apple`, `apple-cloudkit.com`, `apple-mapkit.com`, `apple.com`,
+  `apple.news`, `cdn-apple.com`, `mzstatic.com`; and `/usr/sbin/mDNSResponder` → any server on port 53.
+- **Apple iCloud** (`AppleServices.iCloudGroupID`): any app → `icloud.com`, `icloud-content.com` on port 443.
+
+They are ordinary groups and rules: they can be turned off, deleted or edited. Existing users without them are asked once
+(`StoreKey.appleServicesOffered`); a load that failed never counts as a new install. Earlier versions shipped one rule,
+`Allow Apple services → any server`. If it is still switched on and unchanged, it is replaced at start by the rules above
+(a group already named "Apple iCloud" is reused). A priority rule, or a more specific rule, overrides these as usual.
 
 ## 5. Pause
 While protection is paused (`FilterPause` in the configuration), every connection is allowed with `Verdict.Source.paused` and still
