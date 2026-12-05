@@ -14,6 +14,34 @@ import EgronCore
                                                                     mode: .alert, paused: false, locked: locked, blocked: blocked))
     }
 
+    @Test func historyIsRecordedOnlyWhileAGraphIsDrawnAndKeepsThirtySeconds() {
+        let m = AppModel.preview
+        m.settings.menuBarItem = MenuBarItemStyle(speed: true)
+        m.secondTick(1)
+        #expect(m.speedHistory.isEmpty, "the numbers alone need no history")
+
+        m.settings.menuBarItem.graph = .bars
+        for n in 0..<40 {
+            m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: UInt64(n), bytesOut: 1))
+            m.secondTick(n)
+        }
+        #expect(m.speedHistory.count == MenuBarItemImage.historyLength)
+        #expect(m.speedHistory.last?.received == m.liveInRate)
+
+        m.settings.menuBarItem.graph = .none
+        m.secondTick(41)
+        #expect(m.speedHistory.isEmpty)
+    }
+
+    @Test func ratesDropToZeroWhenTrafficStops() {
+        let m = AppModel.preview
+        m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 4_000, bytesOut: 100))
+        m.secondTick(1)
+        #expect(m.liveInRate > 0 && m.liveOutRate > 0)
+        m.secondTick(2)
+        #expect(m.liveInRate == 0 && m.liveOutRate == 0)
+    }
+
     @Test func plainStyleKeepsTheTemplateMark() {
         #expect(image(MenuBarItemStyle()) == nil)
         #expect(image(MenuBarItemStyle(), locked: true) != nil)
