@@ -2,6 +2,7 @@ import Foundation
 @preconcurrency import NetworkExtension
 import SystemExtensions
 import EgronCore
+import EgronUI
 import os
 
 /// Activates the content-filter system extension, enables its filter configuration and talks to it over XPC.
@@ -27,6 +28,14 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     private var activated = false
     private var wantsEnabled = true
     private var lastConfiguration: FilterConfiguration?
+    private var countryDatabase: URL?
+    private var dnsSettings: DNSProxySettings?
+    private var reportDNS: (@Sendable (DNSProxyState) -> Void)?
+    private var isRegistered = false
+    private var watch = ConfigurationWatch()
+    private var heartbeat: DispatchSourceTimer?
+    private var reportHealth: (@Sendable (ExtensionHealth) -> Void)?
+    private static let heartbeatInterval: TimeInterval = 30
     /// Which blocklist contents the extension was sent on the current connection.
     private var shipping = BlocklistShipping()
     private var reconnectDelay: TimeInterval = 1
@@ -101,6 +110,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     private func sendConfiguration(retrying: Bool = true) {
         guard let configuration = lastConfiguration, let provider = proxy() else { return }
         guard let data = FilterIPC.encode(shipping.update(for: configuration)) else { return }
+        watch.sent(data, at: Date())
         provider.apply(configuration: data) { [weak self, log] accepted in
             guard !accepted, let backend = self else { return }
             guard retrying else {
@@ -115,6 +125,59 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         }
     }
 
+    // MARK: - Health
+
+    func observeHealth(_ report: @escaping @Sendable (ExtensionHealth) -> Void) {
+        queue.async {
+            self.reportHealth = report
+            report(self.watch.health)
+        }
+    }
+
+    /// Sends the rules and lists again, and checks in at once.
+    func resync() {
+        queue.async {
+            self.shipping.reset()
+            self.sendConfiguration()
+            self.beat()
+        }
+    }
+
+    /// Call on `queue`.
+    private func startHeartbeat() {
+        heartbeat?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 2, repeating: Self.heartbeatInterval)
+        timer.setEventHandler { [weak self] in self?.beat() }
+        timer.resume()
+        heartbeat = timer
+    }
+
+    /// Call on `queue`.
+    private func beat() {
+        guard isRegistered, let provider = proxy() else { return }
+        provider.configurationDigest { [weak self] digest in
+            guard let backend = self else { return }
+            backend.queue.async {
+                guard backend.isRegistered else { return }
+                if backend.watch.heard(digest: digest, at: Date()) {
+                    backend.shipping.reset()
+                    backend.sendConfiguration()
+                }
+                backend.reportHealth?(backend.watch.health)
+            }
+        }
+    }
+
+    /// Call on `queue`.
+    private func stopHeartbeat() {
+        heartbeat?.cancel()
+        heartbeat = nil
+        isRegistered = false
+        watch.lost()
+        reportHealth?(watch.health)
+    }
+
     func setEnabled(_ enabled: Bool) async {
         queue.async {
             self.wantsEnabled = enabled
@@ -126,6 +189,82 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
 
     func resolve(alert: PendingAlert, decision: AlertDecision) async {
         queue.async { self.proxy()?.resolve(alertID: alert.id.uuidString, allow: decision.action == .allow, origin: decision.origin.rawValue) }
+    }
+
+    /// The database location rules are evaluated with; sent to the filter whenever its copy differs.
+    func setCountryDatabase(_ url: URL?) {
+        queue.async {
+            self.countryDatabase = url
+            self.sendCountryDatabase()
+        }
+    }
+
+    /// Call on `queue`.
+    private func sendCountryDatabase() {
+        guard let url = countryDatabase, let provider = proxy() else { return }
+        provider.countryDatabaseEpoch { [weak self, log] epoch in
+            guard let backend = self else { return }
+            backend.queue.async {
+                guard let build = try? MMDBReader(url: url).metadata.buildEpoch,
+                      CountryDatabaseStore.shouldSend(appBuild: build, filterEpoch: epoch),
+                      let data = try? Data(contentsOf: url), let provider = backend.proxy() else { return }
+                provider.updateCountryDatabase(data) { accepted in
+                    if !accepted { log.error("the filter extension rejected the country database") }
+                }
+            }
+        }
+    }
+
+    // MARK: - DNS proxy
+
+    /// DNS protection as the user set it, nil when off. The state of the system's DNS proxy comes back in `report`.
+    func setDNSProxy(_ settings: DNSProxySettings?, report: @escaping @Sendable (DNSProxyState) -> Void) {
+        queue.async {
+            self.dnsSettings = settings
+            self.reportDNS = report
+            self.syncDNSProxy()
+        }
+    }
+
+    /// Call on `queue`. Does nothing until the extension answers, so a launch does not switch a working proxy off.
+    private func syncDNSProxy() {
+        guard isRegistered, let report = reportDNS else { return }
+        guard wantsEnabled, let data = dnsSettings?.encoded(), let provider = proxy() else {
+            configureDNSProxy(enabled: false, report: report)
+            return
+        }
+        provider.updateDNSProxy(data) { [weak self] accepted in
+            guard let backend = self else { return }
+            backend.queue.async {
+                if accepted { backend.configureDNSProxy(enabled: true, report: report) }
+                else { report(.failed("the filter rejected the settings")) }
+            }
+        }
+    }
+
+    private func configureDNSProxy(enabled: Bool, report: @escaping @Sendable (DNSProxyState) -> Void) {
+        let manager = NEDNSProxyManager.shared()
+        manager.loadFromPreferences { [log] error in
+            if let error { report(.failed(error.localizedDescription)); return }
+            if enabled {
+                let configuration = NEDNSProxyProviderProtocol()
+                configuration.providerBundleIdentifier = FilterIPC.extensionBundleID
+                manager.providerProtocol = configuration
+                manager.localizedDescription = "Egron"
+            } else if !manager.isEnabled {
+                report(.inactive)
+                return
+            }
+            manager.isEnabled = enabled
+            manager.saveToPreferences { error in
+                if let error {
+                    log.error("the DNS proxy was not saved: \(error.localizedDescription, privacy: .public)")
+                    report(.failed(error.localizedDescription))
+                } else {
+                    report(enabled ? .active : .inactive)
+                }
+            }
+        }
     }
 
     // MARK: - System extension activation
@@ -174,6 +313,9 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
                     if enabled {
                         self.connect()
                     } else {
+                        // A paused Egron leaves DNS alone as well.
+                        if let report = self.reportDNS { self.configureDNSProxy(enabled: false, report: report) }
+                        self.stopHeartbeat()
                         // The system stops the extension when its filter is disabled.
                         self.connection?.invalidate()
                         self.connection = nil
@@ -222,6 +364,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     private func connectionLost(_ token: ObjectIdentifier) {
         guard let current = connection, ObjectIdentifier(current) == token else { return }
         connection = nil
+        stopHeartbeat()
         guard started, wantsEnabled else { return }
         status.yield(.unavailable(reason: "Lost contact with the filter extension; reconnecting"))
         let delay = reconnectDelay
@@ -238,6 +381,10 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         shipping.reset()
         sendConfiguration()
         proxy()?.setEnabled(wantsEnabled) { _ in }
+        sendCountryDatabase()
+        isRegistered = true
+        syncDNSProxy()
+        startHeartbeat()
         status.yield(wantsEnabled ? .active : .off)
     }
 
@@ -303,6 +450,7 @@ actor FailoverBackend: FilterBackend {
             Task { for await s in fallback.statusStream { self.fallbackStatus(s) } },
             Task { for await e in fallback.connectionEvents { self.forward(e, fromPrimary: false) } },
             Task { for await t in fallback.trafficSamples { self.forward(t, fromPrimary: false) } },
+            Task { for await a in fallback.pendingAlerts { self.forwardFallback(a) } },
         ]
         await startFallback()
         await primary.start()
@@ -351,4 +499,6 @@ actor FailoverBackend: FilterBackend {
     private func forward(_ e: ConnectionEvent, fromPrimary: Bool) { if fromPrimary == usingPrimary { events.yield(e) } }
     private func forward(_ t: TrafficSampleEvent, fromPrimary: Bool) { if fromPrimary == usingPrimary { traffic.yield(t) } }
     private func forward(_ a: PendingAlert) { alerts.yield(a) }
+    /// The observer prompts for connections no rule settles; only while it is the backend in use.
+    private func forwardFallback(_ a: PendingAlert) { if !usingPrimary { alerts.yield(a) } }
 }
