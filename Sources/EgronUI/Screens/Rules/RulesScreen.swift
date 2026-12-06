@@ -21,6 +21,11 @@ struct RulesScreen: View {
     /// Collapsed application blocks, stored as JSON because the keys contain file paths.
     @AppStorage("egron.rules.collapsedApps") private var collapsedAppsJSON = ""
 
+    /// Applications the user moved, first to last, stored as JSON like the collapsed blocks.
+    @AppStorage("egron.rules.appOrder") var appOrderJSON = ""
+    /// Rules shown apart from their application's block, by rule id, stored the same way.
+    @AppStorage("egron.rules.splitRows") var splitRowsJSON = ""
+
     var collapsedApps: Set<String> {
         get { Set((try? JSONDecoder().decode([String].self, from: Data(collapsedAppsJSON.utf8))) ?? []) }
         nonmutating set {
@@ -95,9 +100,9 @@ struct RulesScreen: View {
             // A search opens every block and separator, so matches stay visible.
             if showsSeparators {
                 rows = RuleRow.sectioned(rows, separators: model.ruleSeparators, byApplication: groupByApp, collapsedApps: collapsedApps,
-                                         searching: !query.isEmpty, filtered: actionFilter != .all || quickFilter != .none)
+                                         searching: !query.isEmpty, filtered: actionFilter != .all || quickFilter != .none, appOrder: appOrder, split: splitRows)
             } else {
-                rows = RuleRow.grouped(byApplication: rows, collapsed: query.isEmpty ? collapsedApps : [])
+                rows = RuleRow.grouped(byApplication: rows, collapsed: query.isEmpty ? collapsedApps : [], order: appOrder, split: splitRows)
             }
         }
         return rows

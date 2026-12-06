@@ -8,7 +8,7 @@ extension RulesScreen {
     /// Selects a rule and makes sure the table shows it (clears filters that would hide it).
     func reveal(_ id: UUID) {
         guard let rule = model.rule(id: id) else { return }
-        let application = AppBlock.key(for: rule.condition.app)
+        let application = blockKey(of: rule)
         if var separator = model.ruleSeparators.holder(of: id, group: rule.groupID) {
             if separator.isCollapsed { separator.isCollapsed = false; model.updateSeparator(separator) }
             collapsedApps.remove("\(separator.id.uuidString)/\(application)")

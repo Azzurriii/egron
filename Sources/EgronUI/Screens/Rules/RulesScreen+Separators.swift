@@ -14,10 +14,11 @@ extension RuleRow {
     /// Each separator followed by its members, then everything that is in none. Grouping by application, when on,
     /// happens inside each section.
     static func sectioned(_ rows: [RuleRow], separators: [RuleSeparator], byApplication: Bool, collapsedApps: Set<String>,
-                          searching: Bool, filtered: Bool) -> [RuleRow] {
+                          searching: Bool, filtered: Bool, appOrder: [String] = [],
+                          split: [UUID: String] = [:]) -> [RuleRow] {
         func arranged(_ members: [RuleRow], prefix: String) -> [RuleRow] {
             guard byApplication else { return members }
-            return grouped(byApplication: members, collapsed: searching ? [] : collapsedApps, keyPrefix: prefix)
+            return grouped(byApplication: members, collapsed: searching ? [] : collapsedApps, keyPrefix: prefix, order: appOrder, split: split)
         }
         let holder = { (row: RuleRow) in separators.holder(of: row.id, group: row.isBlocklist ? nil : row.rule.groupID)?.id }
         func section(_ separator: RuleSeparator) -> [RuleRow] {
@@ -157,7 +158,7 @@ extension RulesScreen {
         let sections = offersSeparators ? model.ruleSeparators : []
         collapsedApps = Set(model.rules.map { rule in
             let prefix = sections.holder(of: rule.id, group: rule.groupID).map { "\($0.id.uuidString)/" } ?? ""
-            return prefix + AppBlock.key(for: rule.condition.app)
+            return prefix + blockKey(of: rule)
         })
     }
 
@@ -193,9 +194,16 @@ extension RulesScreen {
     /// A drop between rows. Landing in another section only changes the section: the rule keeps its group and
     /// order. Within the unsectioned rows, dragging reorders as before.
     func dropOnList(at offset: Int, payloads: [String], rows: [RuleRow]) {
-        guard showsSeparators else { return dropOnTable(at: offset, payloads: payloads, rows: rows) }
+        // A whole block only moves between separators; dropped among rules it would change their rule groups.
+        let isBlock = RuleDrag.isBlock(payloads)
+        guard showsSeparators else {
+            if moveApplication(of: RuleDrag.ids(from: payloads), to: offset, rows: rows) { return }
+            if !isBlock { dropOnTable(at: offset, payloads: payloads, rows: rows) }
+            return
+        }
         let ids = RuleDrag.ids(from: payloads)
         guard !ids.isEmpty else { return }
+        if moveApplication(of: ids, to: offset, rows: rows) { return }
         let isPlain = { (row: RuleRow) in row.separator == nil && row.separatorID == nil }
         if let moved = ids.first(where: { id in model.ruleSeparators.contains { $0.id == id } }) {
             guard offset < rows.count else { return model.moveSeparatorToEnd(moved, bottom: true) }
@@ -212,7 +220,7 @@ extension RulesScreen {
         let current = Set(ids.map { id in model.ruleSeparators.holder(of: id, group: model.rule(id: id)?.groupID)?.id })
         if current != [target] {
             model.assign(ids, toSeparator: target)
-        } else if target == nil {
+        } else if target == nil, !isBlock {
             dropOnTable(at: rows.prefix(offset).filter(isPlain).count, payloads: payloads, rows: rows.filter(isPlain))
         }
     }

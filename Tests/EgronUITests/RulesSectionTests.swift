@@ -28,6 +28,33 @@ import Testing
         #expect(grouped.map { $0.group?.isFirst } == [true, true, true, false])
     }
 
+    @Test func anApplicationWithOneRuleIsAnOrdinaryRow() {
+        let key = AppBlock.key(for: .app(appRef("com.a")))
+        let grouped = RuleRow.grouped(byApplication: [row(.app(appRef("com.a")), name: "Alpha", rule: "a1")], collapsed: [key])
+        #expect(grouped.map(\.rule.name) == ["a1"] && grouped[0].group?.isSingle == true && grouped[0].group?.isShaded == false)
+    }
+
+    @Test func placedApplicationsComeFirstInTheirOrder() {
+        let rows = [row(.any, name: "Any app", rule: "x"), row(.app(appRef("com.a")), name: "Alpha", rule: "a"),
+                    row(.app(appRef("com.s")), name: "Steam", rule: "s")]
+        let grouped = RuleRow.grouped(byApplication: rows, order: [AppBlock.key(for: .app(appRef("com.s")))])
+        #expect(grouped.map(\.rule.name) == ["s", "x", "a"])
+    }
+
+    @Test func rulesSetApartFormTheirOwnBlockThatCanBePlaced() {
+        let rows = [row(.app(appRef("com.a")), name: "Apple", rule: "apple"), row(.app(appRef("com.a")), name: "Apple", rule: "apple.com"),
+                    row(.app(appRef("com.a")), name: "Apple", rule: "icloud"), row(.app(appRef("com.m")), name: "mDNSResponder", rule: "dns")]
+        let split = [rows[2].id: "split:icloud"]
+        let grouped = RuleRow.grouped(byApplication: rows, order: [AppBlock.key(for: .app(appRef("com.a"))), AppBlock.key(for: .app(appRef("com.m"))), "split:icloud"], split: split)
+        #expect(grouped.map(\.rule.name) == ["apple", "apple.com", "dns", "icloud"])
+    }
+
+    @Test func aBlockIsDraggedWithAllItsRules() {
+        let ids = [UUID(), UUID()]
+        #expect(RuleDrag.ids(from: [RuleDrag.payload(ids)]) == ids && RuleDrag.isBlock([RuleDrag.payload(ids)]))
+        #expect(!RuleDrag.isBlock([RuleDrag.payload(ids[0])]))
+    }
+
     @Test func aCollapsedBlockIsOneRowThatIsNotOneOfItsRules() {
         let rows = [row(.app(appRef("com.a")), name: "Alpha", rule: "a1"), row(.app(appRef("com.a")), name: "Alpha", rule: "a2")]
         let key = AppBlock.key(for: .app(appRef("com.a")))

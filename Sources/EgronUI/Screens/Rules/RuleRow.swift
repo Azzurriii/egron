@@ -127,7 +127,7 @@ extension AppModel {
         return ordered.map { r in
             let g = byID[r.groupID]
             return RuleRow(rule: r, groupName: g?.name ?? "No group", groupColor: g?.color ?? .gray, groupIsEnabled: g?.isEnabled ?? false,
-                           appName: RuleText.appName(r.condition.app, appGroups: appGroups),
+                           appName: r.isNamedForAnyApp ? r.name : RuleText.appName(r.condition.app, appGroups: appGroups),
                            serverText: r.condition.server.phrase, portText: RuleText.port(r.condition),
                            lifetimeText: r.lifetime.title, suggestion: suggestions[r.id],
                            traffic: traffic[r.id], isSuspended: ruleSeparators.holder(of: r.id, group: r.groupID)?.isActive == false)
@@ -185,6 +185,8 @@ struct AppBlock: Hashable {
     var isLast = true
     /// Every other block has a background, so one application's rules read as one piece.
     var isShaded = false
+    /// An application with one rule is an ordinary row, not a block to open and close.
+    var isSingle = false
     /// The program inside the application the rule is for, when that is not its main program.
     var via: String?
     var key: String
@@ -192,6 +194,11 @@ struct AppBlock: Hashable {
     var hidden: Int?
     /// The rules a collapsed block stands for.
     var hiddenIDs: [UUID]? = nil
+
+    /// A named rule for any app is listed under its own name, so it is not part of the "Any app" block.
+    static func key(for rule: Rule) -> String {
+        rule.isNamedForAnyApp ? "rule:\(rule.id.uuidString)" : key(for: rule.condition.app)
+    }
 
     /// What a block stands for. A rule made for a program inside an application belongs to that application,
     /// whether it identifies it by signature or by path. A tool bundled with an application stays on its own.
@@ -216,28 +223,36 @@ struct AppBlock: Hashable {
 }
 
 extension RuleRow {
-    /// Orders rows as one block per application, by name, with rules that are not about one application first.
+    /// Orders rows as one block per application: those the user placed, then the rest by name, with rules that are not about
+    /// one application first.
     /// Inside a block rows keep their order. Blocklist pseudo-rows stay on top, untouched.
-    static func grouped(byApplication rows: [RuleRow], collapsed: Set<String> = [], keyPrefix: String = "") -> [RuleRow] {
+    static func grouped(byApplication rows: [RuleRow], collapsed: Set<String> = [], keyPrefix: String = "",
+                        order: [String] = [], split: [UUID: String] = [:]) -> [RuleRow] {
         let blocklists = rows.filter(\.isBlocklist)
-        let blocks = Dictionary(grouping: rows.filter { !$0.isBlocklist }) { AppBlock.key(for: $0.rule.condition.app) }
+        let blocks = Dictionary(grouping: rows.filter { !$0.isBlocklist }) { split[$0.id] ?? AppBlock.key(for: $0.rule) }
         let isSingleApp = { (row: RuleRow) in if case .app = row.rule.condition.app { true } else { false } }
         let ordered = blocks.sorted { a, b in
+            // Applications the user placed come first, in that order.
+            let (i, j) = (order.firstIndex(of: a.key) ?? order.count, order.firstIndex(of: b.key) ?? order.count)
+            if i != j { return i < j }
             let (x, y) = (a.value[0], b.value[0])
             if isSingleApp(x) != isSingleApp(y) { return !isSingleApp(x) }
             let names = x.appName.localizedCaseInsensitiveCompare(y.appName)
             return names == .orderedSame ? a.key < b.key : names == .orderedAscending
         }
-        return blocklists + ordered.enumerated().flatMap { position, block in
+        var blockCount = 0
+        return blocklists + ordered.flatMap { block -> [RuleRow] in
             let (application, members) = block
             // One application may have a block in several sections; each keeps its own identity and state.
             let key = keyPrefix + application
-            let isShaded = position.isMultiple(of: 2)
-            if collapsed.contains(key) { return [collapsedRow(members, key: key, isShaded: isShaded)] }
+            let isSingle = members.count == 1
+            if !isSingle { blockCount += 1 }
+            let isShaded = !isSingle && !blockCount.isMultiple(of: 2)
+            if !isSingle, collapsed.contains(key) { return [collapsedRow(members, key: key, isShaded: isShaded)] }
             return members.enumerated().map { index, row in
                 var row = row
                 row.group = AppBlock(isFirst: index == 0, isLast: index == members.count - 1, isShaded: isShaded,
-                                     via: AppBlock.via(for: row.rule.condition.app), key: key)
+                                     isSingle: isSingle, via: AppBlock.via(for: row.rule.condition.app), key: key)
                 return row
             }
         }
@@ -263,5 +278,11 @@ extension RuleRow {
         let hex = Array(fnv(0xcbf29ce484222325) + fnv(0x84222325cbf29ce4))
         let parts = [0..<8, 8..<12, 12..<16, 16..<20, 20..<32].map { String(hex[$0]) }
         return UUID(uuidString: parts.joined(separator: "-"))!
+    }
+}
+
+extension Rule {
+    var isNamedForAnyApp: Bool {
+        if case .any = condition.app { !name.trimmingCharacters(in: .whitespaces).isEmpty } else { false }
     }
 }

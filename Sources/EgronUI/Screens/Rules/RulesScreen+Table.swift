@@ -4,10 +4,13 @@ import EgronCore
 /// Drag payload for rules: a plain string so it stays inside the app (never a file or URL).
 enum RuleDrag {
     private static let prefix = "egron.rule:"
-    static func payload(_ id: UUID) -> String { prefix + id.uuidString }
+    static func payload(_ id: UUID) -> String { payload([id]) }
+    /// Several ids in one payload are a collapsed application block, dragged as a whole.
+    static func payload(_ ids: [UUID]) -> String { prefix + ids.map(\.uuidString).joined(separator: ",") }
     static func ids(from payloads: [String]) -> [UUID] {
-        payloads.compactMap { $0.hasPrefix(prefix) ? UUID(uuidString: String($0.dropFirst(prefix.count))) : nil }
+        payloads.filter { $0.hasPrefix(prefix) }.flatMap { $0.dropFirst(prefix.count).split(separator: ",").compactMap { UUID(uuidString: String($0)) } }
     }
+    static func isBlock(_ payloads: [String]) -> Bool { payloads.contains { $0.hasPrefix(prefix) && $0.contains(",") } }
 }
 
 extension RulesScreen {
@@ -122,7 +125,9 @@ extension RulesScreen {
                 .accessibilityLabel(row.appName)
         } else {
             HStack(spacing: Theme.Spacing.s) {
-                if let block = row.group {
+                if row.group?.isSingle == true {
+                    Color.clear.frame(width: 10, height: 1)
+                } else if let block = row.group {
                     Button { toggleBlock(block.key) } label: {
                         Image(systemName: block.hidden == nil ? "chevron.down" : "chevron.right")
                             .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
@@ -336,6 +341,8 @@ extension View {
         contextMenu(forSelectionType: UUID.self) { ids in
             screen.ruleMenu(for: ids)
                 screen.separatorMenu(for: ids, rows: rows)
+                screen.applicationOrderMenu(for: ids, rows: rows)
+                screen.splitMenu(for: ids, rows: rows)
         } primaryAction: { ids in
             if ids.count == 1, let separator = screen.model.ruleSeparators.first(where: { ids.contains($0.id) }) {
                 screen.toggleSeparator(separator)

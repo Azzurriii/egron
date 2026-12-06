@@ -67,6 +67,17 @@ import EgronCore
         #expect(rows[0].matches(search: "cert polska"))
     }
 
+    @Test func aNamedRuleForAnyAppIsListedUnderItsName() {
+        let m = AppModel.preview
+        let group = RuleGroup(name: "My Rules")
+        m.groups = [group]
+        m.rules = [Rule(name: "Block Telemetry", action: .deny, condition: RuleCondition(), groupID: group.id),
+                   Rule(action: .deny, condition: RuleCondition(port: .single(25)), groupID: group.id)]
+        let rows = RuleRow.grouped(byApplication: m.ruleRows(suggestions: [:]))
+        #expect(Set(rows.map(\.appName)) == ["Block Telemetry", "Any app"])
+        #expect(rows.allSatisfy { $0.group?.isSingle == true })
+    }
+
     @Test func membersFollowTheirSeparatorAndNothingAboutTheRuleChanges() {
         let (m, a, b) = Self.model()
         let s = m.addSeparator(name: "Blocklists", color: .red)
@@ -102,13 +113,15 @@ import EgronCore
     @Test func oneApplicationInTwoSectionsKeepsRowIdentitiesUnique() {
         let (m, a, _) = Self.model()
         let other = m.addRule(Rule(action: .deny, condition: RuleCondition(app: .app(T.slack.ref()), port: .single(80)), groupID: m.groups[0].id))!
+        let third = m.addRule(Rule(action: .deny, condition: RuleCondition(app: .app(T.slack.ref()), port: .single(81)), groupID: m.groups[0].id))!
+        let fourth = m.addRule(Rule(action: .deny, condition: RuleCondition(app: .app(T.slack.ref()), port: .single(82)), groupID: m.groups[0].id))!
         let s = m.addSeparator(name: "One", color: .blue)
-        m.assign([a.id], toSeparator: s.id)
+        m.assign([a.id, third.id], toSeparator: s.id)
         let keys = Set(Self.rows(m).compactMap(\.group?.key))
         let collapsed = Self.rows(m, collapsedApps: keys)
         #expect(Set(collapsed.map(\.id)).count == collapsed.count)
-        #expect(collapsed.first { $0.separatorID == s.id && $0.isCollapsed }?.group?.hiddenIDs == [a.id])
-        #expect(collapsed.contains { $0.group?.hiddenIDs == [other.id] })
+        #expect(collapsed.first { $0.separatorID == s.id && $0.isCollapsed }?.group?.hiddenIDs == [a.id, third.id])
+        #expect(collapsed.contains { $0.group?.hiddenIDs == [other.id, fourth.id] })
     }
 
     @Test func deletingASeparatorKeepsItsRulesAndOrderCanChange() {
