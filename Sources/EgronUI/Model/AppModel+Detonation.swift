@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import EgronCore
 
 /// What an analyzer said about a finding's capture.
@@ -25,12 +25,34 @@ extension AppModel {
             return
         }
         let analyzer = settings.detonationAnalyzerPath
-        handoffs[alert.id] = Handoff(capture: capture, isRunning: !analyzer.isEmpty)
+        // An app is opened with the file and has no output to wait for; a command-line tool is run and read.
+        let isTool = !analyzer.isEmpty && captureApp == nil
+        handoffs[alert.id] = Handoff(capture: capture, isRunning: isTool)
         auditLog?.append("capture", "\(alert.id) \(capture.lastPathComponent)")
-        guard !analyzer.isEmpty else { return }
+        if captureApp != nil { openCaptures([capture]) }
+        guard isTool else { return }
         let report = await Detonation.analyze(with: analyzer, capture: capture)
         handoffs[alert.id] = Handoff(capture: capture, report: report)
         auditLog?.append("analyzed", "\(alert.id) exit \(report.exitCode.map(String.init) ?? "none")")
+    }
+
+    /// The chosen program for captures, when it is an app.
+    var captureApp: URL? {
+        let url = URL(fileURLWithPath: settings.detonationAnalyzerPath)
+        return settings.detonationAnalyzerPath.hasPrefix("/") && url.pathExtension == "app" ? url : nil
+    }
+
+    /// Opens capture files in the chosen app, or in the Mac's default one when none is chosen.
+    func openCaptures(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        guard let app = captureApp else {
+            for url in urls { NSWorkspace.shared.open(url) }
+            return
+        }
+        Task {
+            do { _ = try await NSWorkspace.shared.open(urls, withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) }
+            catch { fail("Couldn’t open the capture in \(app.deletingPathExtension().lastPathComponent)", error.localizedDescription) }
+        }
     }
 
     /// Domains that enabled blocklists and blanket deny rules block with their subdomains, minus any an allow rule

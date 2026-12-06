@@ -87,13 +87,13 @@ enum PCAPExport {
         let alert = NSAlert()
         alert.messageText = "PCAP ready for \(host)"
         alert.informativeText = note
-        alert.addButton(withTitle: "Open in pcap analyzer")   // system default (Tracexy/Wireshark/WareHound)
+        alert.addButton(withTitle: "Open in pcap analyzer")   // the chosen app, else the system default
         alert.addButton(withTitle: "Reveal in Finder")
         alert.addButton(withTitle: "Analyze in Egron")
         alert.addButton(withTitle: "Done")
         switch alert.runModal() {
         case .alertFirstButtonReturn:
-            NSWorkspace.shared.open(url)
+            model.openCaptures([url])
         case .alertSecondButtonReturn:
             NSWorkspace.shared.activateFileViewerSelecting([url])
         case .alertThirdButtonReturn:

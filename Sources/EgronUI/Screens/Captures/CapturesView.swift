@@ -85,10 +85,10 @@ public struct CapturesView: View {
         }
         ToolbarItemGroup {
             Button("Open in Analyzer", systemImage: "arrow.up.forward.app") {
-                for record in chosen { NSWorkspace.shared.open(record.url) }
+                model.openCaptures(chosen.map(\.url))
             }
             .disabled(chosen.isEmpty)
-            .help("Open the file in the Mac's default app for captures, such as Wireshark")
+            .help("Open the file in your program for captures, or in the Mac's default app")
             Button("Reveal in Finder", systemImage: "folder") { reveal(chosen) }
                 .help("Show the file in Finder")
             Button("Copy Filter", systemImage: "doc.on.doc") { copy(single?.filter ?? "") }
@@ -122,14 +122,14 @@ public struct CapturesView: View {
         .contextMenu(forSelectionType: UUID.self) { ids in
             let records = center.records.filter { ids.contains($0.id) }
             if !records.isEmpty {
-                Button("Open in Analyzer") { for r in records { NSWorkspace.shared.open(r.url) } }
+                Button("Open in Analyzer") { model.openCaptures(records.map(\.url)) }
                 Button("Reveal in Finder") { reveal(records) }
                 if records.count == 1, !records[0].filter.isEmpty { Button("Copy Filter") { copy(records[0].filter) } }
                 Divider()
                 Button("Delete…", role: .destructive) { pendingDelete = ids }
             }
         } primaryAction: { ids in
-            for r in center.records where ids.contains(r.id) { NSWorkspace.shared.open(r.url) }
+            model.openCaptures(center.records.filter { ids.contains($0.id) }.map(\.url))
         }
         .overlay {
             if center.records.isEmpty { ContentUnavailableView("No Captures", systemImage: "waveform.badge.magnifyingglass") }
