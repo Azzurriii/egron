@@ -10,7 +10,7 @@ import EgronCore
         m.secondTick(1)
         #expect(m.speedHistory.isEmpty)
 
-        m.settings.showNetworkSpeed = true
+        m.settings.menuBarDisplay = .rates
         for n in 0..<40 {
             m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: UInt64(n), bytesOut: 1))
             m.secondTick(n)
@@ -18,7 +18,7 @@ import EgronCore
         #expect(m.speedHistory.count == MenuBarSpeedImage.historyLength)
         #expect(m.speedHistory.last?.received == m.liveInRate)
 
-        m.settings.showNetworkSpeed = false
+        m.settings.menuBarDisplay = .icon
         m.secondTick(41)
         #expect(m.speedHistory.isEmpty)
     }
@@ -38,11 +38,16 @@ import EgronCore
 
     @Test func settingIsOffByDefaultAndSurvivesEncoding() throws {
         var settings = AppSettings()
-        #expect(settings.showNetworkSpeed == false)
+        #expect(settings.menuBarDisplay == .icon)
 
-        settings.showNetworkSpeed = true
+        settings.menuBarDisplay = .rates
         let data = try JSONEncoder().encode(settings)
         let decoded = try JSONDecoder().decode(AppSettings.self, from: data)
-        #expect(decoded.showNetworkSpeed == true)
+        #expect(decoded.menuBarDisplay == .rates)
+    }
+
+    @Test func theEarlierSpeedSwitchBecomesTheRatesDisplay() throws {
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"showNetworkSpeed":true}"#.utf8))
+        #expect(decoded.menuBarDisplay == .rates)
     }
 }
