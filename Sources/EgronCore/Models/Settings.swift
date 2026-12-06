@@ -3,6 +3,8 @@ import Foundation
 /// User preferences, persisted as one JSON value in the store.
 public struct AppSettings: Sendable, Codable, Hashable {
     public var showMenuBarIcon: Bool = true
+    /// Show live download and upload rates next to the menu bar icon.
+    public var showNetworkSpeed: Bool = false
     /// Keep the Dock icon even with no window open. It also shows while a window is open, or the menu bar icon is hidden.
     public var showDockIcon: Bool = false
     public var launchAtLogin: Bool = false
@@ -29,7 +31,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case showMenuBarIcon, showDockIcon, launchAtLogin, showAlerts, playAlertSound, historyRetentionDays
+        case showMenuBarIcon, showNetworkSpeed, showDockIcon, launchAtLogin, showAlerts, playAlertSound, historyRetentionDays
         case switchProfilesAutomatically, showLocations, defaultAlertScope, defaultAlertRemember, resolveHostNames
         case allowIncomingFromLocalNetwork, updateCityDatabaseMonthly, homeLocationSource, pinnedHomeLocation
         case askBeforeQuitting
@@ -40,6 +42,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
         showMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? showMenuBarIcon
+        showNetworkSpeed = try c.decodeIfPresent(Bool.self, forKey: .showNetworkSpeed) ?? showNetworkSpeed
         showDockIcon = try c.decodeIfPresent(Bool.self, forKey: .showDockIcon) ?? showDockIcon
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? launchAtLogin
         showAlerts = try c.decodeIfPresent(Bool.self, forKey: .showAlerts) ?? showAlerts

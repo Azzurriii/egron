@@ -413,6 +413,12 @@ extension AppModel {
         if liveInRate != inRate { liveInRate = inRate }
         if liveOutRate != outRate { liveOutRate = outRate }
         if appRates != rates { appRates = rates }
+        if settings.showNetworkSpeed {
+            speedHistory.append(RatePoint(received: inRate, sent: outRate))
+            if speedHistory.count > MenuBarSpeedImage.historyLength { speedHistory.removeFirst() }
+        } else if !speedHistory.isEmpty {
+            speedHistory = []
+        }
         accumulatedIn = 0; accumulatedOut = 0; accumulatedByApp.removeAll(keepingCapacity: true)
         if !flowChanges.isEmpty { refreshConnections() }
         // Refresh traffic views when data arrived or the 10-second bucket rolled over.

@@ -63,8 +63,16 @@ public struct MenuBarIcon: View {
     private var isPaused: Bool { model.map { $0.pause != nil && $0.status.isFiltering } ?? false }
 
     public var body: some View {
-        Image(nsImage: Self.image(paused: isPaused))
-            .accessibilityLabel(isPaused ? "Egron, protection paused" : "Egron")
+        if let model, model.settings.showNetworkSpeed {
+            let paused = isPaused
+            Image(nsImage: MenuBarSpeedImage.image(history: model.speedHistory, received: model.liveInRate,
+                                                   sent: model.liveOutRate, mode: model.mode, paused: paused))
+                .accessibilityLabel(MenuBarSpeedImage.accessibilityText(received: model.liveInRate, sent: model.liveOutRate,
+                                                                        mode: model.mode, paused: paused))
+        } else {
+            Image(nsImage: Self.image(paused: isPaused))
+                .accessibilityLabel(isPaused ? "Egron, protection paused" : "Egron")
+        }
     }
 
     private static func image(paused: Bool) -> NSImage {
