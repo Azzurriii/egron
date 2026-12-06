@@ -26,6 +26,23 @@ struct EgronApp: App {
         }
         .defaultSize(width: 600, height: 580)
 
+        Window("Tidy Up", id: AppModel.tidyUpWindowID) {
+            TidyUpView().environment(model)
+        }
+        .defaultSize(width: 1040, height: 760)
+
+        Window("Packet Captures", id: AppModel.capturesWindowID) {
+            CapturesView().environment(model)
+        }
+        .defaultSize(width: 1120, height: 760)
+        .keyboardShortcut("p", modifiers: [.command, .shift])
+
+        Window("Connection Log", id: AppModel.logWindowID) {
+            LogsView().environment(model)
+        }
+        .defaultSize(width: 1240, height: 760)
+        .keyboardShortcut("l", modifiers: [.command, .shift])
+
         MenuBarExtra(isInserted: Binding(get: { model.settings.showMenuBarIcon }, set: { v in if v != model.settings.showMenuBarIcon { model.updateSettings { $0.showMenuBarIcon = v } } })) {
             MenuBarContent().environment(model)
         } label: {
@@ -41,16 +58,7 @@ struct EgronApp: App {
     }
 
     private func installWindowOpener() {
-        let open = openWindow
-        model.windowOpener = {
-            NSApp.activate(ignoringOtherApps: true)
-            if let w = NSApp.windows.first(where: { ($0.identifier?.rawValue ?? "").contains(AppRuntime.mainWindowID) && $0.canBecomeMain }) {
-                if w.isMiniaturized { w.deminiaturize(nil) }
-                w.makeKeyAndOrderFront(nil)
-            } else {
-                open(id: AppRuntime.mainWindowID)
-            }
-        }
+        model.installWindowOpener(openWindow)
     }
 }
 
@@ -117,6 +125,11 @@ struct EgronCommands: Commands {
             Button("Find") { model.searchFocusToken += 1 }.keyboardShortcut("f", modifiers: .command)
         }
         CommandGroup(after: .help) {
+            Button("Focus Egron") {
+                NSApp.activate(ignoringOtherApps: true)
+                model.windowOpener?()
+            }
+            .keyboardShortcut("n", modifiers: [.command, .control, .option])
             Button("What Was Blocked…") {
                 NSApp.activate(ignoringOtherApps: true)
                 openWindow(id: AppModel.whatWasBlockedWindowID)
