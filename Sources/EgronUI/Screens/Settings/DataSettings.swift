@@ -24,8 +24,11 @@ struct DataSettings: View {
                     Button("Reveal in Finder") { revealDataFolder() }
                 }
             }
+            ForwardingSection()
+            ManagementSection()
             Section("Monitoring") {
                 Toggle("Look up host names for addresses", isOn: model.setting(\.resolveHostNames))
+                Toggle("Update subscribed blocklists automatically", isOn: model.setting(\.autoUpdateBlocklists))
             }
             Section {
                 LabeledContent("\(model.rules.count) \(model.rules.count == 1 ? "rule" : "rules") in \(model.groups.count) \(model.groups.count == 1 ? "group" : "groups")") {
@@ -35,6 +38,7 @@ struct DataSettings: View {
                         Button("Import…") { if allowed(.rulesTransfer) { chooseImportFile() } }
                     }
                 }
+                Toggle("Mark rules created from alerts as unapproved", isOn: model.setting(\.markAutoRulesUnapproved))
             } header: {
                 Text("Rules")
             }
@@ -130,6 +134,98 @@ struct DataSettings: View {
             notice = SettingsNotice(title: "Import finished", message: text)
         } catch {
             notice = SettingsNotice(title: "Couldn’t import the rules", message: "Nothing was changed. \(error.localizedDescription)")
+        }
+    }
+}
+
+/// Where findings are sent, and the state of the audit log.
+private struct ForwardingSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var serverDraft: String?
+    @State private var check: AuditLog.Check?
+    @FocusState private var isEditing: Bool
+
+    var body: some View {
+        Section("Forwarding and Audit") {
+            TextField("Syslog server", text: Binding(get: { serverDraft ?? model.settings.syslogTarget }, set: { serverDraft = $0 }),
+                      prompt: Text("host:514"))
+                .focused($isEditing)
+                .onSubmit(commit)
+                .onChange(of: isEditing) { if !isEditing { commit() } }
+                .onDisappear(perform: commit)
+            Picker("Syslog format", selection: model.setting(\.syslogFormat)) {
+                ForEach(SyslogFormat.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            LabeledContent("Audit log") {
+                HStack(spacing: Theme.Spacing.s) {
+                    switch check {
+                    case .intact(let entries): Text("\(entries) entries, chain intact").foregroundStyle(Theme.allowed)
+                    case .broken(let entry): Text("Changed at entry \(entry)").foregroundStyle(Theme.attention)
+                    case nil: Text("Not verified").foregroundStyle(.secondary)
+                    }
+                    Button("Verify") { check = model.auditLog?.verify() }.disabled(model.auditLog == nil)
+                }
+            }
+        }
+    }
+
+    private func commit() {
+        guard let draft = serverDraft else { return }
+        serverDraft = nil
+        model.updateSettings(by: .user) { $0.syslogTarget = draft.trimmingCharacters(in: .whitespaces) }
+    }
+}
+
+/// `egronctl` access and configuration profile files.
+private struct ManagementSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var report: String?
+
+    var body: some View {
+        Section("Command Line and Profiles") {
+            Toggle("Allow egronctl to read and block", isOn: model.setting(\.commandLineEnabled))
+            LabeledContent("Configuration profile") {
+                HStack(spacing: Theme.Spacing.s) {
+                    Button("Export…", action: exportProfile)
+                    Button("Install from File…", action: installProfile)
+                }
+            }
+        }
+        .alert("Configuration Profile", isPresented: Binding(get: { report != nil }, set: { if !$0 { report = nil } })) {
+            Button("OK") { report = nil }
+        } message: {
+            Text(report ?? "")
+        }
+    }
+
+    private func exportProfile() {
+        let panel = NSSavePanel()
+        panel.title = "Export Configuration Profile"
+        panel.nameFieldStringValue = "Egron Policy.mobileconfig"
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try model.managementPolicy.profile().write(to: url, options: .atomic)
+        } catch {
+            report = error.localizedDescription
+        }
+    }
+
+    private func installProfile() {
+        let panel = NSOpenPanel()
+        panel.title = "Install a Configuration Profile"
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let read = try ManagementPolicy.read(Data(contentsOf: url))
+            Task {
+                let done = await model.applyPolicy(read.policy)
+                let skipped = read.ignored.isEmpty ? [] : ["Ignored: " + read.ignored.joined(separator: ", ")]
+                let lines = done + skipped
+                report = lines.isEmpty ? "Nothing to change" : lines.joined(separator: "\n")
+            }
+        } catch {
+            report = "This file is not an Egron configuration profile."
         }
     }
 }
