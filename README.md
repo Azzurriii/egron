@@ -41,7 +41,7 @@ The firewall is free: monitoring, alerts, rules, blocking and tracker protection
 - **Alerts**: in Alert mode, connections no rule covers are held until you allow or deny them (once, until the app quits, or permanently).
 - **Rules**: match by app, app group, host, domain, IP range, port, protocol, direction and interface. Precedence is deterministic: the most specific rule wins. See [docs/RULES.md](docs/RULES.md).
 - **Tidy Up**: finds redundant rules, rules that never match, and rules for apps that are no longer installed.
-- **Known Trackers**: a built-in list of analytics, advertising and crash reporting servers, on from the first run.
+- **Known Trackers**: a built-in list of analytics, advertising and crash reporting servers. Egron asks once whether to turn it on.
 - **Trackers report**: which apps contacted trackers and which companies run them, with one switch per app to block them.
 - **Blocklists**: subscribe to lists on the web (updated weekly) or import text files of domains, addresses and ranges, with per-entry exceptions.
 - **Profiles**: enable rule groups and blocklists per profile; switch automatically by Wi-Fi network.

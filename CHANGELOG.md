@@ -4,6 +4,10 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+### Changed
+
+- Known Trackers is off on a new install until you say yes to the question on first launch.
+
 ### Fixed
 
 - Grouping the Network Monitor by country no longer quits the app.
