@@ -24,7 +24,8 @@ extension AppModel {
     public func matchesSearch(_ c: Connection) -> Bool {
         let q = searchText.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return true }
-        var hay = [c.app.name, c.endpoint.host ?? "", c.endpoint.ip, String(c.endpoint.port), c.endpoint.transport.title,
+        // The resolved reverse-DNS name is what the monitor shows for an unnamed address, so it is searchable too.
+        var hay = [c.app.name, c.endpoint.host ?? "", resolvedHosts[c.endpoint.ip] ?? "", c.endpoint.ip, String(c.endpoint.port), c.endpoint.transport.title,
                    PortServices.name(for: c.endpoint.port) ?? ""]
         if settings.showLocations { hay += [c.endpoint.geo?.city ?? "", c.endpoint.geo?.country ?? "", c.endpoint.geo?.countryCode ?? ""] }
         return hay.contains { $0.lowercased().contains(q) }
@@ -96,7 +97,8 @@ extension AppModel {
     public var ruleSuggestions: [RuleSuggestion] {
         refreshAnalysisCache()
         if let cached = analysisCache.suggestions { return cached }
-        let fresh = RuleAnalyzer.suggestions(rules: rules, groups: groups, appInstalled: appInstalled)
+        let fresh = RuleAnalyzer.suggestions(rules: rules, groups: groups, profiles: profiles, blocked: enabledBlocklistIndex(),
+                                              appInstalled: appInstalled)
         analysisCache.suggestions = fresh
         analysisCache.byRule = Dictionary(fresh.map { ($0.ruleID, $0.kind) }, uniquingKeysWith: { a, _ in a })
         return fresh
@@ -108,9 +110,20 @@ extension AppModel {
     public func explanation(for rule: Rule) -> String {
         refreshAnalysisCache()
         if let text = analysisCache.explanations[rule.id] { return text }
-        let text = RuleAnalyzer.explanation(for: rule, in: rules, groups: groups, appGroups: appGroups, appInstalled: appInstalled)
+        let text = RuleAnalyzer.explanation(for: rule, in: rules, groups: groups, appGroups: appGroups, profiles: profiles,
+                                            blocked: enabledBlocklistIndex(), appInstalled: appInstalled)
         analysisCache.explanations[rule.id] = text
         return text
+    }
+
+    /// Building the index of large lists takes a while, so it is kept until the enabled lists change.
+    private func enabledBlocklistIndex() -> BlocklistIndex {
+        let enabled = blocklists.filter(\.isEnabled)
+        let key = enabled.map { "\($0.id)|\($0.updatedAt.timeIntervalSince1970)|\($0.entries.count)" }
+        if let cached = redundancyIndex, cached.key == key { return cached.index }
+        let index = BlocklistIndex(lists: enabled)
+        redundancyIndex = (key, index)
+        return index
     }
 
     private func refreshAnalysisCache() {
@@ -234,6 +247,17 @@ extension AppModel {
         return report
     }
 
+    /// Every application with traffic in the range, for rankings by one direction.
+    func allApplicationTraffic(range: TrafficRange, appID: String?) -> [AppTraffic] {
+        _ = trafficRevision
+        refreshTrafficCache()
+        return ledger.topApps(range, limit: 500).filter { appID == nil || $0.app.id == appID }
+    }
+
+    func browserSites(range: TrafficRange, appID: String?) -> [BrowserSites] {
+        BrowserSites.summarize(connectionsInRange(range).filter { appID == nil || $0.app.id == appID })
+    }
+
     public func trafficApplications(range: TrafficRange) -> [AppIdentity] {
         _ = trafficRevision
         refreshTrafficCache()
@@ -273,12 +297,11 @@ extension AppModel {
         connections.filter(\.isDenied).prefix(limit).map { $0 }
     }
 
-    public func mostActive(limit: Int = 3) -> [(app: AppIdentity, rate: Double, share: Double)] {
-        let ranked = appRates.filter { $0.value > 0 }.sorted { $0.value > $1.value }.prefix(limit)
-        let top = ranked.first?.value ?? 1
-        return ranked.compactMap { id, rate in
-            guard let app = connections.first(where: { $0.app.id == id })?.app else { return nil }
-            return (app, rate, rate / top)
+    /// Denials inside the window — the menu bar's blocked counter counts connection
+    /// records whose last activity is recent, not a cumulative session total.
+    public func deniedCount(last interval: TimeInterval, now: Date = Date()) -> Int {
+        connections.reduce(0) { total, connection in
+            connection.isDenied && now.timeIntervalSince(connection.lastSeen) <= interval ? total + 1 : total
         }
     }
 

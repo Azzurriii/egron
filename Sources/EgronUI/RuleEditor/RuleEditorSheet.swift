@@ -24,6 +24,7 @@ struct RuleEditorSheet: View {
                 actionSection
                 applicationSection
                 connectionSection
+                geoSection
                 lifetimeSection
                 organisationSection
                 if !errors.isEmpty { problemsSection(errors) }
@@ -245,6 +246,22 @@ struct RuleEditorSheet: View {
         }
     }
 
+    /// Geographic scope of the rule, decided by the country database.
+    private var geoSection: some View {
+        Section("Location") {
+            Picker("Applies to", selection: $draft.geoKind) {
+                Text("Any country").tag(RuleDraft.GeoKind.any)
+                Text("These countries").tag(RuleDraft.GeoKind.countries)
+                Text("Every country except").tag(RuleDraft.GeoKind.except)
+            }
+            .pickerStyle(.segmented)
+
+            if draft.geoKind != .any {
+                CountryPicker(selected: draft.geoCodes) { draft.toggleCountry($0) }
+            }
+        }
+    }
+
     private var serverHint: String {
         switch draft.serverKind {
         case .any: ""
@@ -260,8 +277,11 @@ struct RuleEditorSheet: View {
                 Text("Forever").tag(RuleDraft.LifetimeChoice.forever)
                 Text("Until \(draft.appRef.map(\.name) ?? "the App") Quits").tag(RuleDraft.LifetimeChoice.untilQuit)
                     .disabled(draft.appKind != .app)
+                Text("Until Logout").tag(RuleDraft.LifetimeChoice.untilLogout)
                 Text("Until Restart").tag(RuleDraft.LifetimeChoice.untilRestart)
-                Text("For 1 Hour").tag(RuleDraft.LifetimeChoice.hour)
+                ForEach(AlertDecision.Remember.allCases.filter { $0.duration != nil }, id: \.self) {
+                    Text("For \($0.title)").tag(RuleDraft.LifetimeChoice.duration($0))
+                }
                 Text("Until a Date…").tag(RuleDraft.LifetimeChoice.until)
             }
             

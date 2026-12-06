@@ -8,6 +8,16 @@ extension AppModel {
         started = true
         if !isLoaded { await load() }
         syncLoginItem()
+        SystemNotifier.requestAuthorizationIfNeeded()
+        SystemNotifier.actionHandler = { [weak self] _, actionID in
+            guard let self else { return }
+            self.windowOpener?()
+            switch actionID {
+            case "manageRules": self.navigate(to: .rules)
+            case "reviewDevices": self.navigate(to: .traffic)
+            default: break  // "open" and the default tap just need the window up front
+            }
+        }
         scheduleVerdictReevaluation()
         if watchesNetwork {
             networkWatcher = NetworkWatcher(onChange: { [weak self] in self?.networkChanged($0) },
@@ -20,9 +30,25 @@ extension AppModel {
         }
         watchUntilQuitApps()
         startLicenseChecks()
+        // mDNS browsing: printers, TVs, HomeKit bridges — devices macOS never put in ARP.
+        lanBonjour.start()
+        lanBonjourTask = Task { [weak self] in
+            guard let watcher = self?.lanBonjour else { return }
+            for await observation in watcher.results() {
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    var device = observation.device
+                    if device.hostname == nil { device.hostname = observation.kind.kindHint }
+                    self.lanDevices = LanDevices.merge(self.lanDevices, [self.applyBaselineTrust(device)], at: Date())
+                }
+            }
+        }
+        // Canaries, honeyport and spoof detection follow their settings from launch on.
+        applyTripwireSettings()
         // History saved with an older (or a since-removed) database moves to the one in use now.
         refreshLocations()
         checkCityDatabaseUpdate()
+        checkCountryDatabaseUpdate()
         refreshDueBlocklists()
         tasks.append(Task { [weak self] in
             var tick = 0
@@ -43,6 +69,8 @@ extension AppModel {
     }
 
     public func stop() async {
+        // The root tcpdump would otherwise outlive the app until its time runs out.
+        captures.stop()
         tasks.forEach { $0.cancel() }
         tasks.removeAll()
         networkWatcher = nil
@@ -50,6 +78,13 @@ extension AppModel {
         exitWatcher?.stopAll()
         exitWatcher = nil
         pauseExpiry?.cancel()
+        lanBonjourTask?.cancel()
+        lanBonjourTask = nil
+        lanBonjour.stop()   // dns_sd refs leak unless the watcher is torn down
+        stopTripwires()
+        dnsResolver?.stop()
+        dnsResolver = nil
+        dnsResolverRunning = false
         await backend?.stop()
         await flushPersistence()
         started = false
@@ -64,6 +99,7 @@ extension AppModel {
             let freshInstall = snapshot.groups.isEmpty && snapshot.rules.isEmpty && snapshot.profiles.isEmpty
             rules = snapshot.rules; groups = snapshot.groups; appGroups = snapshot.appGroups
             profiles = snapshot.profiles; blocklists = snapshot.blocklists
+            restoreFeedCredentials()
             // Whatever was live when the app last ran has ended since.
             flows = Dictionary(snapshot.connections.map { c in
                 var c = c
@@ -78,24 +114,64 @@ extension AppModel {
             if let raw = try await store.setting(StoreKey.mode), let m = OperatingMode(rawValue: raw) { mode = m }
             if let raw = try await store.setting(StoreKey.activeProfileID), let id = UUID(uuidString: raw), profiles.contains(where: { $0.id == id }) { activeProfileID = id }
             filterEnabled = try await store.setting(StoreKey.filterEnabled) != "0"
+            monitorOnly = try await store.setting(StoreKey.monitorOnly) == "1"
             blockedTodayStart = try await store.setting(StoreKey.blockedTodayStart).flatMap(Int.init)
             if let raw = try await store.setting(StoreKey.pause), let saved = try? JSONDecoder().decode(FilterPause.self, from: Data(raw.utf8)) {
                 if saved.isCurrent(at: clock(), boot: systemBoot()) { pause = saved; schedulePauseExpiry() } else { persist(.setting(StoreKey.pause, "")) }
             }
+            lockdown = try await store.setting(StoreKey.lockdown) == "1"
+            if let raw = try await store.setting(StoreKey.aiSeenContacts),
+               let keys = try? JSONDecoder().decode([String].self, from: Data(raw.utf8)) { aiSeenContacts = Set(keys) }
+            if let raw = try await store.setting(StoreKey.handledCriticalAlerts),
+               let handled = try? JSONDecoder().decode([String: Date].self, from: Data(raw.utf8)) { handledCriticals = handled }
+            if let raw = try await store.setting(StoreKey.volumeBaselines),
+               let state = try? JSONDecoder().decode(VolumeBaselineState.self, from: Data(raw.utf8)) {
+                volumeBaselines = state.baselines
+                baselineLastBucket = state.lastBucket
+            }
+            if let raw = try await store.setting(StoreKey.alertFeedback),
+               let ledger = try? JSONDecoder().decode(AlertFeedbackLedger.self, from: Data(raw.utf8)) {
+                alertFeedback = ledger
+            }
+            if let raw = try await store.setting(StoreKey.detectionPolicies),
+               let policies = try? JSONDecoder().decode([String: DetectionPolicy].self, from: Data(raw.utf8)) {
+                detectionPolicies = policies
+            }
+            if let raw = try await store.setting(StoreKey.handledReactions),
+               let handled = try? JSONDecoder().decode([String: Date].self, from: Data(raw.utf8)) { handledReactions = handled }
+            if let raw = try await store.setting(StoreKey.offenseLedger),
+               let ledger = try? JSONDecoder().decode(OffenseLedger.self, from: Data(raw.utf8)) {
+                offenseLedger = ledger
+            }
+            if let raw = try await store.setting(StoreKey.customAlertRules) {
+                let (rules, _) = CustomAlertRuleJSON.importRules(raw)
+                customRules = CustomAlertRuleSet(rules)
+            }
+            if let raw = try await store.setting(StoreKey.lanBaseline),
+               let baseline = try? JSONDecoder().decode(LanBaselineStore.self, from: Data(raw.utf8)) {
+                lanBaseline = baseline
+            }
+            if let raw = try await store.setting(StoreKey.tripwireCanaries), !raw.isEmpty {
+                canaryMonitor = TripwireMonitor.decodeFromJSON(Data(raw.utf8))
+            }
             bootstrapDefaults(freshInstall: freshInstall)
             if !freshInstall, !hasAppleServices, try await store.setting(StoreKey.appleServicesOffered) == nil { appleServicesOfferPending = true }
-            if !freshInstall, !hasTrackerList, !trackerCatalog.isEmpty,
+            // New installs are asked too: the list is never turned on without an answer.
+            if !hasTrackerList, !trackerCatalog.isEmpty,
                try await store.setting(StoreKey.trackerListOffered) == nil { trackerListOfferPending = true }
             refreshTrackerList()
             resetDailyCounters(now: clock())
             refreshConnections()
             await purgeSessionRules()
             await pinTeamlessAppRefs()
+            refreshDNSResolver()
         } catch {
             persistenceFailed(error)
             bootstrapDefaults()
         }
         isLoaded = true
+        auditRules()
+        syncControlServer()
     }
 
     /// `freshInstall` also turns on the built-in Apple Services group. It is false when loading failed, so a
@@ -107,8 +183,6 @@ extension AppModel {
             persist(.groups([g]))
         }
         if freshInstall && !hasAppleServices { insertAppleServices() }
-        // Before the default profile exists, so it starts with the list turned on.
-        if freshInstall && !hasTrackerList && !trackerCatalog.isEmpty { insertTrackerList() }
         if profiles.isEmpty {
             let p = Profile(name: "Default", symbolName: "person.crop.circle", mode: .alert, isFallback: true,
                             enabledGroupIDs: Set(groups.map(\.id)), enabledBlocklistIDs: Set(blocklists.map(\.id)), sortOrder: 0)
@@ -152,6 +226,7 @@ extension AppModel {
         queue.enqueue(alert)
         if queue.alerts.count > before {
             overflowNoticed = false
+            notifyPrompt(alert)
             let now = Date()
             if settings.playAlertSound, now.timeIntervalSince(lastAlertSoundAt) >= Self.alertSoundInterval {
                 lastAlertSoundAt = now
@@ -224,7 +299,8 @@ extension AppModel {
         }
     }
 
-    /// Removes expired rules, "until quit" rules from a previous run, and "until restart" rules after a reboot.
+    /// Removes expired rules, "until quit" rules from a previous run, "until restart" rules after a reboot and
+    /// "until logout" rules once the login session that saw the last launch is over.
     ///
     /// A reboot is a boot time later than the one saved last launch. Older builds saved `now - systemUptime`,
     /// which leaves out time asleep and so is later than the real boot time, never earlier: comparing one way keeps
@@ -235,11 +311,17 @@ extension AppModel {
         let previousBoot = (try? await store.setting(StoreKey.bootTime)).flatMap { $0 }.flatMap(Int.init)
         let rebooted = previousBoot.map { $0 < boot - 120 } ?? false
         persist(.setting(StoreKey.bootTime, String(boot)))
+        let session = loginSession()
+        let previousSession = (try? await store.setting(StoreKey.loginSession)).flatMap { $0 }.flatMap(Int.init)
+        // Session numbers can repeat after a restart, so a restart ends the session whatever the number says.
+        let loggedOut = rebooted || (session != nil && previousSession != nil && session != previousSession)
+        if let session { persist(.setting(StoreKey.loginSession, String(session))) }
         let doomed = rules.filter { r in
             switch r.lifetime {
             case .forever: false
             case .untilQuit: true
             case .untilRestart: rebooted
+            case .untilLogout: loggedOut
             case .until(let d): d <= now
             }
         }
@@ -269,11 +351,18 @@ extension AppModel {
             // Denied connections count too: a "Deny, Until Quit" rule must end as well.
             if let pid = c.pid, untilQuitApps().contains(where: { $0.matches(c.app) }) { watchProcess(pid, of: c.app) }
             flowChanged(c.id, listedAt: listed)
+            pendingLog.append(LogEntry(c))
         case .traffic(let id, let sent, let recv, let at):
             guard var c = flows[id] else { return }
             let listed = c.lastSeen
             c.bytesSent &+= sent; c.bytesReceived &+= recv; c.lastSeen = at; c.isLive = true
             flows[id] = c
+            // Fold into the per-rule accumulators so the Rules screen can show what each
+            // rule is actually letting through, not only how many times it matched.
+            if let ruleID = c.verdict.matchedRuleID {
+                accumulatedRuleOut[ruleID, default: 0] += Double(sent)
+                accumulatedRuleIn[ruleID, default: 0] += Double(recv)
+            }
             flowChanged(id, listedAt: listed)
         case .closed(let id, let at):
             guard var c = flows[id] else { return }
@@ -413,9 +502,14 @@ extension AppModel {
         if liveInRate != inRate { liveInRate = inRate }
         if liveOutRate != outRate { liveOutRate = outRate }
         if appRates != rates { appRates = rates }
-        if settings.showNetworkSpeed {
+        var ruleRateMap: [UUID: RuleRate] = [:]
+        for (id, out) in accumulatedRuleOut { ruleRateMap[id] = RuleRate(up: out / dt, down: accumulatedRuleIn[id, default: 0] / dt) }
+        for (id, down) in accumulatedRuleIn where ruleRateMap[id] == nil { ruleRateMap[id] = RuleRate(up: 0, down: down / dt) }
+        if ruleRates != ruleRateMap { ruleRates = ruleRateMap }
+        accumulatedRuleIn.removeAll(keepingCapacity: true); accumulatedRuleOut.removeAll(keepingCapacity: true)
+        if settings.menuBarItem.drawsHistory {
             speedHistory.append(RatePoint(received: inRate, sent: outRate))
-            if speedHistory.count > MenuBarSpeedImage.historyLength { speedHistory.removeFirst() }
+            if speedHistory.count > MenuBarItemImage.historyLength { speedHistory.removeFirst() }
         } else if !speedHistory.isEmpty {
             speedHistory = []
         }
@@ -435,8 +529,22 @@ extension AppModel {
 
     func housekeeping(_ now: Date) {
         checkCityDatabaseUpdate(now: now)
+        checkCountryDatabaseUpdate(now: now)
         refreshDueBlocklists(now: now)
         extendTrackerBlocks()
+        checkThreatIntelligence(now: now)
+        pollTripwires(now: now)
+        // False-positive marks expire, so an old mark can never suppress today's finding.
+        if alertFeedback.prune(before: now.addingTimeInterval(-AlertFeedbackLedger.markLifetime)) > 0 {
+            persistAlertFeedback()
+        }
+        // Offense history expires with the escalation lookback.
+        if offenseLedger.prune(before: now.addingTimeInterval(-offenseLedger.policy.lookback)) > 0 {
+            persistOffenseLedger()
+        }
+        refreshSecurityIntelligence(now: now)
+        refreshLANDevices(now: now)
+        lanBonjour.advance()   // rotate the browse window (~35 types, 16 at a time)
         let expired = rules.filter { $0.lifetime.isExpired(at: now) }
         if !expired.isEmpty {
             let ids = Set(expired.map(\.id))

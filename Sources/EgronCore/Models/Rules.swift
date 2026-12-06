@@ -177,11 +177,54 @@ public struct RuleCondition: Sendable, Hashable, Codable {
     public var transport: TransportMatcher
     public var direction: DirectionMatcher
     public var interface: InterfaceMatcher
+    /// Geographic scope: the rule only applies when the remote address resolves to
+    /// one of (or none of) the listed ISO 3166 alpha-2 country codes.
+    public var geo: GeoMatcher
 
     public init(app: AppMatcher = .any, server: ServerMatcher = .any, port: PortMatcher = .any, transport: TransportMatcher = .any,
-                direction: DirectionMatcher = .outgoing, interface: InterfaceMatcher = .any) {
+                direction: DirectionMatcher = .outgoing, interface: InterfaceMatcher = .any, geo: GeoMatcher = .any) {
         self.app = app; self.server = server; self.port = port; self.transport = transport
-        self.direction = direction; self.interface = interface
+        self.direction = direction; self.interface = interface; self.geo = geo
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case app, server, port, transport, direction, interface, geo
+    }
+
+    /// Tolerant decoding: conditions saved before geo conditions existed decode as `.any`.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(app: try c.decode(AppMatcher.self, forKey: .app),
+                  server: try c.decode(ServerMatcher.self, forKey: .server),
+                  port: try c.decode(PortMatcher.self, forKey: .port),
+                  transport: try c.decode(TransportMatcher.self, forKey: .transport),
+                  direction: try c.decodeIfPresent(DirectionMatcher.self, forKey: .direction) ?? .outgoing,
+                  interface: try c.decodeIfPresent(InterfaceMatcher.self, forKey: .interface) ?? .any,
+                  geo: try c.decodeIfPresent(GeoMatcher.self, forKey: .geo) ?? .any)
+    }
+}
+
+/// Where a rule applies, geographically. `.countries` matches connections whose remote
+/// address resolves to one of the listed codes; `.except` matches every country except
+/// the listed ones. Codes are ISO 3166 alpha-2, upper-case.
+public enum GeoMatcher: Sendable, Hashable, Codable {
+    case any
+    case countries([String])
+    case except([String])
+
+    public var codes: [String] {
+        switch self { case .any: []; case .countries(let list), .except(let list): list }
+    }
+
+    public var isExclusion: Bool { if case .except = self { true } else { false } }
+
+    /// Phrase for rule titles and the rule list: “from PL, DE” / “except CN”.
+    public var phrase: String? {
+        switch self {
+        case .any: nil
+        case .countries(let codes): codes.isEmpty ? nil : "from " + codes.joined(separator: ", ")
+        case .except(let codes): codes.isEmpty ? nil : "except " + codes.joined(separator: ", ")
+        }
     }
 }
 
@@ -222,6 +265,7 @@ extension RuleCondition {
         if transport != .any { extras += 1 }
         if direction != .both { extras += 1 }
         if interface != .any { extras += 1 }
+        if geo != .any { extras += 1 }
         return Specificity(serverRank: serverRank, serverDetail: detail, portRank: portRank, appRank: appRank, extras: extras)
     }
 }
@@ -232,17 +276,29 @@ public enum RuleLifetime: Sendable, Hashable, Codable {
     case forever
     case untilQuit
     case untilRestart
+    /// Ends with the login session it was made in.
+    case untilLogout
     case until(Date)
 
     public func isExpired(at now: Date) -> Bool {
         if case .until(let d) = self { return d <= now }
         return false
     }
+    /// How long a timed rule still has, rounded up. Nil for other lifetimes and once it has expired.
+    public func timeLeft(at now: Date) -> String? {
+        guard case .until(let end) = self, end > now else { return nil }
+        let minutes = Int((end.timeIntervalSince(now) / 60).rounded(.up))
+        if minutes < 60 { return "\(minutes) min left" }
+        let hours = (minutes + 59) / 60
+        if hours < 48 { return "\(hours) h left" }
+        return "\((hours + 23) / 24) days left"
+    }
     public var title: String {
         switch self {
         case .forever: "Forever"
         case .untilQuit: "Until Quit"
         case .untilRestart: "Until Restart"
+        case .untilLogout: "Until Logout"
         case .until(let d): "Until " + d.formatted(date: .abbreviated, time: .shortened)
         }
     }
@@ -254,6 +310,7 @@ public enum RuleLifetime: Sendable, Hashable, Codable {
         case "forever": self = .forever
         case "untilQuit": self = .untilQuit
         case "untilRestart": self = .untilRestart
+        case "untilLogout": self = .untilLogout
         case "until": self = .until(try c.decode(Date.self, forKey: .date))
         case let other: throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "Unknown lifetime \(other)")
         }
@@ -264,6 +321,7 @@ public enum RuleLifetime: Sendable, Hashable, Codable {
         case .forever: try c.encode("forever", forKey: .kind)
         case .untilQuit: try c.encode("untilQuit", forKey: .kind)
         case .untilRestart: try c.encode("untilRestart", forKey: .kind)
+        case .untilLogout: try c.encode("untilLogout", forKey: .kind)
         case .until(let d): try c.encode("until", forKey: .kind); try c.encode(d, forKey: .date)
         }
     }
@@ -296,6 +354,10 @@ public struct Rule: Sendable, Codable, Hashable, Identifiable {
     public var condition: RuleCondition
     public var isEnabled: Bool
     public var createdAt: Date
+    /// When the user last changed the rule itself — an edit, a new action, the enable
+    /// toggle. Match statistics are usage, not a change, so noteMatch never touches
+    /// this. nil = never changed since creation.
+    public var modifiedAt: Date?
     public var lastMatchedAt: Date?
     public var matchCount: Int
     public var lifetime: RuleLifetime
@@ -307,33 +369,43 @@ public struct Rule: Sendable, Codable, Hashable, Identifiable {
     /// A priority rule beats every rule that is not one, and every blocklist entry, whatever its specificity.
     /// Between priority rules the usual precedence applies. Alerts never create them.
     public var isPriority: Bool
+    /// Set when the app created the rule on the user's behalf (an alert answer auto-made a rule) and the user has
+    /// not reviewed it yet. Unapproved rules still decide connections — the flag is a review queue, not a filter —
+    /// and "Approve" clears it (LuLu's "Mark new rules as unapproved", adapted: we only mark auto-made rules).
+    public var isUnapproved: Bool
 
     public init(id: UUID = UUID(), name: String = "", notes: String = "", action: RuleAction, condition: RuleCondition,
-                isEnabled: Bool = true, createdAt: Date = Date(),
+                isEnabled: Bool = true, createdAt: Date = Date(), modifiedAt: Date? = nil,
                 lastMatchedAt: Date? = nil, matchCount: Int = 0, lifetime: RuleLifetime = .forever, groupID: UUID,
-                sortOrder: Int = 0, exceptionForBlocklistID: UUID? = nil, isPriority: Bool = false) {
+                sortOrder: Int = 0, exceptionForBlocklistID: UUID? = nil, isPriority: Bool = false,
+                isUnapproved: Bool = false) {
         self.id = id; self.name = name; self.notes = notes; self.action = action; self.condition = condition
-        self.isEnabled = isEnabled; self.createdAt = createdAt
+        self.isEnabled = isEnabled; self.createdAt = createdAt; self.modifiedAt = modifiedAt
         self.lastMatchedAt = lastMatchedAt; self.matchCount = matchCount; self.lifetime = lifetime; self.groupID = groupID
         self.sortOrder = sortOrder; self.exceptionForBlocklistID = exceptionForBlocklistID; self.isPriority = isPriority
+        self.isUnapproved = isUnapproved
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, notes, action, condition, isEnabled, createdAt, lastMatchedAt, matchCount, lifetime, groupID, sortOrder
-        case exceptionForBlocklistID, isPriority
+        case id, name, notes, action, condition, isEnabled, createdAt, modifiedAt, lastMatchedAt, matchCount, lifetime, groupID, sortOrder
+        case exceptionForBlocklistID, isPriority, isUnapproved
     }
 
-    /// Tolerant decoding: rules saved before priority existed are not priority rules.
+    /// Tolerant decoding: rules saved before priority existed are not priority rules; rules saved before the
+    /// review queue existed are approved.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(id: try c.decode(UUID.self, forKey: .id), name: try c.decode(String.self, forKey: .name),
                   notes: try c.decode(String.self, forKey: .notes), action: try c.decode(RuleAction.self, forKey: .action),
                   condition: try c.decode(RuleCondition.self, forKey: .condition), isEnabled: try c.decode(Bool.self, forKey: .isEnabled),
-                  createdAt: try c.decode(Date.self, forKey: .createdAt), lastMatchedAt: try c.decodeIfPresent(Date.self, forKey: .lastMatchedAt),
+                  createdAt: try c.decode(Date.self, forKey: .createdAt),
+                  modifiedAt: try c.decodeIfPresent(Date.self, forKey: .modifiedAt),
+                  lastMatchedAt: try c.decodeIfPresent(Date.self, forKey: .lastMatchedAt),
                   matchCount: try c.decode(Int.self, forKey: .matchCount), lifetime: try c.decode(RuleLifetime.self, forKey: .lifetime),
                   groupID: try c.decode(UUID.self, forKey: .groupID), sortOrder: try c.decode(Int.self, forKey: .sortOrder),
                   exceptionForBlocklistID: try c.decodeIfPresent(UUID.self, forKey: .exceptionForBlocklistID),
-                  isPriority: try c.decodeIfPresent(Bool.self, forKey: .isPriority) ?? false)
+                  isPriority: try c.decodeIfPresent(Bool.self, forKey: .isPriority) ?? false,
+                  isUnapproved: try c.decodeIfPresent(Bool.self, forKey: .isUnapproved) ?? false)
     }
 
     public func title(appGroups: [AppGroup] = []) -> String {
@@ -345,6 +417,7 @@ public struct Rule: Sendable, Codable, Hashable, Identifiable {
         case .appleServices: who = AppleServices.title
         }
         return "\(action.title) \(who) → \(condition.server.phrase)"
+            + (condition.geo.phrase.map { " \($0)" } ?? "")
     }
 
     public func displayName(appGroups: [AppGroup] = []) -> String { name.isEmpty ? title(appGroups: appGroups) : name }
