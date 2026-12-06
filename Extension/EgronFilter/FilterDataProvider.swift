@@ -56,13 +56,15 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private static let maxQueriesPerFlow = 64
     private static let systemResolverPath = "/usr/sbin/mDNSResponder"
 
+    private static let countryLookup: @Sendable (String) -> String? = { IPCServer.shared.countries.countryCode(ip: $0) }
+
     // MARK: - Lifecycle
 
     override func startFilter(completionHandler: @escaping (Error?) -> Void) {
         if var saved = Self.loadConfiguration() {
             // A pause until restart ends with the boot it began in; a timed one ends on its own.
             if let pause = saved.pause, !pause.isCurrent(at: Date()) { saved.pause = nil }
-            engine = RuleEngine(IPCServer.shared.blocklists.fill(saved))
+            engine = RuleEngine(IPCServer.shared.blocklists.fill(saved), countryLookup: Self.countryLookup)
         }
         let server = IPCServer.shared
         // After the saved copy, so settings the app sent before the filter started win over it.
@@ -94,7 +96,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     }
 
     private func apply(_ configuration: FilterConfiguration) {
-        let compiled = RuleEngine(configuration, reusing: lock.withLock { engine })
+        let compiled = RuleEngine(configuration, reusing: lock.withLock { engine }, countryLookup: Self.countryLookup)
         lock.withLock { engine = compiled }
         Self.saveConfiguration(configuration)
         // A new rule may decide connections that are waiting for an answer.
@@ -180,9 +182,12 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private func decideDeferred(_ flow: NEFilterFlow) -> NEFilterDataVerdict? {
         guard lock.withLock({ undecided.remove(flow.identifier) }) != nil else { return nil }
         guard let socketFlow = flow as? NEFilterSocketFlow, let remote = Self.remote(of: socketFlow) else {
-            let mode = lock.withLock { engine.configuration.mode }
+            let configuration = lock.withLock { engine.configuration }
             log.error("flow has no remote address after sending data; applying the mode default")
-            return mode == .silentAllow ? .allow() : .drop()
+            // Lockdown stops what no Allow rule passes; monitoring mode blocks nothing. Both outrank the mode.
+            if configuration.lockdown { return .drop() }
+            if configuration.monitorOnly { return .allow() }
+            return configuration.mode == .silentAllow ? .allow() : .drop()
         }
         switch decide(socketFlow, remote: remote) {
         case .allow(let connection):
@@ -440,7 +445,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     /// list changes.
     private static func saveConfiguration(_ configuration: FilterConfiguration) {
         var slim = configuration
-        for i in slim.blocklists.indices { slim.blocklists[i].entries = [] }
+        for i in slim.blocklists.indices { slim.blocklists[i].entries = []; slim.blocklists[i].feedAuth = nil }
         guard let url = configurationURL, let data = FilterIPC.encode(slim) else { return }
         try? data.write(to: url, options: [.atomic])
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)

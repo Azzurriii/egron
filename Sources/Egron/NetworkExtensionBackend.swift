@@ -27,6 +27,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     private var activated = false
     private var wantsEnabled = true
     private var lastConfiguration: FilterConfiguration?
+    private var countryDatabase: URL?
     /// Which blocklist contents the extension was sent on the current connection.
     private var shipping = BlocklistShipping()
     private var reconnectDelay: TimeInterval = 1
@@ -126,6 +127,30 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
 
     func resolve(alert: PendingAlert, decision: AlertDecision) async {
         queue.async { self.proxy()?.resolve(alertID: alert.id.uuidString, allow: decision.action == .allow, origin: decision.origin.rawValue) }
+    }
+
+    /// The database location rules are evaluated with; sent to the filter whenever its copy differs.
+    func setCountryDatabase(_ url: URL?) {
+        queue.async {
+            self.countryDatabase = url
+            self.sendCountryDatabase()
+        }
+    }
+
+    /// Call on `queue`.
+    private func sendCountryDatabase() {
+        guard let url = countryDatabase, let provider = proxy() else { return }
+        provider.countryDatabaseEpoch { [weak self, log] epoch in
+            guard let backend = self else { return }
+            backend.queue.async {
+                guard let build = try? MMDBReader(url: url).metadata.buildEpoch,
+                      CountryDatabaseStore.shouldSend(appBuild: build, filterEpoch: epoch),
+                      let data = try? Data(contentsOf: url), let provider = backend.proxy() else { return }
+                provider.updateCountryDatabase(data) { accepted in
+                    if !accepted { log.error("the filter extension rejected the country database") }
+                }
+            }
+        }
     }
 
     // MARK: - System extension activation
@@ -238,6 +263,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         shipping.reset()
         sendConfiguration()
         proxy()?.setEnabled(wantsEnabled) { _ in }
+        sendCountryDatabase()
         status.yield(wantsEnabled ? .active : .off)
     }
 
@@ -303,6 +329,7 @@ actor FailoverBackend: FilterBackend {
             Task { for await s in fallback.statusStream { self.fallbackStatus(s) } },
             Task { for await e in fallback.connectionEvents { self.forward(e, fromPrimary: false) } },
             Task { for await t in fallback.trafficSamples { self.forward(t, fromPrimary: false) } },
+            Task { for await a in fallback.pendingAlerts { self.forwardFallback(a) } },
         ]
         await startFallback()
         await primary.start()
@@ -351,4 +378,6 @@ actor FailoverBackend: FilterBackend {
     private func forward(_ e: ConnectionEvent, fromPrimary: Bool) { if fromPrimary == usingPrimary { events.yield(e) } }
     private func forward(_ t: TrafficSampleEvent, fromPrimary: Bool) { if fromPrimary == usingPrimary { traffic.yield(t) } }
     private func forward(_ a: PendingAlert) { alerts.yield(a) }
+    /// The observer prompts for connections no rule settles; only while it is the backend in use.
+    private func forwardFallback(_ a: PendingAlert) { if !usingPrimary { alerts.yield(a) } }
 }
