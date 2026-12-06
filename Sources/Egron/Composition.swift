@@ -17,8 +17,12 @@ enum Composition {
         let observer = SystemObserverBackend()
         let queue = AlertQueue()
         // Read-only observation stands in until the filter extension is installed and approved.
-        let backend = FailoverBackend(primary: NetworkExtensionBackend(), fallback: observer)
-        let model = AppModel.live(backend: backend, evaluator: CachedRuleEvaluator(), geoIP: geo, alertQueue: queue)
+        let filterExtension = NetworkExtensionBackend()
+        let backend = FailoverBackend(primary: filterExtension, fallback: observer)
+        // The app evaluates location rules with the same country database it hands the filter.
+        let countries = CountryDatabaseStore(contentsOf: geo.countryDatabaseURL)
+        let evaluator = CachedRuleEvaluator(countryLookup: { countries.countryCode(ip: $0) })
+        let model = AppModel.live(backend: backend, evaluator: evaluator, geoIP: geo, alertQueue: queue)
         queue.onOverflow = { [weak model] alert in model?.alertQueueOverflowed(alert) }
         if LicenseEdition.isOfficialBuild() {
             model.enableLicensing(service: PolarLicenseService(), vault: KeychainLicenseVault())
@@ -33,6 +37,19 @@ enum Composition {
         // Natural Earth 1:50m, drawn once the map is zoomed in; parsed only when the map is first shown.
         model.detailedWorldMapURL = mapFiles(scale: "50m").first
         model.attachGeoLibrary(geo)
+        model.onDNSProxyChanged = { [weak model] settings in
+            filterExtension.setDNSProxy(settings) { state in
+                Task { @MainActor in model?.setDNSProxyState(state) }
+            }
+        }
+        filterExtension.observeHealth { [weak model] health in
+            Task { @MainActor in model?.extensionHealth = health }
+        }
+        model.resyncFilter = { filterExtension.resync() }
+        model.onCountryDatabaseChanged = { url in
+            countries.load(contentsOf: url)
+            filterExtension.setCountryDatabase(url)
+        }
         // The fallback for "You" on the map: the system region's country, found offline. Settings can use
         // Location Services or a pinned spot instead.
         if let region = Locale.current.region?.identifier, let country = worldMap.country(code: region) {
