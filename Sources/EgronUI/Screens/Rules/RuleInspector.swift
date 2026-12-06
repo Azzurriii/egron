@@ -79,9 +79,41 @@ struct RuleInspector: View {
                 LabeledContent("Port and protocol", value: RuleText.port(rule.condition))
                 LabeledContent("Direction", value: rule.condition.direction.accessibilityTitle)
                 LabeledContent("Interface", value: rule.condition.interface.displayTitle)
+                if rule.condition.geo != .any {
+                    LabeledContent(rule.condition.geo.isExclusion ? "Every country except" : "Countries") {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            ForEach(rule.condition.geo.codes, id: \.self) { code in
+                                HStack(spacing: Theme.Spacing.xs) {
+                                    CountryFlagImage(code: code, width: 16)
+                                    Text(CountryCatalog.name(of: code))
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
-            Section("Scope") {
+            let serviceInfos = AppleServiceInfo.infos(matching: rule)
+        if !serviceInfos.isEmpty {
+            Section("Information") {
+                ForEach(serviceInfos, id: \.self) { info in
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                        Text(info.domains.joined(separator: ", "))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .textSelection(.enabled)
+                        Text(info.text)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                }
+                Text("Hosts as listed by Apple for macOS and its services.")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        Section("Scope") {
                 LabeledContent("Expires", value: rule.lifetime == .forever ? "Never" : rule.lifetime.title)
                 if let group { LabeledContent("Profiles", value: model.profileSummary(for: group)) }
                 if let id = rule.exceptionForBlocklistID, let list = model.blocklists.first(where: { $0.id == id }) {
