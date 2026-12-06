@@ -30,21 +30,48 @@ import EgronCore
 
     // MARK: - Known Trackers
 
-    @Test func aNewInstallBlocksKnownTrackersWithoutBeingAsked() async throws {
+    @Test func aNewInstallStartsWithTrackersOffAndIsAsked() async throws {
         let store = try Store(location: .memory)
         let m = model(store)
         await m.start()
-        let list = try #require(m.trackerList)
-        #expect(list.isEnabled && list.isBuiltIn && list.entries.count == Self.catalog.blocklistEntries.count)
+        #expect(m.trackerListOfferPending && !m.hasTrackerList)
+        #expect(m.activeProfile?.enabledBlocklistIDs.isEmpty == true)
+        await m.flushPersistence(); await m.stop()
+
+        // Quit before answering: it is still asked.
+        let again = model(store)
+        await again.start()
+        #expect(again.trackerListOfferPending && !again.hasTrackerList)
+        await again.stop()
+    }
+
+    @Test func aNewInstallThatAcceptsBlocksKnownTrackers() async throws {
+        let store = try Store(location: .memory)
+        let m = model(store)
+        await m.start()
+        m.acceptTrackerListOffer()
+        #expect(m.trackerList?.isEnabled == true)
         #expect(m.activeProfile?.enabledBlocklistIDs.contains(TrackerCatalog.listID) == true)
-        #expect(!m.trackerListOfferPending)
         let request = ConnectionRequest(app: T.slack, host: "api.mixpanel.com", ip: nil, port: 443)
         #expect(RuleEngine(m.engineConfiguration).evaluate(request).matchedBlocklistID == TrackerCatalog.listID)
         await m.flushPersistence(); await m.stop()
 
         let again = model(store)
         await again.start()
-        #expect(again.blocklists.count == 1 && again.trackerList?.entries.count == list.entries.count && !again.trackerListOfferPending)
+        #expect(again.blocklists.count == 1 && !again.trackerListOfferPending)
+        await again.stop()
+    }
+
+    @Test func aNewInstallThatDeclinesIsNotAskedAgain() async throws {
+        let store = try Store(location: .memory)
+        let m = model(store)
+        await m.start()
+        m.declineTrackerListOffer()
+        await m.flushPersistence(); await m.stop()
+
+        let again = model(store)
+        await again.start()
+        #expect(!again.trackerListOfferPending && !again.hasTrackerList)
         await again.stop()
     }
 
@@ -146,8 +173,13 @@ import EgronCore
     @Test func aDownloadReplacesEntriesOnlyWhenTheyChangeAndAFailureKeepsThem() async throws {
         let store = try Store(location: .memory)
         let url = URL(string: "https://lists.example/ads.txt")!
-        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-        let list = Blocklist(name: "ads.txt", source: .remote(url: url), entries: BlocklistParser.parse("a.example\nb.example").entries, updatedAt: t0)
+        // Past timestamps with checkedAt inside the 7-day refresh interval keep `isDue` quiet.
+        // A future or missing checkedAt reads as due (the clock-skew guard), which would fire a
+        // background refresh against lists.example and race the assertions below with its failure.
+        // The store round-trips dates with truncated trailing digits, so the timestamp is a whole
+        // second: exact-equality assertions survive the reload.
+        let t0 = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - 86_400).rounded())
+        let list = Blocklist(name: "ads.txt", source: .remote(url: url), entries: BlocklistParser.parse("a.example\nb.example").entries, updatedAt: t0, checkedAt: t0)
         try await store.save(blocklist: list)
         let m = model(store)
         await m.start()

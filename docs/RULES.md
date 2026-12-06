@@ -7,9 +7,11 @@ Order of rules in a list never matters.
 A rule is considered only if all of these hold:
 1. the rule is enabled and its group is enabled;
 2. its group is enabled in the **active profile** (no active profile = every enabled group applies);
-3. it is not expired (`RuleLifetime.until(date)` in the past is skipped; `untilQuit` / `untilRestart` rules are removed by `AppModel`:
+3. it is not expired (`RuleLifetime.until(date)` in the past is skipped; `untilQuit` / `untilRestart` / `untilLogout` rules are removed by `AppModel`:
    an `untilQuit` rule ends when the app's last watched process exits, command-line tools included (`ProcessExitWatcher`));
-4. all of its conditions match: app (signature or path, app group, or Apple services), server (host, domain, CIDR/IP), port, protocol (QUIC counts as UDP), direction, interface.
+   An `untilRestart` or `untilLogout` rule is removed when the app next starts and sees a new boot time or login
+   session; until the app has started, the filter keeps enforcing the configuration it saved.
+4. all of its conditions match: app (signature or path, app group, or Apple services), server (host, domain, CIDR/IP), port, protocol (QUIC counts as UDP), direction, interface, geographic scope (see section 8).
 
 App by signature: the bundle identifier must match **and** the running code's signature must validate and belong to the rule's
 team. A rule without a team is for Apple's own software (Apple platform code has no team identifier), so it needs Apple's signature;
@@ -57,6 +59,11 @@ Trackers report's per-app switch adds ordinary deny rules (`App → any server i
 blocklist and an any-app exception for the same domain. A host exception (what "Allow Exception" creates) is more
 specific than the domain, so it still lets that one host through, and a priority rule beats them.
 
+The Services screen adds deny rules (any app → a service's domain or host, and the service's installed app → any
+server, outgoing) to the "Blocked Services" group (`ServiceCatalog.groupID`), with stable identifiers. They are ordinary
+rules: because the server is compared first, they beat an app's `→ any server` allow, while an allow rule naming one of
+the service's hosts for one app still wins. The screen counts such rules.
+
 ## 4. Apple Services
 `AppMatcher.appleServices` matches macOS background services (`AppleServices.contains`, EgronCore/Models/AppleServices.swift):
 the code signature validates as Apple system software (`CodeSigning.Kind.appleSystem`) **and** the executable is under
@@ -83,6 +90,21 @@ Incoming: the active profile's incoming default (deny if there is no profile). F
 ## 7. Verdict
 `Verdict { action, source (.rule / .blocklist / .modeDefault / .incomingDefault / .oneTimeDecision / .filterDisabled / .paused), reason }`.
 `reason` is human readable, e.g. `Allow Slack → any server in slack.com`.
+
+## 8. Geographic scope (geo)
+`RuleCondition.geo` restricts a rule to remote addresses whose country (ISO 3166-1 alpha-2) is in `GeoMatcher.countries`
+(or not in `GeoMatcher.except`; `.any` skips the check). A rule with a geo condition is *more specific* than one without
+(geo counts among the non-wildcard extras in section 2's specificity order), so `Allow Slack → any server in RU` cannot
+leak to non-Russian addresses while `Allow any app → any server` still wins elsewhere.
+
+The filter extension and the app evaluate the condition with the same offline country database (DB-IP Country
+Lite or the user's own): the app hands it to the extension over XPC and the extension keeps its own copy, so rules
+apply with the app closed. Local network addresses have no country, so neither form of the condition catches them.
+Until the extension has received a database, a geo condition matches nothing. Nothing is sent to a third party to
+evaluate a rule.
+
+Countries are picked from a list in the rule editor; the engine does not silently
+normalize or drop them.
 
 ## Note on the design artboards
 The Rules artboard says an app-specific allow for a domain "would still be overridden" by an any-app deny at equal specificity.
