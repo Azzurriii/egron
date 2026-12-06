@@ -148,14 +148,16 @@ struct MenuBarModeCard: View {
     }
 }
 
+extension OperatingMode {
+    var tint: Color {
+        switch self { case .alert: Theme.accent; case .silentAllow: Theme.allowed; case .silentDeny: Theme.denied }
+    }
+}
+
 private struct ModeButton: View {
     let mode: OperatingMode
     let isSelected: Bool
     let action: () -> Void
-
-    private var tint: Color {
-        switch mode { case .alert: Theme.accent; case .silentAllow: Theme.allowed; case .silentDeny: Theme.denied }
-    }
 
     var body: some View {
         Button(action: action) {
@@ -164,8 +166,8 @@ private struct ModeButton: View {
                     .font(.system(size: 19, weight: .medium))
                     .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(isSelected ? AnyShapeStyle(tint) : AnyShapeStyle(.fill.tertiary)))
-                    .shadow(color: isSelected ? tint.opacity(0.35) : .clear, radius: 5, y: 2)
+                    .background(Circle().fill(isSelected ? AnyShapeStyle(mode.tint) : AnyShapeStyle(.fill.tertiary)))
+                    .shadow(color: isSelected ? mode.tint.opacity(0.35) : .clear, radius: 5, y: 2)
                 Text(mode.title)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.primary)
