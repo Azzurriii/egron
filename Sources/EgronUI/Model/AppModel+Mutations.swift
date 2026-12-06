@@ -187,7 +187,7 @@ extension AppModel {
         let cond = RuleCondition(app: .app(ref), server: server, port: .single(c.servicePort), transport: .any,
                                  direction: c.direction == .incoming ? .incoming : .outgoing)
         let stored: Rule
-        if var existing = rules.first(where: { $0.condition == cond && $0.lifetime == .forever }) {
+        if var existing = rules.first(where: { $0.condition == cond && $0.lifetime == .forever && $0.action != .pass }) {
             existing.action = action
             updateRule(existing)
             stored = existing
@@ -196,6 +196,7 @@ extension AppModel {
             guard let added = addRule(Rule(action: action, condition: cond, groupID: g.id)) else { return nil }
             stored = added
         }
+        ensureDecides(stored, for: ConnectionRequest(app: c.app, endpoint: c.endpoint, direction: c.direction, interface: c.interface))
         reevaluateVerdictNow(ofFlow: c.id)
         return stored
     }
@@ -365,7 +366,9 @@ extension AppModel {
             return existing
         }
         guard let g = defaultGroup else { fail("No rule group", "Create a rule group first."); return nil }
-        return addRule(Rule(action: action, condition: appWideCondition(for: app, action: action), groupID: g.id))
+        let added = addRule(Rule(action: action, condition: appWideCondition(for: app, action: action), groupID: g.id))
+        if action == .deny { placeOnTop(added) }
+        return added
     }
 
     // MARK: - Profiles
@@ -524,7 +527,9 @@ extension AppModel {
         if !settled, let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id) {
             // A rule the app made from an alert answer is auto-made, not user-authored; when the setting asks for it,
             // it lands in the review queue instead of silently joining the main list.
-            if settings.markAutoRulesUnapproved { var r = rule; r.isUnapproved = true; addRule(r) } else { addRule(rule) }
+            var made = rule
+            if settings.markAutoRulesUnapproved { made.isUnapproved = true }
+            ensureDecides(addRule(made), for: alert.request)
         }
         if decision.remember == .untilQuit { for a in answered { if let pid = a.pid { watchProcess(pid, of: a.app) } } }
         guard let backend else { return }
@@ -557,6 +562,11 @@ extension AppModel {
             rules.append(contentsOf: made)
             persist(.rules(made))
             pushConfiguration()
+            for rule in made {
+                if let alert = answered.first(where: { decision.makeRule(for: $0, groupID: rule.groupID, now: now)?.condition == rule.condition }) {
+                    ensureDecides(rule, for: alert.request)
+                }
+            }
         }
         if decision.remember == .untilQuit { for a in answered { if let pid = a.pid { watchProcess(pid, of: a.app) } } }
         guard let backend else { return }
@@ -584,6 +594,7 @@ extension AppModel {
     // MARK: - Rule editor
 
     public func presentNewRuleEditor(for connection: Connection? = nil) {
+        newRuleAnchor = nil
         guard let g = defaultGroup else { fail("No rule group", "Create a rule group first."); return }
         var rule = Rule(action: .allow, condition: RuleCondition(), groupID: g.id)
         var context: String?
@@ -618,14 +629,23 @@ extension AppModel {
     @discardableResult
     public func commitRuleEditor(_ request: RuleEditorRequest) -> Bool {
         if !validate(request.rule).isEmpty { return false }
-        if request.isNew { guard addRule(request.rule) != nil else { return false } } else { updateRule(request.rule) }
+        if request.isNew {
+            guard addRule(request.rule) != nil else { return false }
+            if let anchor = newRuleAnchor, rule(id: anchor) != nil { moveInOrder([request.rule.id], before: anchor, separator: section(anchor)) }
+        } else {
+            updateRule(request.rule)
+        }
+        newRuleAnchor = nil
         selectedRuleID = request.rule.id
         ruleEditorRequest = nil
         if let alert = request.alert { answerAlert(alert, savedRuleAction: request.rule.action) }
         return true
     }
 
-    public func dismissRuleEditor() { ruleEditorRequest = nil }
+    public func dismissRuleEditor() {
+        ruleEditorRequest = nil
+        newRuleAnchor = nil
+    }
 
     // MARK: - Navigation
 
@@ -643,6 +663,7 @@ extension AppModel {
         if route == .networkMonitor && !search.isEmpty { monitorFilter = MonitorFilter() }
         // Any navigation leaves the rules-list focus behind; the monitor's own banner clears it explicitly.
         monitorFocusApp = nil
+        monitorFocusSeparator = nil
         applicationsGroupID = nil
         self.route = route
         rememberRoute()
@@ -782,7 +803,7 @@ extension AppModel {
     /// All rules and groups as pretty-printed JSON, without session-only "until quit" and "until restart" rules.
     public func exportRulesJSON() throws -> Data {
         let exportable = rules.filter { ![.untilQuit, .untilRestart, .untilLogout].contains($0.lifetime) }
-        return try RulesArchive(groups: groups, rules: exportable, appGroups: appGroups).encoded()
+        return try RulesArchive(groups: groups, rules: exportable, appGroups: appGroups, hostGroups: hostGroups).encoded()
     }
 
     /// The file is decoded and validated as data only; an invalid file changes nothing.
@@ -797,6 +818,8 @@ extension AppModel {
             groups = archive.groups.enumerated().map { var g = $1; g.sortOrder = $0; return g }
             rules = importedRules
             appGroups = archive.appGroups
+            hostGroups = archive.hostGroups ?? []
+            persistHostGroups()
             // Every profile, not only the active one: a profile left naming only the replaced groups would apply no
             // rule at all once it becomes active. A group kept by id keeps each profile's choice; new groups are on.
             let importedIDs = Set(groups.map(\.id))
@@ -825,6 +848,11 @@ extension AppModel {
                 var n = r; n.groupID = idMap[r.groupID] ?? r.groupID; return n
             }
             for g in archive.appGroups where !appGroups.contains(where: { $0.id == g.id }) { appGroups.append(g); persist(.appGroups([g])) }
+            let added = (archive.hostGroups ?? []).filter { g in !hostGroups.contains { $0.id == g.id } }
+            if !added.isEmpty {
+                hostGroups += added
+                persistHostGroups()
+            }
             for var r in importedRules {
                 r.sortOrder = (rules.filter { $0.groupID == r.groupID }.map(\.sortOrder).max() ?? -1) + 1
                 rules.append(r); summary.addedRules += 1

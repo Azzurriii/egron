@@ -32,6 +32,12 @@ public enum StoreKey {
     public static let threatIntelCache = "threatIntelCache"
     /// The named sections of the All Rules list as JSON.
     public static let ruleSeparators = "ruleSeparators"
+    /// The top to bottom evaluation order as a JSON array of ids, empty while precedence decides.
+    public static let evaluationOrder = "evaluationOrder"
+    /// Where each separator stands in the evaluation order as JSON, for while it is empty.
+    public static let separatorPlaces = "separatorPlaces"
+    /// The host groups as JSON.
+    public static let hostGroups = "hostGroups"
     /// The current `FilterPause` as JSON, absent when not paused.
     public static let pause = "pause"
     /// Lockdown (panic mode) across restarts: "1" while engaged.

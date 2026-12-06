@@ -160,8 +160,11 @@ final class MonitorViewModel {
         // The rules list can focus the monitor on one application (the binoculars); search,
         // filters and grouping all work on the focused subset.
         let focus = model.monitorFocusApp
+        // A separator's binoculars focus it on what that section's rules decided.
+        let section = model.monitorFocusSeparator.flatMap { id in model.ruleSeparators.first { $0.id == id } }
         let focused: ArraySlice<Connection>
         if let focus { focused = inRange.filter { Self.matchesFocus(focus, $0.app) }[...] }
+        else if let section { focused = inRange.filter { model.isDecided($0, bySeparator: section.id) }[...] }
         else { focused = inRange }
         let searched = term.isEmpty ? focused : focused.filter(model.matchesSearch)[...]
         let undecided = model.undecidedIDs(among: searched)
@@ -172,6 +175,7 @@ final class MonitorViewModel {
         if model.connections.isEmpty { reason = .noConnections }
         else if inRange.isEmpty { reason = .outOfRange(range) }
         else if focused.isEmpty, let focus { reason = .focusedOnApp(focus) }
+        else if focused.isEmpty, let section { reason = .focusedOnSeparator(section.name) }
         else if searched.isEmpty { reason = .noSearchResults(term) }
         else if visible.isEmpty { reason = .filtered }
         else { reason = nil }

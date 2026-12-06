@@ -20,7 +20,7 @@ extension RuleRow {
             guard byApplication else { return members }
             return grouped(byApplication: members, collapsed: searching ? [] : collapsedApps, keyPrefix: prefix, order: appOrder, split: split)
         }
-        let holder = { (row: RuleRow) in separators.holder(of: row.id, group: row.isBlocklist ? nil : row.rule.groupID)?.id }
+        let holder = { (row: RuleRow) in (row.isBlocklist ? separators.holder(of: row.id) : separators.holder(for: row.rule))?.id }
         func section(_ separator: RuleSeparator) -> [RuleRow] {
             let members = rows.filter { holder($0) == separator.id }
             // While searching or filtering, a separator with nothing to show is noise; otherwise an empty one
@@ -40,7 +40,7 @@ extension RuleRow {
             + separators.filter(\.isAtBottom).flatMap(section)
     }
 
-    private static func header(_ separator: RuleSeparator, count: Int, ruleCount: Int) -> RuleRow {
+    static func header(_ separator: RuleSeparator, count: Int, ruleCount: Int) -> RuleRow {
         let rule = Rule(id: separator.id, action: .allow, condition: RuleCondition(), createdAt: .distantPast, groupID: separator.id)
         return RuleRow(rule: rule, groupName: "", groupColor: separator.color, groupIsEnabled: true, appName: separator.name,
                        serverText: "", portText: "", lifetimeText: "", suggestion: nil,
@@ -115,30 +115,34 @@ extension RulesScreen {
                 }
                 .pickerStyle(.inline)
             }
-            Menu("Rule Groups", systemImage: "folder") {
-                ForEach(model.groups) { group in
-                    Toggle(group.name, isOn: Binding(get: { s.heldGroups.contains(group.id) },
-                                                     set: { model.assignGroups([group.id], toSeparator: $0 ? s.id : nil) }))
+            if s.automatic == nil {
+                Menu("Rule Groups", systemImage: "folder") {
+                    ForEach(model.groups) { group in
+                        Toggle(group.name, isOn: Binding(get: { s.heldGroups.contains(group.id) },
+                                                         set: { model.assignGroups([group.id], toSeparator: $0 ? s.id : nil) }))
+                    }
                 }
             }
             Toggle("Active", isOn: Binding(get: { s.isActive }, set: { model.setSeparator(s.id, active: $0) }))
-            Button("Move Up", systemImage: "arrow.up") { model.moveSeparator(s.id, by: -1) }
-                .disabled(model.separatorSlots.first == s.id)
-            Button("Move Down", systemImage: "arrow.down") { model.moveSeparator(s.id, by: 1) }
-                .disabled(model.separatorSlots.last == s.id)
-            Button("Move to Top", systemImage: "arrow.up.to.line") { model.moveSeparatorToEnd(s.id, bottom: false) }
-                .disabled(model.separatorSlots.first == s.id)
-            Button("Move to Bottom", systemImage: "arrow.down.to.line") { model.moveSeparatorToEnd(s.id, bottom: true) }
-                .disabled(model.separatorSlots.last == s.id)
+            if !model.isTopToBottom {
+                Button("Move Up", systemImage: "arrow.up") { model.moveSeparator(s.id, by: -1) }
+                    .disabled(model.separatorSlots.first == s.id)
+                Button("Move Down", systemImage: "arrow.down") { model.moveSeparator(s.id, by: 1) }
+                    .disabled(model.separatorSlots.last == s.id)
+                Button("Move to Top", systemImage: "arrow.up.to.line") { model.moveSeparatorToEnd(s.id, bottom: false) }
+                    .disabled(model.separatorSlots.first == s.id)
+                Button("Move to Bottom", systemImage: "arrow.down.to.line") { model.moveSeparatorToEnd(s.id, bottom: true) }
+                    .disabled(model.separatorSlots.last == s.id)
+            }
             Divider()
             // Nothing is lost: the rules stay, so no confirmation.
             Button("Remove Separator", systemImage: "minus.circle") { model.deleteSeparator(s.id) }
         } else if offersSeparators {
-            let movable = picked.flatMap(\.movableIDs)
+            let movable = picked.flatMap(\.movableIDs).filter { !model.isHeldByState($0) }
             if !movable.isEmpty {
                 Divider()
                 Menu("Move to Separator", systemImage: "rectangle.split.1x2") {
-                    ForEach(model.ruleSeparators) { s in
+                    ForEach(model.ruleSeparators.filter { $0.automatic == nil }) { s in
                         Button(s.name) { model.assign(movable, toSeparator: s.id) }
                     }
                     Divider()
@@ -155,9 +159,14 @@ extension RulesScreen {
     func setAllCollapsed(_ collapsed: Bool) {
         if offersSeparators { model.setSeparatorsCollapsed(collapsed) }
         guard collapsed else { return collapsedApps = [] }
+        if let order = model.evaluationOrder {
+            let rows = RuleRow.inOrder(model.ruleRows(suggestions: [:]), order: order, separators: offersSeparators ? model.ruleSeparators : [],
+                                       searching: true, filtered: false, byApplication: true)
+            return collapsedApps = Set(rows.compactMap { $0.group.flatMap { $0.isSingle ? nil : $0.key } })
+        }
         let sections = offersSeparators ? model.ruleSeparators : []
         collapsedApps = Set(model.rules.map { rule in
-            let prefix = sections.holder(of: rule.id, group: rule.groupID).map { "\($0.id.uuidString)/" } ?? ""
+            let prefix = sections.holder(for: rule).map { "\($0.id.uuidString)/" } ?? ""
             return prefix + blockKey(of: rule)
         })
     }
@@ -170,8 +179,15 @@ extension RulesScreen {
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(s.isCollapsed ? "Expand \(s.name)" : "Collapse \(s.name)")
+            if let kind = s.automatic {
+                Image(systemName: kind == .temporary ? "hourglass" : "questionmark.square.dashed").accessibilityLabel(kind.title)
+            }
             Text(s.name).font(.headline)
             Text("\(header.count)").font(.caption).foregroundStyle(.secondary).tabularNumbers()
+            Button { model.showInMonitor(separator: s.id) } label: { Image(systemName: "binoculars") }
+                .buttonStyle(.borderless)
+                .help("Show in Network Monitor")
+                .accessibilityLabel("Show \(s.name) in Network Monitor")
             Toggle("Active", isOn: Binding(get: { s.isActive }, set: { model.setSeparator(s.id, active: $0) }))
                 .toggleStyle(.switch).controlSize(.mini).font(.caption)
                 .padding(.leading, Theme.Spacing.m)
@@ -180,8 +196,14 @@ extension RulesScreen {
         .frame(minHeight: 28)
         .contentShape(Rectangle())
         .dropDestination(for: String.self) { payloads, _ in
-            let ids = RuleDrag.ids(from: payloads)
+            var ids = RuleDrag.ids(from: payloads)
+            // A state list dropped on a header goes above it, like a separator being moved.
+            if let added = model.automaticSeparator(draggedAs: ids) { ids = [added] }
             if let moved = ids.first(where: { id in model.ruleSeparators.contains { $0.id == id } }) {
+                if let order = model.evaluationOrder {
+                    model.moveSeparatorBlock(moved, before: order.first { model.section($0) == s.id })
+                    return true
+                }
                 model.moveSeparator(moved, before: s.id)
                 return true
             }
@@ -191,9 +213,23 @@ extension RulesScreen {
         }
     }
 
+    private func placeSeparator(_ moved: UUID, at offset: Int, rows: [RuleRow]) {
+        guard offset < rows.count else { return model.moveSeparatorToEnd(moved, bottom: true) }
+        if let other = rows[offset].separator?.separator.id ?? rows[offset].separatorID {
+            return model.moveSeparator(moved, before: other)
+        }
+        // Among the other rules: above them when dropped at their start, below them otherwise.
+        let start = rows.firstIndex { $0.separator == nil && $0.separatorID == nil }
+        model.moveSeparator(moved, before: nil, afterRules: offset != start)
+    }
+
     /// A drop between rows. Landing in another section only changes the section: the rule keeps its group and
     /// order. Within the unsectioned rows, dragging reorders as before.
     func dropOnList(at offset: Int, payloads: [String], rows: [RuleRow]) {
+        if model.isTopToBottom { return dropInOrder(at: offset, payloads: payloads, rows: rows) }
+        if offersSeparators, let added = model.automaticSeparator(draggedAs: RuleDrag.ids(from: payloads)) {
+            return placeSeparator(added, at: offset, rows: rows)
+        }
         // A whole block only moves between separators; dropped among rules it would change their rule groups.
         let isBlock = RuleDrag.isBlock(payloads)
         guard showsSeparators else {
@@ -206,18 +242,13 @@ extension RulesScreen {
         if moveApplication(of: ids, to: offset, rows: rows) { return }
         let isPlain = { (row: RuleRow) in row.separator == nil && row.separatorID == nil }
         if let moved = ids.first(where: { id in model.ruleSeparators.contains { $0.id == id } }) {
-            guard offset < rows.count else { return model.moveSeparatorToEnd(moved, bottom: true) }
-            if let other = rows[offset].separator?.separator.id ?? rows[offset].separatorID {
-                return model.moveSeparator(moved, before: other)
-            }
-            // Among the other rules: above them when dropped at their start, below them otherwise.
-            return model.moveSeparator(moved, before: nil, afterRules: offset != rows.firstIndex(where: isPlain))
+            return placeSeparator(moved, at: offset, rows: rows)
         }
         // The row above the insertion point says which section it is in.
         let above = offset > 0 && offset <= rows.count ? rows[offset - 1] : nil
         let target = above?.separator?.separator.id ?? above?.separatorID
         if ids.contains(where: { model.group(id: $0) != nil }) { return model.assignGroups(ids, toSeparator: target) }
-        let current = Set(ids.map { id in model.ruleSeparators.holder(of: id, group: model.rule(id: id)?.groupID)?.id })
+        let current = Set(ids.map { id in (model.rule(id: id).map { model.ruleSeparators.holder(for: $0) } ?? model.ruleSeparators.holder(of: id))?.id })
         if current != [target] {
             model.assign(ids, toSeparator: target)
         } else if target == nil, !isBlock {

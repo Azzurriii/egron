@@ -14,7 +14,7 @@ struct Redundancy {
         let enabledGroups = Set(groups.filter(\.isEnabled).map(\.id))
         self.rules = rules
         self.profiles = profiles
-        self.live = rules.filter { $0.isEnabled && enabledGroups.contains($0.groupID) && !$0.lifetime.isExpired(at: now) }
+        self.live = rules.filter { $0.isEnabled && $0.action != .pass && $0.extras?.isEmpty != false && enabledGroups.contains($0.groupID) && !$0.lifetime.isExpired(at: now) }
         self.blocked = blocked
         self.unavailable = unavailable
     }
@@ -45,12 +45,12 @@ struct Redundancy {
         guard rule.exceptionForBlocklistID == nil, live.contains(where: { $0.id == rule.id }) else { return nil }
         return live.first { other in
             other.id != rule.id && !unavailable.contains(other.id) && RuleAnalyzer.decidesAlike(other, rule)
-                && outlasts(other, rule) && appliesWherever(other, rule)
+                && Self.outlasts(other, rule) && appliesWherever(other, rule)
                 && !interferes(between: rule, and: other) && !blocklistWouldWin(rule, other)
         }?.id
     }
 
-    private func outlasts(_ cover: Rule, _ rule: Rule) -> Bool {
+    static func outlasts(_ cover: Rule, _ rule: Rule) -> Bool {
         switch (cover.lifetime, rule.lifetime) {
         // A restart ends the login session too, so an "until restart" rule lasts at least as long.
         case (.forever, _), (.untilRestart, .untilRestart), (.untilRestart, .untilLogout), (.untilLogout, .untilLogout): true
@@ -106,6 +106,8 @@ struct Redundancy {
         let hit: BlocklistIndex.Hit?
         switch rule.condition.server {
         case .any: return false
+        // Which of the group's entries a list holds is not known here, so the rule is kept.
+        case .group: return true
         case .host(let name), .domain(let name):
             hit = IPAddress(name) == nil ? blocked.match(host: name, ip: nil) : blocked.match(host: nil, ip: name)
         case .cidr(let range): hit = blocked.match(host: nil, ip: range.network.description)

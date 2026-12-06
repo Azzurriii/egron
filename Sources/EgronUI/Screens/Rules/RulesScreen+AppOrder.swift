@@ -54,7 +54,7 @@ extension RulesScreen {
     /// Moves what was dragged, and only that, to another block's place in the same section. A whole block moves as
     /// it is; some of its rules leave it for a block of their own.
     func moveApplication(of ids: [UUID], to offset: Int, rows: [RuleRow]) -> Bool {
-        guard groupByApp, canReorder else { return false }
+        guard !model.isTopToBottom, groupByApp, canReorder else { return false }
         let dragged = Set(ids.compactMap { model.rule(id: $0) }.map { blockKey(of: $0) })
         guard dragged.count == 1, let key = dragged.first,
               let source = rows.first(where: { applicationKey($0) == key && $0.movableIDs.contains(ids[0]) }) else { return false }
@@ -77,7 +77,7 @@ extension RulesScreen {
     @ViewBuilder
     func splitMenu(for ids: Set<UUID>, rows: [RuleRow]) -> some View {
         let picked = rows.filter { ids.contains($0.id) && $0.separator == nil && !$0.isBlocklist && !$0.isCollapsed }
-        if groupByApp, canReorder, !picked.isEmpty {
+        if !model.isTopToBottom, groupByApp, canReorder, !picked.isEmpty {
             let apart = picked.filter { splitRows[$0.id] != nil }
             // Offered while the rules share their block with others.
             if picked.contains(where: { row in applicationKey(row).map { !rules(of: $0, in: row.separatorID, rows: rows).isSubset(of: ids) } ?? false }) {
@@ -93,7 +93,7 @@ extension RulesScreen {
 
     @ViewBuilder
     func applicationOrderMenu(for ids: Set<UUID>, rows: [RuleRow]) -> some View {
-        if groupByApp, canReorder, let row = rows.first(where: { ids.contains($0.id) }), row.separator == nil, let key = applicationKey(row) {
+        if !model.isTopToBottom, groupByApp, canReorder, let row = rows.first(where: { ids.contains($0.id) }), row.separator == nil, let key = applicationKey(row) {
             let keys = applications(in: row.separatorID, rows: rows)
             let i = keys.firstIndex(of: key) ?? 0
             Menu("Move Application", systemImage: "arrow.up.arrow.down") {

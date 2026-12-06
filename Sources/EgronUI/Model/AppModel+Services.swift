@@ -22,7 +22,8 @@ extension AppModel {
             if let existing = self.rule(id: rule.id) {
                 if !existing.isEnabled { setRuleEnabled(rule.id, true) }
             } else {
-                addRule(rule)
+                let added = addRule(rule)
+                if rule.action == .deny { placeOnTop(added) }
             }
         }
     }
@@ -31,13 +32,17 @@ extension AppModel {
     func serviceExceptions(_ service: InternetService) -> Int {
         rules.count { rule in
             guard rule.action == .allow, rule.isEnabled, group(id: rule.groupID)?.isEnabled == true else { return false }
-            let name: String
-            switch rule.condition.server {
-            case .host(let host): name = host
-            case .domain(let domain): name = domain
-            case .any, .cidr: return false
+            var servers = [rule.condition.server]
+            if case .group(let id) = rule.condition.server { servers = hostGroups.first { $0.id == id }?.matchers ?? [] }
+            return servers.contains { server in
+                let name: String
+                switch server {
+                case .host(let host): name = host
+                case .domain(let domain): name = domain
+                case .any, .cidr, .group: return false
+                }
+                return service.hosts.contains(name) || service.domains.contains { name == $0 || name.hasSuffix(".\($0)") }
             }
-            return service.hosts.contains(name) || service.domains.contains { name == $0 || name.hasSuffix(".\($0)") }
         }
     }
 

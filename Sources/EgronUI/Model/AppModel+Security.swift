@@ -461,7 +461,7 @@ extension AppModel {
             updateRule(upgraded)
             return
         }
-        addRule(Rule(action: .deny, condition: cond, lifetime: lifetime, groupID: g.id, isUnapproved: unapproved))
+        placeOnTop(addRule(Rule(action: .deny, condition: cond, lifetime: lifetime, groupID: g.id, isUnapproved: unapproved)))
     }
 
     /// The server matcher for a host string: a hostname this machine already

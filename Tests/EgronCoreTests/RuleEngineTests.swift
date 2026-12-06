@@ -5,6 +5,79 @@ import Testing
 @Suite("RuleEngine precedence") struct RuleEnginePrecedenceTests {
     typealias F = Fx
 
+    @Test func aNewRuleGoesAboveWhatWouldTakeEverythingItMatches() {
+        let allowSSH = F.rule(.allow, port: .single(22))
+        let blockAll = F.rule(.deny, created: F.t0)
+        let web = F.rule(.allow, port: .single(443), created: F.t0.addingTimeInterval(1))
+        let order = EvaluationOrder.reconciled([allowSSH.id, blockAll.id], rules: [allowSSH, blockAll, web], blocklists: [], section: { _ in nil })
+        #expect(order == [allowSSH.id, web.id, blockAll.id])
+    }
+
+    @Test func aRuleJoiningASectionDoesNotMoveIt() {
+        let (top, a, b, section) = (UUID(), UUID(), UUID(), UUID())
+        let order = EvaluationOrder.joining([top, a, b], from: { $0 == top ? nil : section }, to: { _ in section })
+        #expect(order == [a, b, top])
+        #expect(EvaluationOrder.contiguous([top, a, b], section: { _ in section }) == [top, a, b])
+        let stray = UUID()
+        #expect(EvaluationOrder.contiguous([stray, top, a, b], section: { $0 == top ? nil : section }) == [top, stray, a, b])
+    }
+
+    @Test func whatCanNeverBeReachedIsReported() {
+        let allowAll = F.rule(.allow)
+        let denyHost = F.rule(.deny, server: .host("a.example"))
+        let ids = [allowAll.id, denyHost.id]
+        let found = RuleAnalyzer.unreachable(rules: [allowAll, denyHost], groups: [F.group], order: ids, now: F.t0)
+        #expect(found == [denyHost.id: allowAll.id])
+        #expect(RuleAnalyzer.unreachable(rules: [allowAll, denyHost], groups: [F.group], order: ids.reversed(), now: F.t0).isEmpty)
+    }
+
+    @Test func aContinuingRuleDecidesNothingAndItsExtrasRunAboveTheDecision() {
+        var note = F.rule(.pass)
+        note.extras = RuleExtras(alert: true)
+        var deny = F.rule(.deny)
+        deny.extras = RuleExtras(capture: true)
+        let precedence = RuleEngine(.init(rules: [note, deny], groups: [F.group]))
+        #expect(precedence.evaluate(F.req()).matchedRuleID == deny.id)
+        #expect(Set(precedence.extraRules(for: F.req()).map(\.id)) == [note.id, deny.id])
+        let below = RuleEngine(.init(rules: [note, deny], groups: [F.group], order: [deny.id, note.id]))
+        #expect(below.extraRules(for: F.req()).map(\.id) == [deny.id])
+        #expect(RuleEngine(.init(rules: [note], groups: [F.group])).evaluate(F.req()).matchedRuleID == nil)
+        #expect(RuleAnalyzer.unreachable(rules: [note, deny], groups: [F.group], order: [note.id, deny.id], now: F.t0).isEmpty)
+    }
+
+    @Test func topToBottomTakesTheHighestMatchWhateverItsSpecificity() {
+        let allowAll = F.rule(.allow)
+        let denyHost = F.rule(.deny, server: .host("wss-primary.slack.com"))
+        func engine(_ order: [Rule]) -> RuleEngine {
+            RuleEngine(.init(rules: [allowAll, denyHost], groups: [F.group], order: order.map(\.id)))
+        }
+        #expect(engine([allowAll, denyHost]).evaluate(F.req()).matchedRuleID == allowAll.id)
+        #expect(engine([denyHost, allowAll]).evaluate(F.req()).matchedRuleID == denyHost.id)
+    }
+
+    @Test func topToBottomPlacesBlocklistsAmongRules() {
+        let list = F.blocklist(["wss-primary.slack.com"])
+        let allow = F.rule(.allow)
+        func verdict(_ order: [UUID]) -> Verdict {
+            RuleEngine(.init(rules: [allow], groups: [F.group], blocklists: [list], order: order)).evaluate(F.req())
+        }
+        #expect(verdict([allow.id, list.id]).action == .allow)
+        #expect(verdict([list.id, allow.id]).matchedBlocklistID == list.id)
+    }
+
+    @Test func thePrecedenceOrderDecidesAsPrecedenceDoes() {
+        let rules = [F.rule(.allow), F.rule(.deny, server: .domain("slack.com")), F.rule(.allow, port: .single(443)),
+                     F.rule(.allow, server: .host("wss-primary.slack.com")), F.rule(.deny)]
+        let lists = [F.blocklist(["wss-primary.slack.com", "other.example"])]
+        let order = RuleEngine.precedenceOrder(rules: rules, blocklists: lists)
+        let precedence = RuleEngine(.init(rules: rules, groups: [F.group], blocklists: lists))
+        let ordered = RuleEngine(.init(rules: rules, groups: [F.group], blocklists: lists, order: order))
+        for request in [F.req(), F.req(host: "a.slack.com"), F.req(host: "other.example"), F.req(host: "x.example", port: 80),
+                        F.req(host: "x.example")] {
+            #expect(ordered.evaluate(request).source == precedence.evaluate(request).source)
+        }
+    }
+
     @Test func blocklistsStopIncomingConnectionsByAddressOnly() {
         let engine = F.engine([], blocklists: [F.blocklist(["203.0.113.0/24", "bad.example"])])
         let listed = F.req(host: nil, ip: "203.0.113.9", port: 51_234, direction: .incoming)

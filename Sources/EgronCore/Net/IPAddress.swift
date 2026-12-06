@@ -6,7 +6,7 @@ import Foundation
 public struct IPAddress: Sendable, Hashable, CustomStringConvertible {
     public let bytes: [UInt8]
 
-    fileprivate init(rawBytes: [UInt8]) {
+    init(rawBytes: [UInt8]) {
         bytes = rawBytes
     }
 

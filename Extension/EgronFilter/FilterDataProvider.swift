@@ -259,7 +259,8 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         switch verdict.action {
         case .allow:
             return .allow(connection)
-        case .deny:
+        // A verdict is never `.pass`: such rules decide nothing. Should one slip through, it is not let out.
+        case .deny, .pass:
             return .deny(connection)
         case .ask:
             guard IPCServer.shared.hasClient else {

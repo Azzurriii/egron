@@ -125,6 +125,10 @@ extension RulesScreen {
                 .accessibilityLabel(row.appName)
         } else {
             HStack(spacing: Theme.Spacing.s) {
+                if let position = row.position {
+                    Text("\(position)").font(.caption).foregroundStyle(.secondary).tabularNumbers()
+                        .frame(width: 28, alignment: .trailing)
+                }
                 if row.group?.isSingle == true {
                     Color.clear.frame(width: 10, height: 1)
                 } else if let block = row.group {
@@ -198,7 +202,8 @@ extension RulesScreen {
                 Text(row.serverText).lineLimit(1).truncationMode(.middle)
                     .help(row.rule.displayName(appGroups: model.appGroups))
                 if row.isBlocklist { TagLabel("Blocklist", tone: .info) }
-                if row.rule.isPriority { TagLabel("Priority", tone: .info) }
+                if row.rule.extras?.isEmpty == false { TagLabel("Also", tone: .info) }
+                if row.rule.isPriority && !model.isTopToBottom { TagLabel("Priority", tone: .info) }
                 TimeLeftTag(lifetime: row.rule.lifetime)
                 if row.rule.isUnapproved { TagLabel("Unapproved", tone: .warning) }
                 if let kind = row.suggestion { TagLabel(kind.tag, tone: kind.tone) }
@@ -341,6 +346,7 @@ extension View {
         contextMenu(forSelectionType: UUID.self) { ids in
             screen.ruleMenu(for: ids)
                 screen.separatorMenu(for: ids, rows: rows)
+                screen.orderMenu(for: ids, rows: rows)
                 screen.applicationOrderMenu(for: ids, rows: rows)
                 screen.splitMenu(for: ids, rows: rows)
         } primaryAction: { ids in

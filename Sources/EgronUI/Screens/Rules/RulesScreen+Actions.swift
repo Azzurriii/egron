@@ -9,11 +9,13 @@ extension RulesScreen {
     func reveal(_ id: UUID) {
         guard let rule = model.rule(id: id) else { return }
         let application = blockKey(of: rule)
-        if var separator = model.ruleSeparators.holder(of: id, group: rule.groupID) {
+        if var separator = model.ruleSeparators.holder(for: rule) {
             if separator.isCollapsed { separator.isCollapsed = false; model.updateSeparator(separator) }
             collapsedApps.remove("\(separator.id.uuidString)/\(application)")
         }
         collapsedApps.remove(application)
+        // Top to bottom a block is named after its first rule, which is not known here: open this application's blocks.
+        if model.isTopToBottom { collapsedApps = collapsedApps.filter { !$0.contains("ordered/\(application)#") } }
         if case .group(let g) = model.effectiveRulesScope, g != rule.groupID { model.rulesScope = .all }
         if case .smart(let list) = model.effectiveRulesScope {
             // A rule that no longer belongs to the list (an allow rule revealed while
@@ -124,8 +126,8 @@ extension RulesScreen {
             Divider()
             if rules.contains(where: { !$0.isEnabled }) { Button("Turn On", systemImage: "checkmark.circle") { setEnabled(ids, true) } }
             if rules.contains(where: { $0.isEnabled }) { Button("Turn Off", systemImage: "poweroff") { setEnabled(ids, false) } }
-            if rules.contains(where: { !$0.isPriority }) { Button("Set as Priority Rule", systemImage: "arrow.up.to.line") { setPriority(ids, true) } }
-            if rules.contains(where: { $0.isPriority }) { Button("Clear Priority", systemImage: "arrow.down.to.line") { setPriority(ids, false) } }
+            if !model.isTopToBottom, rules.contains(where: { !$0.isPriority }) { Button("Set as Priority Rule", systemImage: "arrow.up.to.line") { setPriority(ids, true) } }
+            if !model.isTopToBottom, rules.contains(where: { $0.isPriority }) { Button("Clear Priority", systemImage: "arrow.down.to.line") { setPriority(ids, false) } }
             Menu("Move to Group", systemImage: "folder") {
                 ForEach(model.groups) { group in
                     Button(group.name) { moveRules(rules.map(\.id), to: group) }
@@ -140,6 +142,8 @@ extension RulesScreen {
 
     /// A drop between table rows: reorder inside a group, or move into the group of the row it was dropped at.
     func dropOnTable(at offset: Int, payloads: [String], rows: [RuleRow]) {
+        // The flat table has no separators to show it in, but dropping a state list still adds its section.
+        if offersSeparators, model.automaticSeparator(draggedAs: RuleDrag.ids(from: payloads)) != nil { return }
         guard canReorder, !rows.isEmpty else { return }
         let dropped = RuleDrag.ids(from: payloads).compactMap { model.rule(id: $0) }
         guard !dropped.isEmpty else { return }

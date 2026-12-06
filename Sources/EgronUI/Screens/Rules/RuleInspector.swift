@@ -55,11 +55,13 @@ struct RuleInspector: View {
                     Text(sentence).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 Picker("Action", selection: Binding(get: { rule.action }, set: { model.setRuleAction(rule.id, $0) })) {
-                    ForEach(RuleAction.allCases) { Text($0.title).tag($0) }
+                    // Continuing needs something to do, which is set in the editor.
+                        ForEach(RuleAction.allCases.filter { $0 != .pass || rule.action == .pass }) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 Toggle("Enabled", isOn: Binding(get: { rule.isEnabled }, set: { model.setRuleEnabled(rule.id, $0) }))
                 Toggle("Priority rule", isOn: Binding(get: { rule.isPriority }, set: { model.setRulePriority(rule.id, $0) }))
+                    .disabled(model.isTopToBottom)
             }
 
             Section("Application") {

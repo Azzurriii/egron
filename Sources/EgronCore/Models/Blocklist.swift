@@ -314,10 +314,20 @@ public struct BlocklistIndex: Sendable {
         public var specificity: Specificity
     }
 
-    public func match(host: String?, ip: String?) -> Hit? {
+    /// The most specific entry matching, among those `where` accepts; with `rank`, the lowest ranked list wins instead.
+    public func match(host: String?, ip: String?, where accepts: (Hit) -> Bool = { _ in true }, rank: ((Hit) -> Int)? = nil) -> Hit? {
         var best: Hit?
         func consider(_ s: Source, _ spec: Specificity) {
-            if best == nil || spec > best!.specificity { best = Hit(listID: s.listID, entry: s.entry, specificity: spec) }
+            let hit = Hit(listID: s.listID, entry: s.entry, specificity: spec)
+            guard accepts(hit) else { return }
+            if let current = best {
+                if let rank {
+                    if rank(hit) >= rank(current) { return }
+                } else if !(spec > current.specificity) {
+                    return
+                }
+            }
+            best = hit
         }
         func spec(rank: Int, detail: Int) -> Specificity {
             Specificity(serverRank: rank, serverDetail: detail, portRank: 0, appRank: 0, extras: 0)

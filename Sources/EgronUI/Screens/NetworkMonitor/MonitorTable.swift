@@ -271,6 +271,14 @@ private struct MonitorEmptyView: View {
             }
         case .noSearchResults(let term):
             ContentUnavailableView.search(text: term)
+        case .focusedOnSeparator(let name):
+            ContentUnavailableView {
+                Label("No Connections for \(name)", systemImage: "binoculars")
+            } description: {
+                Text("No rule in this separator has decided a connection in this range.")
+            } actions: {
+                Button("Show All Connections") { model.monitorFocusSeparator = nil }
+            }
         case .focusedOnApp(let ref):
             ContentUnavailableView {
                 Label("No Connections for \(AppDisplayName.resolve(ref))", systemImage: "binoculars")

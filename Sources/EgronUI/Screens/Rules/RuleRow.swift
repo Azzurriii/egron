@@ -68,6 +68,8 @@ struct RuleRow: Identifiable {
     var group: AppBlock? = nil
     /// Set for a separator's header row, which is not a rule.
     var separator: SeparatorHeader? = nil
+    /// The place in the evaluation order, from 1, while rules are read top to bottom.
+    var position: Int? = nil
     /// The separator a row sits under, and its color for the row's stripe.
     var separatorID: UUID? = nil
     var separatorColor: GroupColor? = nil
@@ -128,9 +130,9 @@ extension AppModel {
             let g = byID[r.groupID]
             return RuleRow(rule: r, groupName: g?.name ?? "No group", groupColor: g?.color ?? .gray, groupIsEnabled: g?.isEnabled ?? false,
                            appName: r.isNamedForAnyApp ? r.name : RuleText.appName(r.condition.app, appGroups: appGroups),
-                           serverText: r.condition.server.phrase, portText: RuleText.port(r.condition),
+                           serverText: serverText(r.condition.server), portText: RuleText.port(r.condition),
                            lifetimeText: r.lifetime.title, suggestion: suggestions[r.id],
-                           traffic: traffic[r.id], isSuspended: ruleSeparators.holder(of: r.id, group: r.groupID)?.isActive == false)
+                           traffic: traffic[r.id], isSuspended: ruleSeparators.holder(for: r)?.isActive == false)
         }
     }
 
@@ -259,7 +261,7 @@ extension RuleRow {
     }
 
     /// The stand-in has an id and group of its own, so selecting it never edits or deletes a hidden rule.
-    private static func collapsedRow(_ members: [RuleRow], key: String, isShaded: Bool) -> RuleRow {
+    static func collapsedRow(_ members: [RuleRow], key: String, isShaded: Bool) -> RuleRow {
         let first = members[0]
         let id = stableUUID(key)
         let rule = Rule(id: id, action: .allow, condition: RuleCondition(app: first.rule.condition.app), createdAt: .distantPast,

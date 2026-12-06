@@ -92,15 +92,22 @@ extension AppModel {
         groups.first { $0.name == "My Rules" } ?? groups.first
     }
 
-    public func ruleTitle(_ rule: Rule) -> String { rule.displayName(appGroups: appGroups) }
-    public func ruleSentence(_ rule: Rule) -> String { rule.title(appGroups: appGroups) }
+    public func ruleTitle(_ rule: Rule) -> String { naming(rule, rule.displayName(appGroups: appGroups)) }
+    public func ruleSentence(_ rule: Rule) -> String { naming(rule, rule.title(appGroups: appGroups)) }
+
+    /// The core knows no host group names, so its stand-in is filled in here.
+    private func naming(_ rule: Rule, _ text: String) -> String {
+        guard case .group = rule.condition.server else { return text }
+        return text.replacingOccurrences(of: ServerMatcher.group(UUID()).phrase, with: serverText(rule.condition.server))
+    }
 
     /// Cached per rules revision and for at most 30 seconds, since expiry depends on the clock.
     public var ruleSuggestions: [RuleSuggestion] {
         refreshAnalysisCache()
         if let cached = analysisCache.suggestions { return cached }
-        let fresh = RuleAnalyzer.suggestions(rules: rules, groups: groups, profiles: profiles, blocked: enabledBlocklistIndex(),
-                                              appInstalled: appInstalled)
+        // A rule in a switched off separator decides nothing, so it cannot cover another.
+        let fresh = RuleAnalyzer.suggestions(rules: enforcedRules, groups: groups, profiles: profiles, blocked: enabledBlocklistIndex(),
+                                              appInstalled: appInstalled, order: evaluationOrder)
         analysisCache.suggestions = fresh
         analysisCache.byRule = Dictionary(fresh.map { ($0.ruleID, $0.kind) }, uniquingKeysWith: { a, _ in a })
         return fresh
@@ -112,15 +119,17 @@ extension AppModel {
     public func explanation(for rule: Rule) -> String {
         refreshAnalysisCache()
         if let text = analysisCache.explanations[rule.id] { return text }
-        let text = RuleAnalyzer.explanation(for: rule, in: rules, groups: groups, appGroups: appGroups, profiles: profiles,
-                                            blocked: enabledBlocklistIndex(), appInstalled: appInstalled)
+        let enforced = enforcedRules
+        let text = RuleAnalyzer.explanation(for: enforced.first { $0.id == rule.id } ?? rule, in: enforced, groups: groups, appGroups: appGroups,
+                                            profiles: profiles, blocked: enabledBlocklistIndex(), appInstalled: appInstalled, order: evaluationOrder)
         analysisCache.explanations[rule.id] = text
         return text
     }
 
     /// Building the index of large lists takes a while, so it is kept until the enabled lists change.
     private func enabledBlocklistIndex() -> BlocklistIndex {
-        let enabled = blocklists.filter(\.isEnabled)
+        // Top to bottom, only a list applying to every app can keep a rule from ever deciding.
+        let enabled = enforcedBlocklists.filter { $0.isEnabled && (!isTopToBottom || $0.scope == .allApps) }
         let key = enabled.map { "\($0.id)|\($0.updatedAt.timeIntervalSince1970)|\($0.entries.count)" }
         if let cached = redundancyIndex, cached.key == key { return cached.index }
         let index = BlocklistIndex(lists: enabled)
@@ -206,7 +215,7 @@ extension AppModel {
 
     public func appWideRule(for app: AppIdentity, action: RuleAction) -> Rule? {
         let cond = appWideCondition(for: app, action: action)
-        return rules.first { $0.lifetime == .forever && $0.condition == cond }
+        return rules.first { $0.lifetime == .forever && $0.condition == cond && $0.action != .pass }
     }
 
     public func countryStats(range: TrafficRange = .h24, appID: String? = nil, now: Date = Date()) -> [CountryStat] {

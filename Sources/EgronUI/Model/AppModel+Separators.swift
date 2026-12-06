@@ -19,6 +19,27 @@ public struct RuleSeparator: Codable, Hashable, Sendable, Identifiable {
     public var excluded: Set<UUID>?
     /// Switched off. Optional, like `isBelow`, so older settings decode.
     public var isOff: Bool?
+    /// Set for a section that fills itself with the rules in one state; nothing is put in it by hand.
+    public var automatic: Automatic?
+
+    public enum Automatic: String, Codable, Sendable, CaseIterable {
+        case temporary, unapproved
+
+        public var title: String { rawValue.capitalized }
+
+        /// What dragging this state's list from the sidebar carries.
+        var dragID: UUID {
+            UUID(uuidString: self == .temporary ? "00000000-0000-0000-0000-7e3b07a07e3b" : "00000000-0000-0000-0000-0aa707ed0aa7")!
+        }
+
+        /// Where a rule belongs by its state. Review comes first, so an unapproved temporary rule is unapproved.
+        /// Automatic blocks of scanners stay where blocks go, whatever their lifetime.
+        static func of(_ rule: Rule, among offered: Set<Automatic>) -> Automatic? {
+            if rule.isUnapproved, offered.contains(.unapproved) { return .unapproved }
+            if rule.lifetime != .forever, rule.groupID != Scanners.groupID, offered.contains(.temporary) { return .temporary }
+            return nil
+        }
+    }
 
     public init(id: UUID = UUID(), name: String, color: GroupColor, members: Set<UUID> = [], isCollapsed: Bool = false) {
         self.id = id; self.name = name; self.color = color; self.members = members; self.isCollapsed = isCollapsed
@@ -31,9 +52,16 @@ public struct RuleSeparator: Codable, Hashable, Sendable, Identifiable {
 
 extension [RuleSeparator] {
     /// The separator a rule or blocklist sits in: the one naming it, else the one holding its rule group.
-    func holder(of id: UUID, group: UUID? = nil) -> RuleSeparator? {
-        first { $0.members.contains(id) }
+    func holder(of id: UUID, group: UUID? = nil, automatic: RuleSeparator.Automatic? = nil) -> RuleSeparator? {
+        automatic.flatMap { kind in first { $0.automatic == kind } }
+            ?? first { $0.members.contains(id) }
             ?? group.flatMap { group in first { $0.heldGroups.contains(group) && $0.excluded?.contains(id) != true } }
+    }
+
+    /// A rule's separator: the automatic one for its state while there is one, else where it was put.
+    func holder(for rule: Rule) -> RuleSeparator? {
+        holder(of: rule.id, group: rule.groupID,
+               automatic: RuleSeparator.Automatic.of(rule, among: Set(compactMap(\.automatic))))
     }
 }
 
@@ -46,6 +74,42 @@ extension AppModel {
         return separator
     }
 
+    /// One of each kind. Temporary rules start above the others, unapproved ones below them, ahead of any catch-all
+    /// section there.
+    public func addAutomaticSeparator(_ kind: RuleSeparator.Automatic) {
+        guard !ruleSeparators.contains(where: { $0.automatic == kind }) else { return }
+        var separator = RuleSeparator(name: kind.title, color: kind == .temporary ? .green : .orange)
+        separator.automatic = kind
+        if kind == .temporary {
+            changeSeparatorList { $0.insert(separator, at: 0) }
+        } else {
+            separator.isBelow = true
+            changeSeparatorList { $0.insert(separator, at: $0.firstIndex(where: \.isAtBottom) ?? $0.endIndex) }
+        }
+    }
+
+    /// The section a drag of a sidebar state list stands for, added when All Rules does not have it yet.
+    func automaticSeparator(draggedAs ids: [UUID]) -> UUID? {
+        guard let kind = RuleSeparator.Automatic.allCases.first(where: { ids.contains($0.dragID) }) else { return nil }
+        addAutomaticSeparator(kind)
+        return ruleSeparators.first { $0.automatic == kind }?.id
+    }
+
+    /// Rules in an automatic section leave it only by changing state.
+    func isHeldByState(_ id: UUID) -> Bool {
+        rule(id: id).flatMap { ruleSeparators.holder(for: $0) }?.automatic != nil
+    }
+
+    private func changeSeparatorList(_ change: (inout [RuleSeparator]) -> Void) {
+        var next = ruleSeparators
+        change(&next)
+        joinInOrder(next)
+        ruleSeparators = next
+        // Its rules are placed anew, as rules entering a section are.
+        replaceInOrder(Set(rules.filter { next.holder(for: $0)?.automatic != nil }.map(\.id)))
+        persistSeparators()
+    }
+
     public func updateSeparator(_ separator: RuleSeparator) {
         guard let i = ruleSeparators.firstIndex(where: { $0.id == separator.id }) else { return }
         ruleSeparators[i] = separator
@@ -56,6 +120,19 @@ extension AppModel {
     public func deleteSeparator(_ id: UUID) {
         ruleSeparators.removeAll { $0.id == id }
         persistSeparators()
+    }
+
+    /// Whether a rule or blocklist in this separator decided the connection.
+    func isDecided(_ c: Connection, bySeparator id: UUID) -> Bool {
+        if let ruleID = c.verdict.matchedRuleID {
+            return rule(id: ruleID).flatMap { ruleSeparators.holder(for: $0) }?.id == id
+        }
+        return c.verdict.matchedBlocklistID.flatMap { ruleSeparators.holder(of: $0)?.id } == id
+    }
+
+    func showInMonitor(separator id: UUID) {
+        navigate(to: .networkMonitor)
+        monitorFocusSeparator = id
     }
 
     /// The list's sections in order; nil stands for the rules that are in no separator.
@@ -112,8 +189,8 @@ extension AppModel {
     /// Moves rules or blocklists into a separator, or out of every one when `separatorID` is nil.
     public func assign(_ ids: some Sequence<UUID>, toSeparator separatorID: UUID?) {
         // A separator never goes inside another.
-        let moved = Set(ids).subtracting(ruleSeparators.map(\.id))
-        guard !moved.isEmpty else { return }
+        let moved = Set(ids).subtracting(ruleSeparators.map(\.id)).filter { !isHeldByState($0) }
+        guard !moved.isEmpty, ruleSeparators.first(where: { $0.id == separatorID })?.automatic == nil else { return }
         changeSeparators { separator in
             if separator.id == separatorID {
                 separator.members.formUnion(moved)
@@ -132,7 +209,7 @@ extension AppModel {
     /// Puts whole rule groups into a separator, or takes them out of every one.
     public func assignGroups(_ ids: some Sequence<UUID>, toSeparator separatorID: UUID?) {
         let moved = Set(ids).intersection(groups.map(\.id))
-        guard !moved.isEmpty else { return }
+        guard !moved.isEmpty, ruleSeparators.first(where: { $0.id == separatorID })?.automatic == nil else { return }
         // The group moves as a whole, so earlier choices about its rules one by one are dropped.
         let theirRules = Set(rules.filter { moved.contains($0.groupID) }.map(\.id))
         changeSeparators { separator in
@@ -153,7 +230,7 @@ extension AppModel {
     var enforcedRules: [Rule] {
         guard ruleSeparators.contains(where: { !$0.isActive }) else { return rules }
         return rules.map { rule in
-            guard ruleSeparators.holder(of: rule.id, group: rule.groupID)?.isActive == false else { return rule }
+            guard ruleSeparators.holder(for: rule)?.isActive == false else { return rule }
             var off = rule
             off.isEnabled = false
             return off
@@ -174,8 +251,15 @@ extension AppModel {
     func suspension(of list: [RuleSeparator]) -> [[String]] {
         guard list.contains(where: { !$0.isActive }) else { return [] }
         return list.map { s in
-            [s.isActive ? "on" : "off"] + [s.members, s.heldGroups, s.excluded ?? []].map { $0.map(\.uuidString).sorted().joined(separator: ",") }
+            [s.isActive ? "on" : "off", s.automatic?.rawValue ?? ""] + [s.members, s.heldGroups, s.excluded ?? []].map { $0.map(\.uuidString).sorted().joined(separator: ",") }
         }
+    }
+
+    /// For undoing a move, which may have changed what a section holds.
+    func restoreSeparators(_ separators: [RuleSeparator]) {
+        guard separators != ruleSeparators else { return }
+        ruleSeparators = separators
+        persistSeparators()
     }
 
     private func changeSeparators(_ change: (inout RuleSeparator) -> Void) {
@@ -185,6 +269,7 @@ extension AppModel {
             return separator
         }
         guard next != ruleSeparators else { return }
+        joinInOrder(next)
         ruleSeparators = next
         persistSeparators()
     }

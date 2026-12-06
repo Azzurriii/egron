@@ -5,7 +5,7 @@ import EgronCore
 /// readable errors, never a silent fallback.
 struct RuleDraft {
     enum AppKind: Hashable { case any, app, group, appleServices }
-    enum ServerKind: Hashable { case any, domain, host, address }
+    enum ServerKind: Hashable { case any, domain, host, address, group }
     enum PortKind: Hashable { case any, single, range }
     enum InterfaceKind: Hashable { case any, kind, named }
     enum GeoKind: Hashable { case any, countries, except }
@@ -27,6 +27,8 @@ struct RuleDraft {
     var direction: DirectionMatcher
     var serverKind: ServerKind
     var serverText: String
+    var hostGroupID: UUID?
+    var extras = RuleExtras()
     var portKind: PortKind
     var portText: String
     var portEndText: String
@@ -67,6 +69,7 @@ struct RuleDraft {
         case .domain(let d): serverKind = .domain; serverText = d
         case .host(let h): serverKind = .host; serverText = h
         case .cidr(let r): serverKind = .address; serverText = r.description
+        case .group(let id): serverKind = .group; serverText = ""; hostGroupID = id
         }
         switch c.port {
         case .any: portKind = .any; portText = ""; portEndText = ""
@@ -96,6 +99,7 @@ struct RuleDraft {
         notes = rule.notes
         isEnabled = rule.isEnabled
         isPriority = rule.isPriority
+        extras = rule.extras ?? RuleExtras()
         if case .app(let ref) = c.app { allowUpdatesAtPath = ref.identifyBy == .path && ref.pinnedHash == nil } else { allowUpdatesAtPath = false }
     }
 
@@ -155,6 +159,8 @@ struct RuleDraft {
         let text = serverText.trimmingCharacters(in: .whitespacesAndNewlines)
         switch serverKind {
         case .any: server = .any
+        case .group:
+            if let hostGroupID { server = .group(hostGroupID) } else { errors.append("Choose a host group."); server = .any }
         case .domain, .host:
             let isDomain = serverKind == .domain
             var value = DomainName.normalize(text)
@@ -222,6 +228,8 @@ struct RuleDraft {
             if untilDate <= now { errors.append("The expiry date must be in the future.") }
         }
 
+        if action == .pass, extras.isEmpty { errors.append("Choose what the rule does besides continuing.") }
+
         guard errors.isEmpty else { return .failure(DraftErrors(messages: errors)) }
 
         var rule = base
@@ -233,6 +241,7 @@ struct RuleDraft {
         rule.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         rule.isEnabled = isEnabled
         rule.isPriority = isPriority
+        rule.extras = extras.isEmpty ? nil : extras
         return .success(rule)
     }
 

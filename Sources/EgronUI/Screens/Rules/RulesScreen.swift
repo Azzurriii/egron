@@ -44,6 +44,9 @@ struct RulesScreen: View {
     @State var separatorName = ""
     /// A revealed rule the list still has to scroll to.
     @State var scrollTarget: UUID?
+    /// Set while asking to switch to top to bottom: how many recorded connections would be decided differently.
+    @State var topToBottomChange: Int?
+    @State var showsHostGroups = false
 
     struct DeleteRequest: Identifiable {
         let id = UUID()
@@ -64,10 +67,10 @@ struct RulesScreen: View {
     var searchQuery: String { model.searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// Drag-to-reorder only makes sense when what is shown is the manual order of complete groups.
-    var canReorder: Bool { sortOrder.isEmpty && actionFilter == .all && quickFilter == .none && searchQuery.isEmpty }
+    var canReorder: Bool { (sortOrder.isEmpty || model.isTopToBottom) && actionFilter == .all && quickFilter == .none && searchQuery.isEmpty }
 
     /// Blocks only make sense in manual order; a sorted list is flat by definition.
-    var isGrouped: Bool { (groupByApp || showsSeparators) && sortOrder.isEmpty }
+    var isGrouped: Bool { model.isTopToBottom || ((groupByApp || showsSeparators) && sortOrder.isEmpty) }
 
     func displayedRows(from all: [RuleRow]) -> [RuleRow] {
         var rows = all
@@ -95,6 +98,12 @@ struct RulesScreen: View {
         }
         let query = searchQuery
         if !query.isEmpty { rows = rows.filter { $0.matches(search: query) } }
+        if let order = model.evaluationOrder {
+            // The list is the evaluation order: it cannot be sorted or grouped by application.
+            return RuleRow.inOrder(rows, order: order, separators: offersSeparators ? model.ruleSeparators : [],
+                                   searching: !query.isEmpty, filtered: actionFilter != .all || quickFilter != .none,
+                                   byApplication: groupByApp, collapsedApps: collapsedApps, places: model.separatorPlaces)
+        }
         if !sortOrder.isEmpty { rows.sort(using: sortOrder) }
         if isGrouped {
             // A search opens every block and separator, so matches stay visible.
@@ -179,6 +188,15 @@ struct RulesScreen: View {
             Button("OK") { commitSeparatorPrompt(prompt) }
             Button("Cancel", role: .cancel) {}
         }
+        .confirmationDialog("Switch to Top to Bottom?",
+                            isPresented: Binding(get: { topToBottomChange != nil }, set: { if !$0 { topToBottomChange = nil } }),
+                            titleVisibility: .visible, presenting: topToBottomChange) { _ in
+            Button("Switch") { model.setTopToBottom(true) }
+            Button("Cancel", role: .cancel) {}
+        } message: { changed in
+            Text("The first rule from the top that matches will decide. Recorded connections that would be decided differently: \(changed) of \(model.connections.count).")
+        }
+        .sheet(isPresented: $showsHostGroups) { HostGroupsSheet() }
         .alert("Import Finished", isPresented: Binding(get: { importResult != nil }, set: { if !$0 { importResult = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(importResult ?? "") }
@@ -274,7 +292,8 @@ struct RulesScreen: View {
                 .pickerStyle(.inline)
                 Divider()
                 Toggle("Group by Application", isOn: $groupByApp)
-                Button("Manual Order", systemImage: "arrow.up.arrow.down") { sortOrder = [] }.disabled(sortOrder.isEmpty)
+                Button("Manual Order", systemImage: "arrow.up.arrow.down") { sortOrder = [] }
+                    .disabled(sortOrder.isEmpty || model.isTopToBottom)
             } label: {
                 Label("Filter", systemImage: quickFilter == .none ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
             }
@@ -288,6 +307,7 @@ struct RulesScreen: View {
                 .help("Collapse All")
                 .disabled(!isGrouped)
         }
+        evaluationToolbar
         ToolbarItem {
             Button { model.setMonitorOnly(!model.monitorOnly) } label: {
                 HStack(spacing: Theme.Spacing.xs) {
@@ -351,7 +371,14 @@ struct RulesScreen: View {
                 Button("New Separator…", systemImage: "rectangle.split.1x2") { beginSeparatorPrompt(.new(members: [])) }
                     .disabled(!offersSeparators)
                     .help("Add a named, colored section to All Rules")
+                ForEach(RuleSeparator.Automatic.allCases, id: \.self) { kind in
+                    Button("Add \(kind.title) Section", systemImage: kind == .temporary ? "hourglass" : "questionmark.square.dashed") {
+                        model.addAutomaticSeparator(kind)
+                    }
+                    .disabled(!offersSeparators || model.ruleSeparators.contains { $0.automatic == kind })
+                }
                 Divider()
+                Button("Host Groups…", systemImage: "server.rack") { showsHostGroups = true }
                 Button("Add Catch-All Rule", systemImage: "stop.circle") {
                     if let r = model.addCatchAllRule() { reveal(r.id) }
                 }
@@ -360,13 +387,46 @@ struct RulesScreen: View {
             }
             .help("Import or export rules, add a catch-all deny rule")
         }
+        trailingToolbar
+    }
+
+    @ToolbarContentBuilder
+    private var trailingToolbar: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
-            Button { model.presentNewRuleEditor() } label: { Label("New Rule", systemImage: "plus") }
+            Button {
+                model.presentNewRuleEditor()
+                // Top to bottom, the new rule goes above the selected one.
+                model.newRuleAnchor = selection.count == 1 ? selection.first : nil
+            } label: { Label("New Rule", systemImage: "plus") }
                 .help("New rule (⌘N)")
         }
         ToolbarItem {
             Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }
                 .help(showInspector ? "Hide the rule details" : "Show the rule details")
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var evaluationToolbar: some ToolbarContent {
+        ToolbarItemGroup {
+            Menu {
+                Picker("Rule Evaluation", selection: Binding(get: { model.isTopToBottom }, set: { on in
+                    if on { topToBottomChange = model.connectionsChangedByTopToBottom() } else { model.setTopToBottom(false) }
+                })) {
+                    Text("By Precedence").tag(false)
+                    Text("Top to Bottom").tag(true)
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label("Rule Evaluation", systemImage: model.isTopToBottom ? "list.number" : "scale.3d")
+            }
+            .help(model.isTopToBottom ? "Rule Evaluation: Top to Bottom" : "Rule Evaluation: By Precedence")
+            if model.isTopToBottom {
+                Button { model.undoOrderChange() } label: { Label("Undo Move", systemImage: "arrow.uturn.backward") }
+                    .keyboardShortcut("z", modifiers: .command)
+                    .help("Undo Move (⌘Z)")
+                    .disabled(!model.canUndoOrderChange)
+            }
         }
     }
 

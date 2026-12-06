@@ -2,12 +2,32 @@ import Foundation
 
 public enum RuleAction: String, Sendable, Codable, CaseIterable, Hashable, Identifiable {
     case allow, deny, ask
+    /// Decides nothing: the rule only runs its `RuleExtras` and the rules after it are still looked at.
+    case pass
     public var id: String { rawValue }
-    public var title: String { rawValue.capitalized }
+    public var title: String { self == .pass ? "Continue" : rawValue.capitalized }
     /// Deny 2, ask 1, allow 0: how much an action holds a connection back.
     public var strictness: Int {
-        switch self { case .allow: 0; case .ask: 1; case .deny: 2 }
+        switch self { case .pass: -1; case .allow: 0; case .ask: 1; case .deny: 2 }
     }
+}
+
+/// What a rule does besides deciding. Egron runs these while it is open, when a connection the rule matches is seen.
+public struct RuleExtras: Sendable, Codable, Hashable {
+    /// Adds the server (its name, else its address; always the address for incoming) to this host group.
+    public var hostGroupID: UUID?
+    /// Adds the application to this application group.
+    public var appGroupID: UUID?
+    /// Starts a packet capture of the server.
+    public var capture: Bool
+    /// Posts a notification.
+    public var alert: Bool
+
+    public init(hostGroupID: UUID? = nil, appGroupID: UUID? = nil, capture: Bool = false, alert: Bool = false) {
+        self.hostGroupID = hostGroupID; self.appGroupID = appGroupID; self.capture = capture; self.alert = alert
+    }
+
+    public var isEmpty: Bool { hostGroupID == nil && appGroupID == nil && !capture && !alert }
 }
 
 // MARK: - Matchers
@@ -47,6 +67,8 @@ public enum ServerMatcher: Sendable, Hashable, Codable {
     case domain(String)
     /// A single address (/32, /128) or a range.
     case cidr(CIDR)
+    /// Any entry of a `HostGroup`.
+    case group(UUID)
 
     enum CodingKeys: String, CodingKey { case kind, value }
     public init(from decoder: Decoder) throws {
@@ -62,6 +84,11 @@ public enum ServerMatcher: Sendable, Hashable, Codable {
                 throw DecodingError.dataCorruptedError(forKey: .value, in: c, debugDescription: "Invalid CIDR \(value)")
             }
             self = .cidr(cidr)
+        case "group":
+            guard let id = UUID(uuidString: value) else {
+                throw DecodingError.dataCorruptedError(forKey: .value, in: c, debugDescription: "Invalid host group \(value)")
+            }
+            self = .group(id)
         default: throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "Unknown server matcher \(kind)")
         }
     }
@@ -72,6 +99,7 @@ public enum ServerMatcher: Sendable, Hashable, Codable {
         case .host(let h): try c.encode("host", forKey: .kind); try c.encode(h, forKey: .value)
         case .domain(let d): try c.encode("domain", forKey: .kind); try c.encode(d, forKey: .value)
         case .cidr(let r): try c.encode("cidr", forKey: .kind); try c.encode(r.description, forKey: .value)
+        case .group(let id): try c.encode("group", forKey: .kind); try c.encode(id.uuidString, forKey: .value)
         }
     }
 
@@ -82,6 +110,7 @@ public enum ServerMatcher: Sendable, Hashable, Codable {
         case .host(let h): h
         case .domain(let d): "any server in \(d)"
         case .cidr(let r): r.description
+        case .group: "a host group"
         }
     }
     public var kindTitle: String {
@@ -90,6 +119,7 @@ public enum ServerMatcher: Sendable, Hashable, Codable {
         case .host: "Host"
         case .domain: "Domain"
         case .cidr(let r): r.isSingleAddress ? "IP" : "IP range"
+        case .group: "Host group"
         }
     }
 }
@@ -256,6 +286,8 @@ extension RuleCondition {
         case .host: (serverRank, detail) = (4, 0)
         case .cidr(let c): (serverRank, detail) = c.isSingleAddress ? (4, 0) : (2, c.prefixLength)
         case .domain(let d): (serverRank, detail) = (3, DomainName.labelCount(d))
+        // The engine ranks by the entry that matched; this stands for the group where no connection is at hand.
+        case .group: (serverRank, detail) = (3, 0)
         }
         let portRank: Int
         switch port { case .any: portRank = 0; case .range: portRank = 1; case .single: portRank = 2 }
@@ -373,22 +405,24 @@ public struct Rule: Sendable, Codable, Hashable, Identifiable {
     /// not reviewed it yet. Unapproved rules still decide connections — the flag is a review queue, not a filter —
     /// and "Approve" clears it (LuLu's "Mark new rules as unapproved", adapted: we only mark auto-made rules).
     public var isUnapproved: Bool
+    public var extras: RuleExtras?
 
     public init(id: UUID = UUID(), name: String = "", notes: String = "", action: RuleAction, condition: RuleCondition,
                 isEnabled: Bool = true, createdAt: Date = Date(), modifiedAt: Date? = nil,
                 lastMatchedAt: Date? = nil, matchCount: Int = 0, lifetime: RuleLifetime = .forever, groupID: UUID,
                 sortOrder: Int = 0, exceptionForBlocklistID: UUID? = nil, isPriority: Bool = false,
-                isUnapproved: Bool = false) {
+                isUnapproved: Bool = false, extras: RuleExtras? = nil) {
         self.id = id; self.name = name; self.notes = notes; self.action = action; self.condition = condition
         self.isEnabled = isEnabled; self.createdAt = createdAt; self.modifiedAt = modifiedAt
         self.lastMatchedAt = lastMatchedAt; self.matchCount = matchCount; self.lifetime = lifetime; self.groupID = groupID
         self.sortOrder = sortOrder; self.exceptionForBlocklistID = exceptionForBlocklistID; self.isPriority = isPriority
         self.isUnapproved = isUnapproved
+        self.extras = extras
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, notes, action, condition, isEnabled, createdAt, modifiedAt, lastMatchedAt, matchCount, lifetime, groupID, sortOrder
-        case exceptionForBlocklistID, isPriority, isUnapproved
+        case exceptionForBlocklistID, isPriority, isUnapproved, extras
     }
 
     /// Tolerant decoding: rules saved before priority existed are not priority rules; rules saved before the
@@ -405,7 +439,8 @@ public struct Rule: Sendable, Codable, Hashable, Identifiable {
                   groupID: try c.decode(UUID.self, forKey: .groupID), sortOrder: try c.decode(Int.self, forKey: .sortOrder),
                   exceptionForBlocklistID: try c.decodeIfPresent(UUID.self, forKey: .exceptionForBlocklistID),
                   isPriority: try c.decodeIfPresent(Bool.self, forKey: .isPriority) ?? false,
-                  isUnapproved: try c.decodeIfPresent(Bool.self, forKey: .isUnapproved) ?? false)
+                  isUnapproved: try c.decodeIfPresent(Bool.self, forKey: .isUnapproved) ?? false,
+                  extras: try c.decodeIfPresent(RuleExtras.self, forKey: .extras))
     }
 
     public func title(appGroups: [AppGroup] = []) -> String {

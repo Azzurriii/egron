@@ -67,8 +67,8 @@ extension AppModel {
         guard let server = DetectionPolicy.blockTarget(entity), let group = defaultGroup else { return }
         let condition = RuleCondition(app: .any, server: server, port: .any, transport: .any, direction: .outgoing)
         guard !rules.contains(where: { $0.action == .deny && $0.isEnabled && $0.condition == condition }) else { return }
-        addRule(Rule(action: .deny, condition: condition, createdAt: now,
-                     lifetime: duration == .day ? .until(now.addingTimeInterval(86_400)) : .forever,
-                     groupID: group.id, isUnapproved: true))
+        placeOnTop(addRule(Rule(action: .deny, condition: condition, createdAt: now,
+                                lifetime: duration == .day ? .until(now.addingTimeInterval(86_400)) : .forever,
+                                groupID: group.id, isUnapproved: true)))
     }
 }

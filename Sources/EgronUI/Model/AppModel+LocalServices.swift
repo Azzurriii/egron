@@ -54,7 +54,7 @@ extension AppModel {
         }
         let condition = RuleCondition(app: .app(app), server: server, port: .any, transport: .any, direction: .incoming)
         if !rules.contains(where: { $0.action == .deny && $0.isEnabled && $0.condition == condition }) {
-            addRule(Rule(action: .deny, condition: condition, groupID: group.id))
+            placeOnTop(addRule(Rule(action: .deny, condition: condition, groupID: group.id)))
         }
         return true
     }

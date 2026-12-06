@@ -32,7 +32,8 @@ extension AppModel {
         let condition = RuleCondition(app: app.map { .app($0.ref()) } ?? .any, server: server,
                                       port: port.map(PortMatcher.single) ?? .any, transport: .any, direction: .outgoing)
         if !rules.contains(where: { $0.action == action && $0.isEnabled && $0.condition == condition }) {
-            addRule(Rule(action: action, condition: condition, groupID: group.id))
+            let added = addRule(Rule(action: action, condition: condition, groupID: group.id))
+            if action == .deny { placeOnTop(added) }
         }
         return true
     }

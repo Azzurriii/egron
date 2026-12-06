@@ -3,13 +3,14 @@ import EgronCore
 
 /// What Tidy Up proposes for a finding.
 enum TidyStep: Equatable {
-    case delete, turnOff, review
+    case delete, turnOff, review, moveUp
 
     var title: String {
         switch self {
         case .delete: "Delete the rule"
         case .turnOff: "Turn the rule off"
         case .review: "Check the new version, then update the rule"
+        case .moveUp: "Move the rule higher, or delete it"
         }
     }
 }
@@ -22,6 +23,7 @@ extension AppModel {
     func tidyStep(for kind: RuleSuggestionKind) -> TidyStep {
         switch kind {
         case .redundant, .appMissing: .delete
+        case .unreachable: .moveUp
         case .unused: .turnOff
         case .programChanged: .review
         }
@@ -32,7 +34,7 @@ extension AppModel {
         let host: String?
         switch rule.condition.server {
         case .host(let name), .domain(let name): host = name
-        case .any, .cidr: host = nil
+        case .any, .cidr, .group: host = nil
         }
         var ref: AppRef?
         if case .app(let found) = rule.condition.app { ref = found }

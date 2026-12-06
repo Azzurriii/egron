@@ -10,20 +10,50 @@ import os
 public final class AppModel {
     // MARK: - Data
 
-    public internal(set) var rules: [Rule] = [] { didSet { analysisRevision &+= 1 } }
+    public internal(set) var rules: [Rule] = [] {
+        didSet {
+            analysisRevision &+= 1
+            replaceInOrder(rulesChangingAutomaticSection(from: oldValue))
+            reconcileOrder()
+        }
+    }
     public internal(set) var groups: [RuleGroup] = [] { didSet { analysisRevision &+= 1 } }
     public internal(set) var appGroups: [AppGroup] = [] { didSet { analysisRevision &+= 1 } }
+    /// Named server lists (`AppModel+HostGroups.swift`).
+    public internal(set) var hostGroups: [HostGroup] = [] { didSet { analysisRevision &+= 1 } }
     /// Sections of the All Rules list (`AppModel+Separators.swift`). A switched off one takes its rules out of force.
     public internal(set) var ruleSeparators: [RuleSeparator] = [] {
         didSet {
+            reconcileOrder()
             guard suspension(of: oldValue) != suspension(of: ruleSeparators) else { return }
             analysisRevision &+= 1
             // While loading, `start` applies the whole configuration once everything is read.
             if isLoaded { pushConfiguration() }
         }
     }
+    /// Rule and blocklist ids, first to last, while rules are read top to bottom (`AppModel+Order.swift`).
+    public internal(set) var evaluationOrder: [UUID]? {
+        didSet {
+            guard evaluationOrder != oldValue else { return }
+            analysisRevision &+= 1
+            guard isLoaded else { return }
+            let json = evaluationOrder.flatMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) }
+            persist(.setting(StoreKey.evaluationOrder, json ?? ""))
+            pushConfiguration()
+        }
+    }
+    /// Earlier orders of this run, for undoing a move.
+    var orderHistory: [OrderSnapshot] = []
+    /// Separator id to the entry it stands above (`AppModel.endOfList` for the end), kept for while it is empty.
+    var separatorPlaces: [UUID: UUID] = [:]
+    /// When each throttled rule extra last ran.
+    @ObservationIgnored var extraRuns: [String: Date] = [:]
+    /// The rule the next rule saved in the editor goes above, in top to bottom evaluation.
+    @ObservationIgnored var newRuleAnchor: UUID?
     public internal(set) var profiles: [Profile] = []
-    public internal(set) var blocklists: [Blocklist] = []
+    public internal(set) var blocklists: [Blocklist] = [] {
+        didSet { reconcileOrder() }
+    }
     /// Newest activity first (`lastSeen` descending, then `id`). Refreshed at most once a second.
     public internal(set) var connections: [Connection] = []
     public var pendingAlerts: [PendingAlert] { alertQueue?.alerts ?? [] }
@@ -150,6 +180,9 @@ public final class AppModel {
     /// When set, the monitor shows only connections from this application (set from the rules list via the
     /// binoculars on an application section). Cleared by any navigation and by "Show All Apps" in the monitor.
     public var monitorFocusApp: AppRef? = nil
+    /// When set, the monitor shows only connections decided by what this separator holds (its binoculars). Cleared
+    /// like the application focus.
+    var monitorFocusSeparator: UUID? = nil
     public var monitorExpanded: Set<String> = []
     public var ruleEditorRequest: RuleEditorRequest?
     public var lastError: ModelError?
@@ -499,7 +532,7 @@ extension AppModel {
         RuleEngine.Configuration(rules: enforcedRules, groups: groups, blocklists: enforcedBlocklists, appGroups: appGroups,
                                  profile: activeProfile, mode: mode, filterEnabled: filterEnabled,
                                  allowIncomingFromLocalNetwork: settings.allowIncomingFromLocalNetwork, pause: pause,
-                                 lockdown: lockdown, monitorOnly: monitorOnly)
+                                 lockdown: lockdown, monitorOnly: monitorOnly, order: evaluationOrder, hostGroups: hostGroups)
     }
 
     public func evaluate(_ flow: FlowDescriptor, now: Date = Date()) -> Verdict? {

@@ -40,13 +40,13 @@ public struct ConnectionAdvisor: Sendable {
 
     public init(rules: [Rule]) {
         var history: [String: Counts] = [:]
-        for rule in rules where rule.action != .ask && !rule.name.hasPrefix("Auto-block ") {
+        for rule in rules where rule.action != .ask && rule.action != .pass && !rule.name.hasPrefix("Auto-block ") {
             var keys: [String] = []
             if case .app(let ref) = rule.condition.app { keys.append(Self.appKey(bundleID: ref.bundleID, path: ref.path, name: ref.name)) }
             switch rule.condition.server {
             case .host(let h): keys.append("domain:\(DomainName.baseDomain(of: h))")
             case .domain(let d): keys.append("domain:\(DomainName.baseDomain(of: d))")
-            case .any, .cidr: break
+            case .any, .cidr, .group: break
             }
             if case .single(let port) = rule.condition.port { keys.append("port:\(port)") }
             for key in keys {

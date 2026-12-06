@@ -4,6 +4,7 @@ import EgronCore
 /// Create or edit a rule on a local `RuleDraft`; nothing touches the rule store until Save (`commitRuleEditor`).
 struct RuleEditorSheet: View {
     @Environment(AppModel.self) private var model
+    @State private var showsHostGroups = false
     @State private var draft: RuleDraft
     @State private var showAppGroups = false
     @State private var namingGroup = false
@@ -30,6 +31,7 @@ struct RuleEditorSheet: View {
                 applicationSection
                 connectionSection
                 geoSection
+                extrasSection
                 lifetimeSection
                 organisationSection
                 if !errors.isEmpty { problemsSection(errors) }
@@ -40,6 +42,8 @@ struct RuleEditorSheet: View {
             buttons(built: built, hasProblems: !errors.isEmpty)
         }
         .frame(minWidth: 560, idealWidth: 620, minHeight: 560, idealHeight: 760)
+        // On the whole editor: both buttons that open it must work, whichever sections are showing.
+        .sheet(isPresented: $showsHostGroups) { HostGroupsSheet() }
     }
 
     private var header: some View {
@@ -58,10 +62,28 @@ struct RuleEditorSheet: View {
                 Label("Allow", systemImage: RuleAction.allow.symbolName).tag(RuleAction.allow)
                 Label("Deny", systemImage: RuleAction.deny.symbolName).tag(RuleAction.deny)
                 Label("Ask", systemImage: RuleAction.ask.symbolName).tag(RuleAction.ask)
+                Label("Continue", systemImage: RuleAction.pass.symbolName).tag(RuleAction.pass)
             }
             .pickerStyle(.segmented)
             
             Text(actionHint).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    /// What else a matching connection sets off.
+    private var extrasSection: some View {
+        Section("Also") {
+            Toggle("Show alert", isOn: $draft.extras.alert)
+            Toggle("Save packet capture", isOn: $draft.extras.capture)
+            Picker("Add server to", selection: $draft.extras.hostGroupID) {
+                Text("No host group").tag(UUID?.none)
+                ForEach(model.hostGroups) { Text($0.name).tag(Optional($0.id)) }
+            }
+            Picker("Add application to", selection: $draft.extras.appGroupID) {
+                Text("No application group").tag(UUID?.none)
+                ForEach(model.appGroups) { Text($0.name).tag(Optional($0.id)) }
+            }
+            Button("Edit Host Groups…") { showsHostGroups = true }
         }
     }
 
@@ -70,6 +92,7 @@ struct RuleEditorSheet: View {
         case .allow: "Matching connections go through."
         case .deny: "Matching connections are blocked."
         case .ask: "Egron asks you each time a matching connection is attempted."
+        case .pass: "Decides nothing: the rules after this one are still checked."
         }
     }
 
@@ -183,10 +206,17 @@ struct RuleEditorSheet: View {
                 Text("Domain").tag(RuleDraft.ServerKind.domain)
                 Text("Host").tag(RuleDraft.ServerKind.host)
                 Text("IP / Range").tag(RuleDraft.ServerKind.address)
+                Text("Group").tag(RuleDraft.ServerKind.group)
             }
             .pickerStyle(.segmented)
             
-            if draft.serverKind != .any {
+            if draft.serverKind == .group {
+                Picker("Host group", selection: $draft.hostGroupID) {
+                    Text("None").tag(UUID?.none)
+                    ForEach(model.hostGroups) { Text($0.name).tag(Optional($0.id)) }
+                }
+                Button("Edit Host Groups…") { showsHostGroups = true }
+            } else if draft.serverKind != .any {
                 TextField("Server value", text: $draft.serverText, prompt: Text(serverPrompt))
                     .font(.egMono)
                     .autocorrectionDisabled()
@@ -260,7 +290,7 @@ struct RuleEditorSheet: View {
 
     private var serverPrompt: String {
         switch draft.serverKind {
-        case .any: ""
+        case .any, .group: ""
         case .domain: "slack.com"
         case .host: "wss-primary.slack.com"
         case .address: "203.0.113.0/24"
@@ -285,7 +315,7 @@ struct RuleEditorSheet: View {
 
     private var serverHint: String {
         switch draft.serverKind {
-        case .any: ""
+        case .any, .group: ""
         case .domain: "Matches the domain and every subdomain, for example slack.com and files.slack.com."
         case .host: "Matches this exact host name only."
         case .address: "An IPv4 or IPv6 address, or a range in CIDR form such as 10.0.0.0/8."
@@ -339,7 +369,7 @@ struct RuleEditorSheet: View {
             TextField("Name", text: $draft.name, prompt: Text(namePlaceholder))
             TextField("Notes", text: $draft.notes, axis: .vertical).lineLimit(2...5)
             Toggle("Enabled", isOn: $draft.isEnabled)
-            Toggle("Priority rule", isOn: $draft.isPriority)
+            Toggle("Priority rule", isOn: $draft.isPriority).disabled(model.isTopToBottom)
             Text("Decides before every rule that isn’t a priority rule, and before blocklists.")
                 .font(.caption).foregroundStyle(.secondary)
         }

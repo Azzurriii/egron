@@ -13,7 +13,7 @@ public struct TidyUpView: View {
     /// Initial selection, for rendering the detail without a click.
     init(selecting ids: Set<UUID>) { _selection = State(initialValue: ids) }
 
-    private static let kinds: [RuleSuggestionKind] = [.programChanged, .redundant, .appMissing, .unused]
+    private static let kinds: [RuleSuggestionKind] = [.programChanged, .unreachable, .redundant, .appMissing, .unused]
 
     private var findings: [RuleSuggestion] { model.ruleSuggestions }
 
@@ -88,6 +88,7 @@ public struct TidyUpView: View {
     private func sectionTitle(_ kind: RuleSuggestionKind) -> String {
         switch kind {
         case .redundant: "Redundant"
+        case .unreachable: "Never reached"
         case .appMissing: "App no longer installed"
         case .unused: "Unused for 90 days"
         case .programChanged: "Program changed"
@@ -139,6 +140,10 @@ public struct TidyUpView: View {
         case .redundant:
             let name = cover.map { "“\(model.ruleTitle($0))”" } ?? "another rule"
             return "\(name) already decides every connection this rule matches, the same way. Deleting this rule changes no decision."
+        case .unreachable:
+            let name = cover.map { "“\(model.ruleTitle($0))”" }
+                ?? model.blocklists.first { $0.id == finding.coveredBy }.map { "The blocklist “\($0.name)”" } ?? "Something"
+            return "\(name) above matches every connection this rule would, so it never decides. Move this rule higher, or delete it."
         case .appMissing:
             return "The application can’t be found on this Mac, so this rule can’t match anything."
         case .unused:

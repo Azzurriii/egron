@@ -145,6 +145,12 @@ extension AppModel {
             }
             if let raw = try await store.setting(StoreKey.ruleSeparators),
                let separators = try? JSONDecoder().decode([RuleSeparator].self, from: Data(raw.utf8)) { ruleSeparators = separators }
+            if let raw = try await store.setting(StoreKey.hostGroups),
+               let groups = try? JSONDecoder().decode([HostGroup].self, from: Data(raw.utf8)) { hostGroups = groups }
+            if let raw = try await store.setting(StoreKey.separatorPlaces),
+               let places = try? JSONDecoder().decode([UUID: UUID].self, from: Data(raw.utf8)) { separatorPlaces = places }
+            if let raw = try await store.setting(StoreKey.evaluationOrder),
+               let order = try? JSONDecoder().decode([UUID].self, from: Data(raw.utf8)) { evaluationOrder = order }
             if let raw = try await store.setting(StoreKey.customAlertRules) {
                 let (rules, _) = CustomAlertRuleJSON.importRules(raw)
                 customRules = CustomAlertRuleSet(rules)
@@ -178,6 +184,7 @@ extension AppModel {
             bootstrapDefaults()
         }
         isLoaded = true
+        reconcileOrder()
         auditRules()
         syncControlServer()
     }
@@ -346,6 +353,7 @@ extension AppModel {
         case .opened(var c):
             if c.endpoint.geo == nil { c.endpoint.geo = geoIP?.lookup(ip: c.endpoint.ip) }
             let listed = flows[c.id]?.lastSeen
+            let isNew = flows[c.id] == nil
             if var existing = flows[c.id] {
                 existing.connectionCount += c.connectionCount
                 existing.state = c.state; existing.verdict = c.verdict; existing.isLive = c.isLive
@@ -360,6 +368,7 @@ extension AppModel {
             if let pid = c.pid, untilQuitApps().contains(where: { $0.matches(c.app) }) { watchProcess(pid, of: c.app) }
             flowChanged(c.id, listedAt: listed)
             pendingLog.append(LogEntry(c))
+            if isNew { runExtras(for: c) }
         case .traffic(let id, let sent, let recv, let at):
             guard var c = flows[id] else { return }
             let listed = c.lastSeen
@@ -423,6 +432,12 @@ extension AppModel {
         ledger.record(app: t.app, at: t.at, bytesIn: t.bytesIn, bytesOut: t.bytesOut)
         accumulatedIn += Double(t.bytesIn); accumulatedOut += Double(t.bytesOut)
         accumulatedByApp[t.app.id, default: 0] += Double(t.bytesIn + t.bytesOut)
+    }
+
+    func countMatch(of ruleID: UUID, at date: Date) {
+        guard let i = rules.firstIndex(where: { $0.id == ruleID }) else { return }
+        rules[i].matchCount += 1; rules[i].lastMatchedAt = date
+        dirtyRuleIDs.insert(ruleID)
     }
 
     private func noteMatch(_ verdict: Verdict, count: Int, at date: Date) {

@@ -141,7 +141,7 @@ extension AppModel {
                             condition: RuleCondition(server: server, direction: .both),
                             lifetime: .until(candidate.expiresAt),
                             groupID: group.id)
-            addRule(rule)
+            placeOnTop(addRule(rule))
         }
     }
 

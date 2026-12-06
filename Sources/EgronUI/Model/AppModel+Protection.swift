@@ -83,7 +83,9 @@ extension AppModel {
             isNew = true
         }
         let request = ConnectionRequest(app: c.app, endpoint: c.endpoint, direction: c.direction, interface: c.interface)
-        if !rule.isPriority, evaluateIgnoringPause(request)?.action != .allow {
+        if isTopToBottom {
+            ensureDecides(rule, for: request)
+        } else if !rule.isPriority, evaluateIgnoringPause(request)?.action != .allow {
             rule.isPriority = true
             updateRule(rule)
         }

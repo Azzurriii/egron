@@ -10,9 +10,11 @@ public struct RulesArchive: Codable, Sendable, Equatable {
     public var groups: [RuleGroup]
     public var rules: [Rule]
     public var appGroups: [AppGroup]
+    /// Absent in files from before host groups.
+    public var hostGroups: [HostGroup]?
 
-    public init(version: Int = RulesArchive.currentVersion, exportedAt: Date = Date(), groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup] = []) {
-        self.version = version; self.exportedAt = exportedAt; self.groups = groups; self.rules = rules; self.appGroups = appGroups
+    public init(version: Int = RulesArchive.currentVersion, exportedAt: Date = Date(), groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup] = [], hostGroups: [HostGroup]? = nil) {
+        self.version = version; self.exportedAt = exportedAt; self.groups = groups; self.rules = rules; self.appGroups = appGroups; self.hostGroups = hostGroups
     }
 
     public enum ImportError: Error, Equatable, LocalizedError {
@@ -42,6 +44,11 @@ public struct RulesArchive: Codable, Sendable, Equatable {
         do { archive = try d.decode(RulesArchive.self, from: data) }
         catch { throw ImportError.invalid(String(describing: error)) }
         guard archive.version <= currentVersion else { throw ImportError.unsupportedVersion(archive.version) }
+        for group in archive.hostGroups ?? [] {
+            if group.entries.count > HostGroup.maxEntries || group.entries.contains(where: { !HostGroup.isValid($0) }) {
+                throw ImportError.invalid("host group “\(group.name)” has too many or unreadable entries")
+            }
+        }
         let groupIDs = Set(archive.groups.map(\.id))
         for rule in archive.rules {
             if let issue = RuleValidator.validate(rule).first { throw ImportError.invalid("rule “\(rule.displayName())”: \(issue)") }
@@ -58,8 +65,9 @@ public enum RuleValidator {
         switch rule.condition.server {
         case .host(let h): if !DomainName.isValid(h) { issues.append("“\(h)” is not a valid host name") }
         case .domain(let d): if !DomainName.isValid(d) { issues.append("“\(d)” is not a valid domain") }
-        case .any, .cidr: break
+        case .any, .cidr, .group: break
         }
+        if rule.action == .pass, rule.extras?.isEmpty != false { issues.append("a rule that only continues needs something to do") }
         if case .range(let lo, let hi) = rule.condition.port, lo > hi { issues.append("port range \(lo) to \(hi) is reversed") }
         if case .single(let p) = rule.condition.port, p == 0 { issues.append("port 0 is not valid") }
         return issues

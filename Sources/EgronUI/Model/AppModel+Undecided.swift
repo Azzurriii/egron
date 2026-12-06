@@ -66,6 +66,7 @@ extension AppModel {
         guard undecidedIDs(among: [c]).contains(c.id) else { return nil }
         guard let g = defaultGroup else { fail("No rule group", "Create a rule group first."); return nil }
         guard let rule = connectionRule(action, for: c, groupID: g.id), let added = addRule(rule) else { return nil }
+        ensureDecides(added, for: ConnectionRequest(app: c.app, endpoint: c.endpoint, direction: c.direction, interface: c.interface))
         reevaluateVerdictNow(ofFlow: c.id)
         return added
     }

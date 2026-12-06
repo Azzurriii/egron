@@ -13,7 +13,13 @@ struct NetworkMonitorScreen: View {
                 .padding([.horizontal, .top], Theme.Spacing.screen)
                 .padding(.bottom, Theme.Spacing.s)
             if let focus = model.monitorFocusApp {
-                MonitorFocusBanner(focus: focus)
+                MonitorFocusBanner(text: "Showing only \(AppDisplayName.resolve(focus))'s connections.", reset: "Show All Apps") {
+                    model.monitorFocusApp = nil
+                }
+            } else if let section = model.ruleSeparators.first(where: { $0.id == model.monitorFocusSeparator }) {
+                MonitorFocusBanner(text: "Showing only connections decided in “\(section.name)”.", reset: "Show All Connections") {
+                    model.monitorFocusSeparator = nil
+                }
             }
             MonitorTable(vm: vm, showInspector: $showInspector)
         }
@@ -144,18 +150,19 @@ private struct MonitorModeMenu: View {
 /// Shown while the monitor is focused on one application — jumped to from the rules list via the
 /// binoculars on an application section. "Show All Apps" lifts the focus again.
 private struct MonitorFocusBanner: View {
-    @Environment(AppModel.self) private var model
-    let focus: AppRef
+    let text: String
+    let reset: String
+    let onReset: () -> Void
 
     var body: some View {
         HStack(spacing: Theme.Spacing.m) {
             Image(systemName: "binoculars")
                 .foregroundStyle(Theme.accent)
                 .accessibilityHidden(true)
-            Text("Showing only \(AppDisplayName.resolve(focus))'s connections.")
+            Text(text)
                 .font(.callout)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Show All Apps") { model.monitorFocusApp = nil }
+            Button(reset, action: onReset)
         }
         .padding(.horizontal, Theme.Spacing.screen)
         .padding(.vertical, Theme.Spacing.s)

@@ -1,7 +1,8 @@
 # Rule evaluation
 
 `RuleEngine` (EgronCore/Engine/RuleEngine.swift) is deterministic: no I/O, no clock reads (time is a parameter), no randomness.
-Order of rules in a list never matters.
+By default the order of rules in a list never matters (sections 2 and 3); section 2a describes the optional top to bottom
+evaluation.
 
 ## 1. Which rules apply
 A rule is considered only if all of these hold:
@@ -47,6 +48,27 @@ CIDR works for IPv4 and IPv6 (IPv4-mapped IPv6 is normalised to IPv4; v4 never m
 2. **User rule beats blocklist** at equal specificity (see below).
 3. **Deny beats ask beats allow.**
 4. Newest `createdAt`, then rule id (total order).
+
+A rule may name a **host group**: addresses, subnets (CIDR), ranges (`first-last`), host names (that name only) and `*.domain` entries. It applies
+when any entry matches and ranks as the same rule written for the narrowest entry that did. A missing group matches nothing.
+
+## 2a. Top to bottom (optional)
+With **Rule Evaluation: Top to Bottom** the configuration carries an order of rule and blocklist ids
+(`Configuration.order`) and section 2 does not apply: of the applicable rules and blocklists, the highest in the order
+decides. Priority has no effect. Section 1, the blocklist matching of section 3, lockdown, pause and what happens when
+nothing matches are unchanged. An id missing from the order comes after all listed ones.
+
+Switching it on starts from `RuleEngine.precedenceOrder`, which reads top to bottom as precedence decides, except that
+each blocklist takes one place. The rows of one separator are kept together. A new rule goes above the first rule or
+blocklist that would otherwise match everything it matches; automatic blocks and priority rules go to the top.
+
+## 2b. Extras and rules that only continue
+Allow, Deny and Ask end the evaluation. A **Continue** rule (`RuleAction.pass`) decides nothing: it never beats,
+covers or shadows another rule. Any rule may carry `RuleExtras`: add the server to a host group (the address for
+incoming connections), add the application to an application group, show a notification, start a packet capture.
+They run for the deciding rule and for every matching Continue rule (top to bottom: those above the decision).
+**Egron runs them, not the filter**, so only while the app is open and only for connections it is told about. A capture
+needs an administrator password each time and starts after the connection did.
 
 ## 3. Blocklists
 Entries of enabled blocklists (enabled in the active profile) act like deny rules with any app and any port,

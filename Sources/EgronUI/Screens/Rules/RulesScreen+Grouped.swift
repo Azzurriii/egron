@@ -40,7 +40,7 @@ extension RulesScreen {
                         if let header = row.separator { separatorRow(header) } else { groupedRow(row) }
                     }
                     // A blocklist can only be dragged into a separator.
-                    .draggable(row.isBlocklist && !showsSeparators ? ""
+                    .draggable(row.isBlocklist && !showsSeparators && !model.isTopToBottom ? ""
                               : row.group?.hiddenIDs.map { RuleDrag.payload($0) } ?? RuleDrag.payload(row.id))
                     .listRowSeparator(.hidden)
                     .listRowBackground(blockBackground(row))
