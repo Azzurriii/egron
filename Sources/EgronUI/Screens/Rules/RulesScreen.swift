@@ -110,7 +110,7 @@ struct RulesScreen: View {
         // Blocklist pseudo-rows are not rules; the subtitle counts rules only.
         let hiddenInSeparators = rows.reduce(0) { total, row in
             guard let header = row.separator, header.separator.isCollapsed, searchQuery.isEmpty else { return total }
-            return total + header.separator.members.count { model.rule(id: $0) != nil }
+            return total + header.ruleCount
         }
         let shownRules = rows.reduce(hiddenInSeparators) { $0 + ($1.isBlocklist || $1.separator != nil ? 0 : $1.group?.hidden ?? 1) }
         let unapprovedCount = model.rules.filter(\.isUnapproved).count

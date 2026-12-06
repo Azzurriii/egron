@@ -9,7 +9,7 @@ extension RulesScreen {
     func reveal(_ id: UUID) {
         guard let rule = model.rule(id: id) else { return }
         let application = AppBlock.key(for: rule.condition.app)
-        if var separator = model.ruleSeparators.first(where: { $0.members.contains(id) }) {
+        if var separator = model.ruleSeparators.holder(of: id, group: rule.groupID) {
             if separator.isCollapsed { separator.isCollapsed = false; model.updateSeparator(separator) }
             collapsedApps.remove("\(separator.id.uuidString)/\(application)")
         }

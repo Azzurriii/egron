@@ -345,8 +345,21 @@ struct SidebarView: View {
         } isTargeted: { targeted in
             if targeted { dropTarget = group.id } else if dropTarget == group.id { dropTarget = nil }
         }
+        // Dragged onto a separator in All Rules, the group moves there as a whole.
+        .draggable(RuleDrag.payload(group.id))
         .contextMenu {
             Button("Rename…", systemImage: "pencil") { beginGroupPrompt(.rename(group)) }
+            if !model.ruleSeparators.isEmpty {
+                let holder = model.ruleSeparators.first { $0.heldGroups.contains(group.id) }?.id
+                Menu("Move to Separator", systemImage: "rectangle.split.1x2") {
+                    ForEach(model.ruleSeparators) { separator in
+                        Button(separator.name) { model.assignGroups([group.id], toSeparator: separator.id) }
+                            .disabled(holder == separator.id)
+                    }
+                    Divider()
+                    Button("No Separator") { model.assignGroups([group.id], toSeparator: nil) }.disabled(holder == nil)
+                }
+            }
             Menu("Color", systemImage: "paintpalette") {
                 Picker("Color", selection: Binding(get: { group.color }, set: { color in
                     var g = group

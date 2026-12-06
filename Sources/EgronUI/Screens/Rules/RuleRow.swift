@@ -71,6 +71,8 @@ struct RuleRow: Identifiable {
     /// The separator a row sits under, and its color for the row's stripe.
     var separatorID: UUID? = nil
     var separatorColor: GroupColor? = nil
+    /// Its separator is switched off.
+    var isSuspended = false
 
     var id: UUID { rule.id }
     var isBlocklist: Bool { blocklist != nil }
@@ -82,7 +84,7 @@ struct RuleRow: Identifiable {
     var matchCount: Int { rule.matchCount }
     var lastMatchedSort: Date { rule.lastMatchedAt ?? .distantPast }
     /// True when the rule is switched on but its group is off, so it is not in force.
-    var isInert: Bool { !rule.isEnabled || !groupIsEnabled }
+    var isInert: Bool { !rule.isEnabled || !groupIsEnabled || isSuspended }
 
     func matches(search query: String) -> Bool {
         let fields = [rule.name, rule.notes, appName, serverText, portText, groupName, lifetimeText,
@@ -128,7 +130,7 @@ extension AppModel {
                            appName: RuleText.appName(r.condition.app, appGroups: appGroups),
                            serverText: r.condition.server.phrase, portText: RuleText.port(r.condition),
                            lifetimeText: r.lifetime.title, suggestion: suggestions[r.id],
-                           traffic: traffic[r.id])
+                           traffic: traffic[r.id], isSuspended: ruleSeparators.holder(of: r.id, group: r.groupID)?.isActive == false)
         }
     }
 
@@ -166,7 +168,8 @@ extension AppModel {
                             matchCount: list.blockedToday, groupID: Self.blocklistsRowGroupID)
             return RuleRow(rule: rule, groupName: "Blocklists", groupColor: .red, groupIsEnabled: true,
                            appName: list.name, serverText: "\(Formatting.count(list.entryCount)) entries",
-                           portText: "Any", lifetimeText: "Forever", suggestion: nil, blocklist: list)
+                           portText: "Any", lifetimeText: "Forever", suggestion: nil, blocklist: list,
+                           isSuspended: ruleSeparators.holder(of: list.id)?.isActive == false)
         }
     }
 

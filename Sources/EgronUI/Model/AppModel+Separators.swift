@@ -1,8 +1,9 @@
 import Foundation
 import EgronCore
 
-/// A named, colored section of the All Rules list. It only arranges the list: a rule keeps its rule group,
-/// profiles and precedence whichever section it sits in. Members are rule or blocklist ids.
+/// A named, colored section of the All Rules list. It holds rules and blocklists one by one (`members`) and whole
+/// rule groups (`groups`). A rule keeps its rule group, profiles and precedence whichever section it sits in; a
+/// section that is switched off takes what it holds out of force.
 public struct RuleSeparator: Codable, Hashable, Sendable, Identifiable {
     public var id: UUID
     public var name: String
@@ -12,11 +13,28 @@ public struct RuleSeparator: Codable, Hashable, Sendable, Identifiable {
     /// Listed after the rules that are in no separator, instead of before them. Optional so older settings decode.
     public var isBelow: Bool?
 
+    /// Rule groups held whole, so rules added to them later land here too.
+    public var groups: Set<UUID>?
+    /// Rules of a held group the user took out again.
+    public var excluded: Set<UUID>?
+    /// Switched off. Optional, like `isBelow`, so older settings decode.
+    public var isOff: Bool?
+
     public init(id: UUID = UUID(), name: String, color: GroupColor, members: Set<UUID> = [], isCollapsed: Bool = false) {
         self.id = id; self.name = name; self.color = color; self.members = members; self.isCollapsed = isCollapsed
     }
 
     public var isAtBottom: Bool { isBelow == true }
+    public var isActive: Bool { isOff != true }
+    public var heldGroups: Set<UUID> { groups ?? [] }
+}
+
+extension [RuleSeparator] {
+    /// The separator a rule or blocklist sits in: the one naming it, else the one holding its rule group.
+    func holder(of id: UUID, group: UUID? = nil) -> RuleSeparator? {
+        first { $0.members.contains(id) }
+            ?? group.flatMap { group in first { $0.heldGroups.contains(group) && $0.excluded?.contains(id) != true } }
+    }
 }
 
 extension AppModel {
@@ -96,9 +114,74 @@ extension AppModel {
         // A separator never goes inside another.
         let moved = Set(ids).subtracting(ruleSeparators.map(\.id))
         guard !moved.isEmpty else { return }
+        changeSeparators { separator in
+            if separator.id == separatorID {
+                separator.members.formUnion(moved)
+                separator.excluded?.subtract(moved)
+                return
+            }
+            separator.members.subtract(moved)
+            // Taken out of a held group's section: remember it, or the group would bring it straight back.
+            if separatorID == nil {
+                let held = rules.filter { moved.contains($0.id) && separator.heldGroups.contains($0.groupID) }
+                if !held.isEmpty { separator.excluded = (separator.excluded ?? []).union(held.map(\.id)) }
+            }
+        }
+    }
+
+    /// Puts whole rule groups into a separator, or takes them out of every one.
+    public func assignGroups(_ ids: some Sequence<UUID>, toSeparator separatorID: UUID?) {
+        let moved = Set(ids).intersection(groups.map(\.id))
+        guard !moved.isEmpty else { return }
+        // The group moves as a whole, so earlier choices about its rules one by one are dropped.
+        let theirRules = Set(rules.filter { moved.contains($0.groupID) }.map(\.id))
+        changeSeparators { separator in
+            separator.members.subtract(theirRules)
+            separator.excluded?.subtract(theirRules)
+            let next = separator.id == separatorID ? separator.heldGroups.union(moved) : separator.heldGroups.subtracting(moved)
+            separator.groups = next.isEmpty ? nil : next
+        }
+    }
+
+    public func setSeparator(_ id: UUID, active: Bool) {
+        changeSeparators { separator in
+            if separator.id == id { separator.isOff = active ? nil : true }
+        }
+    }
+
+    /// The rules as they are in force: those in a switched off separator read as off.
+    var enforcedRules: [Rule] {
+        guard ruleSeparators.contains(where: { !$0.isActive }) else { return rules }
+        return rules.map { rule in
+            guard ruleSeparators.holder(of: rule.id, group: rule.groupID)?.isActive == false else { return rule }
+            var off = rule
+            off.isEnabled = false
+            return off
+        }
+    }
+
+    var enforcedBlocklists: [Blocklist] {
+        guard ruleSeparators.contains(where: { !$0.isActive }) else { return blocklists }
+        return blocklists.map { list in
+            guard ruleSeparators.holder(of: list.id)?.isActive == false else { return list }
+            var off = list
+            off.isEnabled = false
+            return off
+        }
+    }
+
+    /// What of the separators decides enforcement: nothing while all are on.
+    func suspension(of list: [RuleSeparator]) -> [[String]] {
+        guard list.contains(where: { !$0.isActive }) else { return [] }
+        return list.map { s in
+            [s.isActive ? "on" : "off"] + [s.members, s.heldGroups, s.excluded ?? []].map { $0.map(\.uuidString).sorted().joined(separator: ",") }
+        }
+    }
+
+    private func changeSeparators(_ change: (inout RuleSeparator) -> Void) {
         let next = ruleSeparators.map { separator in
             var separator = separator
-            if separator.id == separatorID { separator.members.formUnion(moved) } else { separator.members.subtract(moved) }
+            change(&separator)
             return separator
         }
         guard next != ruleSeparators else { return }

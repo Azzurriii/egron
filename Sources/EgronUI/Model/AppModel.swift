@@ -13,8 +13,15 @@ public final class AppModel {
     public internal(set) var rules: [Rule] = [] { didSet { analysisRevision &+= 1 } }
     public internal(set) var groups: [RuleGroup] = [] { didSet { analysisRevision &+= 1 } }
     public internal(set) var appGroups: [AppGroup] = [] { didSet { analysisRevision &+= 1 } }
-    /// Sections of the All Rules list (`AppModel+Separators.swift`). View arrangement only.
-    public internal(set) var ruleSeparators: [RuleSeparator] = []
+    /// Sections of the All Rules list (`AppModel+Separators.swift`). A switched off one takes its rules out of force.
+    public internal(set) var ruleSeparators: [RuleSeparator] = [] {
+        didSet {
+            guard suspension(of: oldValue) != suspension(of: ruleSeparators) else { return }
+            analysisRevision &+= 1
+            // While loading, `start` applies the whole configuration once everything is read.
+            if isLoaded { pushConfiguration() }
+        }
+    }
     public internal(set) var profiles: [Profile] = []
     public internal(set) var blocklists: [Blocklist] = []
     /// Newest activity first (`lastSeen` descending, then `id`). Refreshed at most once a second.
@@ -489,7 +496,7 @@ extension AppModel {
     }
 
     public var engineConfiguration: RuleEngine.Configuration {
-        RuleEngine.Configuration(rules: rules, groups: groups, blocklists: blocklists, appGroups: appGroups,
+        RuleEngine.Configuration(rules: enforcedRules, groups: groups, blocklists: enforcedBlocklists, appGroups: appGroups,
                                  profile: activeProfile, mode: mode, filterEnabled: filterEnabled,
                                  allowIncomingFromLocalNetwork: settings.allowIncomingFromLocalNetwork, pause: pause,
                                  lockdown: lockdown, monitorOnly: monitorOnly)

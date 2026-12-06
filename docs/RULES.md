@@ -5,7 +5,8 @@ Order of rules in a list never matters.
 
 ## 1. Which rules apply
 A rule is considered only if all of these hold:
-1. the rule is enabled and its group is enabled;
+1. the rule is enabled and its group is enabled, and it is not in a switched off separator of All Rules
+   (`AppModel.enforcedRules`: the app hands such rules, and blocklists, to the engine as turned off);
 2. its group is enabled in the **active profile** (no active profile = every enabled group applies);
 3. it is not expired (`RuleLifetime.until(date)` in the past is skipped; `untilQuit` / `untilRestart` / `untilLogout` rules are removed by `AppModel`:
    an `untilQuit` rule ends when the app's last watched process exits, command-line tools included (`ProcessExitWatcher`));

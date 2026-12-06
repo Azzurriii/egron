@@ -18,6 +18,29 @@ import EgronCore
                           collapsedApps: collapsedApps, searching: searching, filtered: false)
     }
 
+    @Test func aSeparatorHoldsAGroupAndSwitchesItOff() throws {
+        let m = AppModel(store: try Store(location: .memory), evaluator: CachedRuleEvaluator())
+        m.bootstrapDefaults()
+        let group = m.addGroup(name: "Apple Services")
+        let deny = Rule(action: .deny, condition: RuleCondition(app: .app(T.slack.ref())), groupID: group.id)
+        let first = try #require(m.addRule(deny))
+        let section = m.addSeparator(name: "Apple", color: .gray)
+        m.assignGroups([group.id], toSeparator: section.id)
+        #expect(m.ruleSeparators.holder(of: first.id, group: group.id)?.id == section.id)
+        let request = ConnectionRequest(app: T.slack, host: nil, ip: "203.0.113.1", port: 443)
+        #expect(m.evaluator?.evaluate(request, configuration: m.engineConfiguration, now: Date()).matchedRuleID == first.id)
+
+        m.setSeparator(section.id, active: false)
+        #expect(m.evaluator?.evaluate(request, configuration: m.engineConfiguration, now: Date()).matchedRuleID == nil)
+        // The rule's own switch is left as it was.
+        #expect(m.rule(id: first.id)?.isEnabled == true)
+        #expect(m.ruleRows(suggestions: [:]).first { $0.id == first.id }?.isInert == true)
+
+        m.assign([first.id], toSeparator: nil)
+        #expect(m.ruleSeparators.holder(of: first.id, group: group.id) == nil)
+        #expect(m.evaluator?.evaluate(request, configuration: m.engineConfiguration, now: Date()).matchedRuleID == first.id)
+    }
+
     @Test func aSeparatorMovesBelowTheOtherRulesAndBack() throws {
         let m = AppModel(store: try Store(location: .memory), evaluator: CachedRuleEvaluator())
         let a = m.addSeparator(name: "BLOCKLISTS", color: .red)

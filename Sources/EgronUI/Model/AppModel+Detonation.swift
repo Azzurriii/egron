@@ -37,12 +37,12 @@ extension AppModel {
     /// names: DNS cannot tell which app is asking.
     func sinkholeDomains() -> [String] {
         var blocked = Set<String>()
-        for list in blocklists where list.isEnabled {
+        for list in enforcedBlocklists where list.isEnabled {
             for entry in list.entries where entry.kind == .domain { blocked.insert(String(entry.value.dropFirst(2))) }
         }
         var allowed: [String] = []
         let now = clock()
-        for rule in rules where rule.isEnabled && !rule.lifetime.isExpired(at: now) {
+        for rule in enforcedRules where rule.isEnabled && !rule.lifetime.isExpired(at: now) {
             switch (rule.action, rule.condition.server) {
             case (.allow, .domain(let name)), (.allow, .host(let name)):
                 allowed.append(DomainName.normalize(name))

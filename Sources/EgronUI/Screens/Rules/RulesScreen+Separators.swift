@@ -6,6 +6,8 @@ struct SeparatorHeader: Hashable {
     var separator: RuleSeparator
     /// The rules and blocklists in it, shown or not.
     var count: Int
+    /// How many of those are rules.
+    var ruleCount: Int
 }
 
 extension RuleRow {
@@ -17,30 +19,31 @@ extension RuleRow {
             guard byApplication else { return members }
             return grouped(byApplication: members, collapsed: searching ? [] : collapsedApps, keyPrefix: prefix)
         }
+        let holder = { (row: RuleRow) in separators.holder(of: row.id, group: row.isBlocklist ? nil : row.rule.groupID)?.id }
         func section(_ separator: RuleSeparator) -> [RuleRow] {
-            let members = rows.filter { separator.members.contains($0.id) }
+            let members = rows.filter { holder($0) == separator.id }
             // While searching or filtering, a separator with nothing to show is noise; otherwise an empty one
             // stays, so rules can be put in it.
             if members.isEmpty, searching || filtered { return [] }
-            guard searching || !separator.isCollapsed else { return [header(separator, count: members.count)] }
-            return [header(separator, count: members.count)] + arranged(members, prefix: "\(separator.id.uuidString)/").map { row in
+            let title = header(separator, count: members.count, ruleCount: members.filter { !$0.isBlocklist }.count)
+            guard searching || !separator.isCollapsed else { return [title] }
+            return [title] + arranged(members, prefix: "\(separator.id.uuidString)/").map { row in
                 var row = row
                 row.separatorID = separator.id
                 row.separatorColor = separator.color
                 return row
             }
         }
-        let held = separators.reduce(into: Set<UUID>()) { $0.formUnion($1.members) }
         return separators.filter { !$0.isAtBottom }.flatMap(section)
-            + arranged(rows.filter { !held.contains($0.id) }, prefix: "")
+            + arranged(rows.filter { holder($0) == nil }, prefix: "")
             + separators.filter(\.isAtBottom).flatMap(section)
     }
 
-    private static func header(_ separator: RuleSeparator, count: Int) -> RuleRow {
+    private static func header(_ separator: RuleSeparator, count: Int, ruleCount: Int) -> RuleRow {
         let rule = Rule(id: separator.id, action: .allow, condition: RuleCondition(), createdAt: .distantPast, groupID: separator.id)
         return RuleRow(rule: rule, groupName: "", groupColor: separator.color, groupIsEnabled: true, appName: separator.name,
                        serverText: "", portText: "", lifetimeText: "", suggestion: nil,
-                       separator: SeparatorHeader(separator: separator, count: count))
+                       separator: SeparatorHeader(separator: separator, count: count, ruleCount: ruleCount))
     }
 
     /// The rules and blocklists a row stands for: itself, or what a collapsed application block hides.
@@ -111,6 +114,13 @@ extension RulesScreen {
                 }
                 .pickerStyle(.inline)
             }
+            Menu("Rule Groups", systemImage: "folder") {
+                ForEach(model.groups) { group in
+                    Toggle(group.name, isOn: Binding(get: { s.heldGroups.contains(group.id) },
+                                                     set: { model.assignGroups([group.id], toSeparator: $0 ? s.id : nil) }))
+                }
+            }
+            Toggle("Active", isOn: Binding(get: { s.isActive }, set: { model.setSeparator(s.id, active: $0) }))
             Button("Move Up", systemImage: "arrow.up") { model.moveSeparator(s.id, by: -1) }
                 .disabled(model.separatorSlots.first == s.id)
             Button("Move Down", systemImage: "arrow.down") { model.moveSeparator(s.id, by: 1) }
@@ -146,7 +156,7 @@ extension RulesScreen {
         guard collapsed else { return collapsedApps = [] }
         let sections = offersSeparators ? model.ruleSeparators : []
         collapsedApps = Set(model.rules.map { rule in
-            let prefix = sections.first { $0.members.contains(rule.id) }.map { "\($0.id.uuidString)/" } ?? ""
+            let prefix = sections.holder(of: rule.id, group: rule.groupID).map { "\($0.id.uuidString)/" } ?? ""
             return prefix + AppBlock.key(for: rule.condition.app)
         })
     }
@@ -161,6 +171,9 @@ extension RulesScreen {
             .accessibilityLabel(s.isCollapsed ? "Expand \(s.name)" : "Collapse \(s.name)")
             Text(s.name).font(.headline)
             Text("\(header.count)").font(.caption).foregroundStyle(.secondary).tabularNumbers()
+            Toggle("Active", isOn: Binding(get: { s.isActive }, set: { model.setSeparator(s.id, active: $0) }))
+                .toggleStyle(.switch).controlSize(.mini).font(.caption)
+                .padding(.leading, Theme.Spacing.m)
             Spacer()
         }
         .frame(minHeight: 28)
@@ -171,7 +184,8 @@ extension RulesScreen {
                 model.moveSeparator(moved, before: s.id)
                 return true
             }
-            model.assign(ids, toSeparator: s.id)
+            model.assignGroups(ids, toSeparator: s.id)
+            model.assign(ids.filter { model.group(id: $0) == nil }, toSeparator: s.id)
             return !ids.isEmpty
         }
     }
@@ -194,7 +208,8 @@ extension RulesScreen {
         // The row above the insertion point says which section it is in.
         let above = offset > 0 && offset <= rows.count ? rows[offset - 1] : nil
         let target = above?.separator?.separator.id ?? above?.separatorID
-        let current = Set(ids.map { id in model.ruleSeparators.first { $0.members.contains(id) }?.id })
+        if ids.contains(where: { model.group(id: $0) != nil }) { return model.assignGroups(ids, toSeparator: target) }
+        let current = Set(ids.map { id in model.ruleSeparators.holder(of: id, group: model.rule(id: id)?.groupID)?.id })
         if current != [target] {
             model.assign(ids, toSeparator: target)
         } else if target == nil {
