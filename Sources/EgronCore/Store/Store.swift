@@ -1,4 +1,9 @@
 import Foundation
+import os
+
+/// Load-time decode failures are logged here instead of thrown: one bad row must not take
+/// the whole library down (see `loadSnapshot`).
+private let storeLog = Logger(subsystem: "io.egron.app", category: "store")
 
 /// Everything persisted, loaded in one go at startup.
 public struct StoreSnapshot: Sendable {
@@ -17,6 +22,8 @@ public enum StoreKey {
     public static let mode = "mode"
     public static let activeProfileID = "activeProfileID"
     public static let filterEnabled = "filterEnabled"
+    /// IDS mode: rules are evaluated and recorded, but nothing is blocked.
+    public static let monitorOnly = "monitorOnly"
     /// Start of the local day that `Blocklist.blockedToday` counts (seconds since 1970), so the counters reset at midnight.
     public static let blockedTodayStart = "blockedTodayStart"
     public static let bootTime = "bootTime"
@@ -24,8 +31,30 @@ public enum StoreKey {
     public static let appleServicesOffered = "appleServicesOffered"
     /// The current `FilterPause` as JSON, absent when not paused.
     public static let pause = "pause"
+    /// Lockdown (panic mode) across restarts: "1" while engaged.
+    public static let lockdown = "lockdown"
+    /// JSON array of (process, provider) keys already reported as AI first contacts.
+    public static let aiSeenContacts = "aiSeenContacts"
+    /// User alert rules as a versioned JSON envelope (`CustomAlertRuleJSON`).
+    public static let customAlertRules = "customAlertRules"
+    /// JSON map of critical alert ids to the `occurredAt` that already triggered auto-lockdown,
+    /// notifications and webhooks.
+    public static let handledCriticalAlerts = "handledCriticalAlerts"
+    public static let lanBaseline = "lanBaseline"
+    /// Ransomware canary files Egron created (Security/Tripwire.swift), as TripwireMonitor JSON.
+    public static let tripwireCanaries = "tripwireCanaries"
     /// Set once the built-in Known Trackers list was created or offered, so an existing user is asked only once.
     public static let trackerListOffered = "trackerListOffered"
+    /// Per-app EWMA volume baselines plus the last folded minute bucket, as JSON (`VolumeBaselineState`).
+    public static let volumeBaselines = "volumeBaselines"
+    public static let alertFeedback = "alertFeedback"
+    public static let offenseLedger = "offenseLedger"
+    /// `DetectionPolicy` by finding kind, as JSON.
+    public static let detectionPolicies = "detectionPolicies"
+    /// Findings a detection policy already acted on, as JSON ids and dates.
+    public static let handledReactions = "handledReactions"
+    /// Saved Connection Log filters, as JSON.
+    public static let logFilters = "logFilters"
 }
 
 /// SQLite persistence (WAL) under `~/Library/Application Support/Egron/`. All SQL is constant text with bound
@@ -53,11 +82,19 @@ public actor Store {
             "CREATE TABLE traffic_buckets (resolution INTEGER NOT NULL, bucket_start INTEGER NOT NULL, app_id TEXT NOT NULL, bytes_in INTEGER NOT NULL, bytes_out INTEGER NOT NULL, connections INTEGER NOT NULL, denied INTEGER NOT NULL, PRIMARY KEY (resolution, bucket_start, app_id)) WITHOUT ROWID",
             "CREATE TABLE apps (id TEXT PRIMARY KEY, json BLOB NOT NULL)",
         ],
+        [
+            "CREATE TABLE connection_log (seq INTEGER PRIMARY KEY, at REAL NOT NULL, app_id TEXT NOT NULL, app_name TEXT NOT NULL, action TEXT NOT NULL, host TEXT NOT NULL, ip TEXT NOT NULL, port INTEGER NOT NULL, protocol TEXT NOT NULL, direction TEXT NOT NULL, interface TEXT NOT NULL, country TEXT NOT NULL, reason TEXT NOT NULL)",
+            "CREATE INDEX connection_log_at ON connection_log(at)",
+        ],
     ]
 
     public static var latestSchemaVersion: Int { migrations.count }
 
     private let db: SQLiteDatabase
+    /// The database file's URL, or nil for an in-memory store. Callers that place sibling files
+    /// (imported list files, exports) derive their location from this, never from `defaultURL()`.
+    /// Nonisolated: an immutable Sendable constant, safe to read from any isolation domain.
+    public nonisolated let url: URL?
     private let encoder: JSONEncoder = {
         let e = JSONEncoder(); e.dateEncodingStrategy = .secondsSince1970; e.outputFormatting = [.sortedKeys]; return e
     }()
@@ -69,9 +106,11 @@ public actor Store {
         switch location {
         case .memory:
             db = try SQLiteDatabase(path: ":memory:")
-        case .file(let url):
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            db = try SQLiteDatabase(path: url.path)
+            url = nil
+        case .file(let fileURL):
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            db = try SQLiteDatabase(path: fileURL.path)
+            url = fileURL
             try db.execute("PRAGMA journal_mode = WAL")
             try db.execute("PRAGMA synchronous = NORMAL")
         }
@@ -123,7 +162,17 @@ public actor Store {
         s.rules = try db.query("SELECT json FROM rules ORDER BY group_id, sort_order, rowid", []) { try decoder.decode(Rule.self, from: $0.data(0)) }
         s.appGroups = try db.query("SELECT json FROM app_groups ORDER BY rowid", []) { try decoder.decode(AppGroup.self, from: $0.data(0)) }
         s.profiles = try db.query("SELECT json FROM profiles ORDER BY sort_order, rowid", []) { try decoder.decode(Profile.self, from: $0.data(0)) }
-        var lists = try db.query("SELECT json FROM blocklists ORDER BY sort_order, rowid", []) { try decoder.decode(Blocklist.self, from: $0.data(0)) }
+        // Per-row tolerance: a list this build cannot decode is skipped and logged, not fatal.
+        // The row stays in SQLite (saves are upserts by id), so a future format change degrades
+        // to "that list is missing" instead of "the app starts with an error and nothing loads".
+        // Decoding must happen inside the query callback — SQLRow is only valid there.
+        var lists = try db.query("SELECT json FROM blocklists ORDER BY sort_order, rowid", []) { row -> Blocklist? in
+            do { return try decoder.decode(Blocklist.self, from: row.data(0)) }
+            catch {
+                storeLog.error("Skipping undecodable blocklist row: \(error.localizedDescription, privacy: .public)")
+                return nil
+            }
+        }.compactMap { $0 }
         for i in lists.indices {
             let id = lists[i].id.uuidString
             lists[i].entries = try db.query("SELECT value FROM blocklist_entries WHERE list_id = ? ORDER BY value", [.text(id)]) { BlocklistEntry($0.text(0)) }.compactMap { $0 }
@@ -255,6 +304,7 @@ public actor Store {
         try db.transaction {
             try db.run("DELETE FROM connections")
             try db.run("DELETE FROM traffic_buckets")
+            try db.run("DELETE FROM connection_log")
         }
     }
 
@@ -265,6 +315,43 @@ public actor Store {
             for (res, start) in ledgerCutoffs {
                 try db.run("DELETE FROM traffic_buckets WHERE resolution = ? AND bucket_start < ?", [.int(res.rawValue), .int(start)])
             }
+        }
+        try pruneLog(before: cutoff)
+    }
+
+    // MARK: - Connection log
+
+    public func append(log entries: [LogEntry]) throws {
+        try db.transaction {
+            for e in entries {
+                try db.run("INSERT INTO connection_log (at, app_id, app_name, action, host, ip, port, protocol, direction, interface, country, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                           [.date(e.at), .text(e.appID), .text(e.appName), .text(e.action.rawValue), .text(e.host), .text(e.ip),
+                            .int(Int(e.port)), .text(e.transport.rawValue), .text(e.direction.rawValue), .text(e.interface),
+                            .text(e.country), .text(e.reason)])
+            }
+        }
+    }
+
+    /// Newest first.
+    public func logEntries(_ query: LogQuery, since: Date, limit: Int = 1000, offset: Int = 0) throws -> [LogEntry] {
+        let needle = query.text.trimmingCharacters(in: .whitespaces)
+        let pattern = needle.isEmpty ? nil : "%" + needle.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_") + "%"
+        return try db.query("SELECT seq, at, app_id, app_name, action, host, ip, port, protocol, direction, interface, country, reason FROM connection_log WHERE at >= ?1 AND (?2 IS NULL OR action = ?2) AND (?3 IS NULL OR app_name LIKE ?3 ESCAPE '\\' OR host LIKE ?3 ESCAPE '\\' OR ip LIKE ?3 ESCAPE '\\' OR CAST(port AS TEXT) LIKE ?3 ESCAPE '\\') ORDER BY at DESC, seq DESC LIMIT ?4 OFFSET ?5",
+                            [.date(since), .optionalText(query.action?.rawValue), .optionalText(pattern), .int(limit), .int(offset)]) { row in
+            LogEntry(id: row.int(0), at: row.date(1), appID: row.text(2), appName: row.text(3),
+                     action: RuleAction(rawValue: row.text(4)) ?? .deny, host: row.text(5), ip: row.text(6),
+                     port: UInt16(clamping: row.int(7)), transport: TransportProtocol(rawValue: row.text(8)) ?? .tcp,
+                     direction: TrafficDirection(rawValue: row.text(9)) ?? .outgoing, interface: row.text(10),
+                     country: row.text(11), reason: row.text(12))
+        }
+    }
+
+    /// Drops entries older than `cutoff` and all but the newest `keeping`.
+    public func pruneLog(before cutoff: Date, keeping: Int = LogEntry.maximumKept) throws {
+        try db.transaction {
+            try db.run("DELETE FROM connection_log WHERE at < ?", [.date(cutoff)])
+            try db.run("DELETE FROM connection_log WHERE seq <= (SELECT MAX(seq) FROM connection_log) - ?", [.int(keeping)])
         }
     }
 

@@ -20,13 +20,38 @@ public final class AppModel {
     public var pendingAlerts: [PendingAlert] { alertQueue?.alerts ?? [] }
     public var alertIndex: Int { alertQueue?.currentIndex ?? 0 }
 
+    /// Packet captures, saved beside the database.
+    public var captures: CaptureCenter {
+        if let captureCenter { return captureCenter }
+        let base = store.url?.deletingLastPathComponent()
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent("egron-\(UUID().uuidString)")
+        let center = CaptureCenter(directory: base.appendingPathComponent("Captures"))
+        captureCenter = center
+        return center
+    }
+    @ObservationIgnored private var captureCenter: CaptureCenter?
+
+    /// Openings not yet written to the log.
+    @ObservationIgnored var pendingLog: [LogEntry] = []
+    @ObservationIgnored var logFilterWrite: Task<Void, Never>?
+    /// Bumped when entries were written, so an open log refreshes.
+    public internal(set) var logRevision = 0
+
     // MARK: - Filter state
 
     public internal(set) var status: FilterStatus = .unavailable(reason: "Filter extension not installed")
     /// What the user wants; `status` reports whether it happened.
     public internal(set) var filterEnabled = true
+    /// IDS mode (Stormshield-style): rules are still evaluated and their matches recorded, but every
+    /// connection is allowed. See `RuleEngine.Configuration.monitorOnly`.
+    public internal(set) var monitorOnly = false
     /// Set while protection is paused; cleared when it ends (`pauseProtection(for:)`).
     public internal(set) var pause: FilterPause?
+    /// Panic mode: only Allow rules and the local network pass (see `RuleEngine.Configuration.lockdown`).
+    public internal(set) var lockdown = false
+    /// True once the user authenticated to change settings while `settingsEditingProtected` is on; cleared again
+    /// by `lockSettings()`. Session state only, never persisted: every launch starts locked.
+    public internal(set) var settingsUnlocked = false
     public internal(set) var mode: OperatingMode = .alert
     public internal(set) var activeProfileID: UUID?
     public internal(set) var network = NetworkContext()
@@ -46,6 +71,8 @@ public final class AppModel {
     public internal(set) var cityDatabaseActivity: CityDatabaseActivity = .idle
     /// Why the last background monthly update failed, until one succeeds.
     public internal(set) var cityDatabaseUpdateError: String?
+    /// Why the last background blocklist refresh failed, until one succeeds.
+    public internal(set) var blocklistUpdateError: String?
     /// What Location Services last reported; nil while it is not the chosen source for the map.
     public internal(set) var homeLocationState: HomeLocatorState?
     /// The country of the system region, drawn at its centre. Derived offline; nothing is looked up online.
@@ -60,6 +87,9 @@ public final class AppModel {
     public internal(set) var liveInRate: Double = 0
     public internal(set) var liveOutRate: Double = 0
     public internal(set) var appRates: [String: Double] = [:]
+    /// Per-second byte rates attributed to individual rules, rebuilt every tick. Rules with
+    /// no traffic in the current second are absent. View state only — never persisted.
+    public internal(set) var ruleRates: [UUID: RuleRate] = [:]
     /// The last `MenuBarSpeedImage.historyLength` seconds of whole system rates, oldest first, for the menu bar
     /// traces. Recorded only while the menu bar shows network speed.
     public internal(set) var speedHistory: [RatePoint] = []
@@ -88,6 +118,14 @@ public final class AppModel {
     public var searchFocusToken = 0
     public var selectedConnectionID: String?
     public var selectedRuleID: UUID?
+    /// Which rule group the Rules screen is narrowed to. The sidebar's group rows and the Rules
+    /// screen share this; view state only, never persisted.
+    var rulesScope: RulesScope = .all
+    /// `rulesScope`, but a group that no longer exists reads as "All Rules".
+    var effectiveRulesScope: RulesScope {
+        if case .group(let id) = rulesScope, group(id: id) == nil { return .all }
+        return rulesScope
+    }
     public var selectedProfileID: UUID?
     public var selectedBlocklistID: UUID?
     public var selectedCountryCode: String? {
@@ -98,14 +136,25 @@ public final class AppModel {
     public var monitorRange: TrafficRange = .h1
     public var monitorFilter = MonitorFilter()
     public var monitorGrouping: ConnectionGrouping = .apps
+    /// When set, the monitor shows only connections from this application (set from the rules list via the
+    /// binoculars on an application section). Cleared by any navigation and by "Show All Apps" in the monitor.
+    public var monitorFocusApp: AppRef? = nil
     public var monitorExpanded: Set<String> = []
     public var ruleEditorRequest: RuleEditorRequest?
     public var lastError: ModelError?
     public internal(set) var license: LicenseState = .notRequired
     public internal(set) var licenseBusy = false
     public var proPrompt: ProFeature?
+    /// RootView presents the subscribe sheet off this flag, like `ruleEditorRequest`; a view-local sheet in the
+    /// NavigationSplitView detail silently failed to appear on macOS.
+    public var blocklistSubscribeRequested = false
     public internal(set) var isLoaded = false
     @ObservationIgnored public var windowOpener: (@MainActor () -> Void)?
+    /// The scene's raw `openWindow(id:)` action, installed from a real window scene only.
+    /// Views hosted in `MenuBarExtra` must NOT read `@Environment(\.openWindow)` themselves —
+    /// that environment lacks the key and SwiftUI traps when updating the property (crash
+    /// Egron-2026-12-04-072651: `EnvironmentValues.subscript.getter` assertion failure).
+    @ObservationIgnored public var openWindowByID: (@MainActor (String) -> Void)?
     /// Set once at launch, before any view reads it; nil when this build has no updater.
     @ObservationIgnored public var softwareUpdater: (any SoftwareUpdater)?
 
@@ -117,10 +166,182 @@ public final class AppModel {
     @ObservationIgnored var geoLibrary: GeoIPLibrary?
     @ObservationIgnored var cityDownload: Task<Void, Never>?
     @ObservationIgnored var lastCityUpdateCheck: Date?
+    @ObservationIgnored var lastCountryUpdateCheck: Date?
+    /// Names the operators of remote networks on alerts. Empty until the network owner database is downloaded.
+    @ObservationIgnored let ownerDatabase = NetworkOwnerDatabase()
+    /// Replaced in tests.
+    @ObservationIgnored var reverseLookup: @Sendable (String) async -> String? = { await ReverseDNS.lookup(ip: $0) }
+    @ObservationIgnored var countryDownload: Task<Void, Never>?
+    /// Downloads this month's (or, with no month, the newest) country database into the folder. Replaced in tests.
+    @ObservationIgnored var fetchCountryDatabase: @Sendable (URL, String?) async throws -> Void = { folder, month in
+        _ = try await CityDatabase.download(into: folder, edition: .country, onlyMonth: month)
+        _ = try await CityDatabase.download(into: folder, edition: .asn, onlyMonth: month)
+    }
+    /// Told which country database location rules should be evaluated with, at once and after every change.
+    @ObservationIgnored public var onCountryDatabaseChanged: ((URL?) -> Void)? {
+        didSet { onCountryDatabaseChanged?(geoLibrary?.countryDatabaseURL) }
+    }
+    public internal(set) var countryDatabaseError: String?
+    public internal(set) var countryDatabaseDate: Date?
+    @ObservationIgnored var subscriptionUpdates: [UUID: Task<Void, Never>] = [:]
+    /// API keys of credentialed blocklist feeds. In memory until `live()` installs the Keychain store.
+    @ObservationIgnored public var feedCredentials: any FeedCredentialStore = InMemoryFeedCredentialStore()
+    @ObservationIgnored var lastSubscriptionFailure: [UUID: Date] = [:]
+    @ObservationIgnored var threatIntelFetcher = ThreatIntelFetcher()
+    @ObservationIgnored var threatIntelChecks: [String: Task<Void, Never>] = [:]
+    /// Back-off and expiry bookkeeping for threat-intel checks.
+    @ObservationIgnored var threatIntelSchedule = ThreatIntelSchedule()
+    /// True while a LAN neighbour-table refresh is running, so refreshes never pile up.
+    @ObservationIgnored var lanRefreshInFlight = false
+    @ObservationIgnored var aiExplainer = AlertExplainer()
+    /// Opt-in reputation verdicts, keyed by IP.
+    public var threatVerdicts: [String: ThreatIntelVerdict] = [:]
+    /// AI explanations, keyed by the subject id (alert id or host).
+    public var aiExplanations: [String: String] = [:]
+    public var aiRecommendations: [String: AIRecommendation] = [:]
+    public var aiBusyIDs: Set<String> = []
+    /// Best-effort reverse-DNS names for external IPs that the kernel left
+    /// unnamed, filled lazily by housekeeping (see AppModel+Security).
+    public var resolvedHosts: [String: String] = [:]
+    /// The security feed recomputed by housekeeping over the last 24 h:
+    /// detected alerts, the hardening audit and the privacy score.
+    public internal(set) var securityAlerts: [SecurityAlert] = []
+    public internal(set) var securityAudit: SecurityAudit?
+    public internal(set) var privacyScore: PrivacyScore?
+    /// Kill-chain correlator (Wiretap port): escalation lives across housekeeping
+    /// passes, so it is stateful and deliberately not observed.
+    @ObservationIgnored var killChain = KillChainCorrelator()
+    /// Last occurredAt fed per alert id: the feed is recomputed each pass and the
+    /// correlator must not double-count the same finding.
+    @ObservationIgnored var killChainFed: [String: Date] = [:]
+    /// Per-process traffic-metabolism baselines (Wiretap's FlowDNA) and the
+    /// unattended-egress gate; both learn across housekeeping passes in one run.
+    @ObservationIgnored var flowDNA = FlowDNAStore()
+    @ObservationIgnored var presence = PresenceGate()
+    /// (process, provider) pairs already reported as first AI contacts.
+    public internal(set) var aiSeenContacts: Set<String> = []
+    /// Per-app EWMA volume baselines and the last minute bucket
+    /// already folded in; learned across housekeeping passes, persisted as JSON.
+    @ObservationIgnored var volumeBaselines: [String: TrafficBaseline] = [:]
+    @ObservationIgnored var baselineLastBucket: Int = 0
+    /// Apps whose current deviation episode already raised an alert, so a
+    /// sustained deviation alerts once, not once per minute.
+    @ObservationIgnored var volumeDeviationAlerted: Set<String> = []
+    /// False-positive marks: a (kind, entity) pair marked
+    /// `suppressAfter` times stops surfacing until unmarked in Settings.
+    /// Filled while the Local Services screen is open.
+    var localServices: [LocalService] = []
+    var localSockets: [LocalSocket] = []
+    var mcpServers: [MCPServer] = []
+    var runningMCP: Set<String> = []
+    /// Programs and addresses seen connected to a listening service since launch, by service id.
+    var seenClients: [String: [String: Date]] = [:]
+    var modelAnswers: [String: LocalModelProbe.Answer] = [:]
+    var alertFeedback = AlertFeedbackLedger()
+    var detectionPolicies: [String: DetectionPolicy] = [:]
+    @ObservationIgnored var handledReactions: [String: Date] = [:]
+    /// Alert-fatigue snapshot for the current feed, recomputed with it.
+    var alertFatigue = AlertFatigue()
+    /// Offense history for auto-block escalation tiers. Persisted as JSON.
+    @ObservationIgnored var offenseLedger = OffenseLedger()
+    /// User-defined alert rules (Wiretap's customrules + Sigma imports). First match wins.
+    public var customRules = CustomAlertRuleSet()
+    /// Neighbouring devices from the system ARP/NDP tables (Wiretap's LAN map), refreshed by housekeeping.
+    public internal(set) var lanDevices: [LanDevice] = []
+    /// Live Bonjour/mDNS browsing (printers, Apple TV, HomeKit, Chromecast…). Feed-only:
+    /// observations merge into `lanDevices`; browsing windows rotate from housekeeping.
+    @ObservationIgnored var lanBonjour = BonjourWatcher()
+    @ObservationIgnored var lanBonjourTask: Task<Void, Never>?
+    /// LAN trust baseline (drifter-mac port, see Net/LanBaseline.swift): blessed devices and
+    /// the new-comer window. `refreshLANDevices` folds live observations in and carries the
+    /// trust state back onto the shown devices; the store itself persists under `lanBaseline`.
+    @ObservationIgnored var lanBaseline = LanBaselineStore()
+    /// LAN device addresses already announced through Notification Center, so a newcomer is
+    /// notified once per run instead of once per housekeeping pass.
+    @ObservationIgnored var notifiedNewLANDevices: Set<String> = []
+    /// Attack-pattern engine (Alerts/AttackPatterns.swift): port scans, connection bursts,
+    /// credential-guessing floods, exfiltration bursts. Stateful across housekeeping passes,
+    /// so deliberately not observed.
+    @ObservationIgnored var patternEngine = PatternEngine()
+    /// Outbound alert webhooks: dispatcher + per-(kind, entity) dedup so a
+    /// flapping detector sends one message, not one per refresh pass.
+    @ObservationIgnored let webhookDispatcher = WebhookDispatcher()
+    /// The hash chained record of changes and findings. Set once at launch; nil in previews and tests.
+    @ObservationIgnored public var auditLog: AuditLog?
+    @ObservationIgnored var auditedRules: [UUID: String]?
+    /// Findings already audited and forwarded, with when.
+    @ObservationIgnored var recordedFindings: [String: Date] = [:]
+    /// Where captures for the analyzer go. Set once at launch; nil in previews and tests.
+    @ObservationIgnored public var detonationFolder: URL?
+    /// Captures made in this run, by finding.
+    public var handoffs: [String: Handoff] = [:]
+    @ObservationIgnored var sentSinkholeDomains: [String] = []
+    /// Where `egronctl` connects. Set once at launch; nil in previews and tests.
+    @ObservationIgnored public var controlSocketPath: String?
+    @ObservationIgnored var controlServer: ControlServer?
+    /// Results of the checks run from Settings.
+    public var diagnostics: [DiagnosticCheck: DiagnosticOutcome] = [:]
+    @ObservationIgnored var testAlertIDs: Set<UUID> = []
+    @ObservationIgnored var redundancyIndex: (key: [String], index: BlocklistIndex)?
+    /// Replaced in tests.
+    @ObservationIgnored var sendSyslog: @Sendable (SyslogTarget, [String]) -> Void = { $0.send($1) }
+    @ObservationIgnored var webhookLastDispatch: [String: Date] = [:]
+    /// Per-flow cursors for the pattern engine: each pass feeds only the connections and
+    /// bytes a flow record gained since the previous pass.
+    @ObservationIgnored var patternCursors: [String: PatternFeedCursor] = [:]
+    /// Critical findings that already engaged auto-lockdown, notified and went to the
+    /// webhook (alert id to its `occurredAt`). Persisted, pruned after 24 hours, so a
+    /// finding acts once instead of on every housekeeping pass.
+    @ObservationIgnored var handledCriticals: [String: Date] = [:]
+    /// Findings a detector reports only on the pass it fires (kill chains, flow drift,
+    /// custom-rule hits), kept by id so they stay in the 24-hour feed.
+    @ObservationIgnored var stickyAlerts: [String: SecurityAlert] = [:]
+    /// Ransomware canaries (Security/Tripwire.swift). Nil while the setting is off.
+    @ObservationIgnored var canaryMonitor: TripwireMonitor?
+    /// The folder canaries are placed under. Tests point it at a temporary directory.
+    @ObservationIgnored var canaryHome = FileManager.default.homeDirectoryForCurrentUser
+    /// The canary files Egron currently maintains, for the Settings footer.
+    public internal(set) var canaryPaths: [String] = []
+    /// Loopback decoy listener. Nil while the setting is off or the port could not be bound.
+    @ObservationIgnored var honeyPort: HoneyPortMonitor?
+    /// The port Settings shows; nil while not listening.
+    public internal(set) var honeyPortListening: UInt16?
+    /// The honeyport tries this port first and falls back to an ephemeral one. Tests use 0.
+    @ObservationIgnored var honeyPortPreferredPort: UInt16 = HoneyPortMonitor.defaultPort
+    /// ARP-spoof and Wi-Fi twin detection, fed from the LAN refresh and the Wi-Fi state.
+    @ObservationIgnored var spoofDetector = SpoofDetector()
+    /// The current Wi-Fi access point's BSSID; reading it needs the same location
+    /// permission as the network name. Tests replace it.
+    @ObservationIgnored var currentWiFiBSSID: @MainActor () -> String? = { WiFiState.currentBSSID() }
+    /// Local DNS resolver. Nil while DNS protection is off or could not start;
+    /// `refreshDNSResolver` starts, restarts and stops it to match the settings.
+    @ObservationIgnored var dnsResolver: DNSResolver?
+    /// True while the local DNS resolver is listening. Observed, so Settings can tell "on" from "on but
+    /// not running" (no valid upstream, port in use).
+    public internal(set) var dnsResolverRunning = false
+    /// Whether the filter extension answers the system's DNS queries.
+    public internal(set) var dnsProxyState: DNSProxyState = .inactive
+    /// What the filter extension's heartbeat says. `notConnected` in builds without it.
+    public var extensionHealth = ExtensionHealth()
+    /// Sends the rules and lists to the filter extension again. Unset in builds without one.
+    @ObservationIgnored public var resyncFilter: (() -> Void)?
+    /// Hands the DNS settings to the filter extension, nil when protection is off. Unset in builds without one.
+    @ObservationIgnored public var onDNSProxyChanged: ((DNSProxySettings?) -> Void)?
+    /// The port the resolver binds. Tests use 0 (an ephemeral port).
+    @ObservationIgnored var dnsResolverPort: UInt16 = DNSResolver.defaultPort
+    /// Latest security checkup report; nil until the user runs one from Settings.
+    public var securityCheckupReport: SecurityCheckupReport?
+    /// True while a checkup runs so its button can disable itself.
+    public var checkupRunning = false
+    /// Per (rule|entity|connection-end) hit accounting: the counters move once per real
+    /// connection update, not once per housekeeping recompute over the same window.
+    @ObservationIgnored var customFed: [String: Date] = [:]
     @ObservationIgnored var locationRefresh: Task<Void, Never>?
     @ObservationIgnored let alertQueue: (any AlertQueueing)?
     @ObservationIgnored let store: Store
     @ObservationIgnored var appInstalled: @Sendable (AppRef) -> Bool = RuleAnalyzer.defaultAppInstalled
+    /// The installed application with a bundle identifier, for service blocking.
+    @ObservationIgnored var installedServiceApp: (String) -> AppRef? = AppModel.defaultInstalledApp
     @ObservationIgnored var flows: [String: Connection] = [:]
     @ObservationIgnored var dirtyFlowIDs: Set<String> = []
     @ObservationIgnored var dirtyRuleIDs: Set<UUID> = []
@@ -160,6 +381,9 @@ public final class AppModel {
     @ObservationIgnored var accumulatedIn: Double = 0
     @ObservationIgnored var accumulatedOut: Double = 0
     @ObservationIgnored var accumulatedByApp: [String: Double] = [:]
+    /// Per-rule byte accumulators for `secondTick`, fed from `ConnectionEvent.traffic`.
+    @ObservationIgnored var accumulatedRuleIn: [UUID: Double] = [:]
+    @ObservationIgnored var accumulatedRuleOut: [UUID: Double] = [:]
     @ObservationIgnored var lastTick = Date()
     @ObservationIgnored var tickedDataVersion = -1
     @ObservationIgnored var tickedBucket = -1
@@ -204,6 +428,7 @@ public final class AppModel {
             store = (try? Store(location: .memory)) ?? { fatalError("in-memory SQLite unavailable") }()
         }
         let model = AppModel(store: store, backend: backend, evaluator: evaluator, geoIP: geoIP, alertQueue: alertQueue)
+        model.feedCredentials = KeychainFeedCredentialStore()
         if let raw = UserDefaults.standard.string(forKey: lastRouteKey), let last = Route(rawValue: raw) { model.route = last }
         model.lastError = startupError
         return model
@@ -234,6 +459,7 @@ extension AppModel {
     /// The menu bar header text, short enough for two lines so the panel never changes height.
     public var menuBarStatusText: String {
         if status == .active && !filterEnabled { return "Protection is off" }
+        if status.isFiltering, lockdown { return "Lockdown is on" }
         if status.isFiltering, let pause { return pause.until.map { "Paused until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Paused until restart" }
         return status.isFiltering ? "\(status.text), \(mode.longTitle)" : status.text
     }
@@ -248,7 +474,8 @@ extension AppModel {
     public var engineConfiguration: RuleEngine.Configuration {
         RuleEngine.Configuration(rules: rules, groups: groups, blocklists: blocklists, appGroups: appGroups,
                                  profile: activeProfile, mode: mode, filterEnabled: filterEnabled,
-                                 allowIncomingFromLocalNetwork: settings.allowIncomingFromLocalNetwork, pause: pause)
+                                 allowIncomingFromLocalNetwork: settings.allowIncomingFromLocalNetwork, pause: pause,
+                                 lockdown: lockdown, monitorOnly: monitorOnly)
     }
 
     public func evaluate(_ flow: FlowDescriptor, now: Date = Date()) -> Verdict? {
@@ -265,6 +492,7 @@ enum PersistOp: Sendable {
     case profiles([Profile]), deleteProfile(UUID)
     case blocklist(Blocklist, withEntries: Bool), deleteBlocklist(UUID)
     case connections([Connection])
+    case log([LogEntry])
     case traffic([TrafficLedger.Row])
     case apps([AppIdentity])
     case setting(String, String)
@@ -287,6 +515,7 @@ enum PersistOp: Sendable {
         case .blocklist(let b, let withEntries): try await store.save(blocklist: b, replacingEntries: withEntries)
         case .deleteBlocklist(let id): try await store.deleteBlocklist(id: id)
         case .connections(let c): try await store.save(connections: c)
+        case .log(let entries): try await store.append(log: entries)
         case .traffic(let rows): try await store.save(trafficRows: rows)
         case .apps(let a): try await store.saveApps(a)
         case .setting(let k, let v): try await store.setSetting(k, v)
@@ -314,6 +543,11 @@ extension AppModel {
     }
 
     func flushDirtyState() {
+        if !pendingLog.isEmpty {
+            persist(.log(pendingLog))
+            pendingLog.removeAll()
+            logRevision &+= 1
+        }
         if !dirtyFlowIDs.isEmpty {
             persist(.connections(dirtyFlowIDs.compactMap { flows[$0] }))
             dirtyFlowIDs.removeAll()
