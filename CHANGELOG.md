@@ -4,27 +4,32 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
-### Changed
-
-- Known Trackers is off on a new install until you say yes to the question on first launch.
-
-### Fixed
-
-- Grouping the Network Monitor by country no longer quits the app.
-
-## [1.6.0] - 2026-12-05
+## [1.6.0] - 2026-12-06
 
 ### Added
 
 - **Ask before quitting.** ⌘Q and Quit in the menu bar panel ask first and say what keeps working while Egron is
   closed: rules always apply, and in Alert mode connections that would show an alert are allowed. Turn it off with
   Don’t ask again or in Settings › General. Quitting from the Dock, at logout or for an update does not ask.
+- **Network speed in the menu bar.** Settings › General › Show network speed in menu bar draws upload and download
+  beside the mode symbol, each with a 30 second trace and the current rate. It is off by default and unavailable while
+  the menu bar icon is hidden ([#11](https://github.com/Azzurriii/egron/issues/11),
+  [#33](https://github.com/Azzurriii/egron/pull/33)).
+- [UNINSTALL.md](UNINSTALL.md) describes how to remove Egron by hand or start again from a clean install.
 
 ### Changed
 
+- **Known Trackers asks first on a new install.** The list starts off, and Egron asks once on first launch whether
+  to turn it on. Existing installs keep their setting ([#37](https://github.com/Azzurriii/egron/issues/37),
+  [#74](https://github.com/Azzurriii/egron/pull/74)).
 - **Settings has tabs.** General, Protection, Alerts, Locations, Privacy & Data and Egron Pro, in the Settings
   window. The sidebar button opens it.
 - Settings no longer shows explanatory text under controls.
+
+### Fixed
+
+- Grouping the Network Monitor by country no longer quits the app
+  ([#39](https://github.com/Azzurriii/egron/pull/39)).
 
 ## [1.5.1] - 2026-12-05
 
