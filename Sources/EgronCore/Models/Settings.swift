@@ -139,6 +139,8 @@ public struct AppSettings: Sendable, Codable, Hashable {
 
     public init() {}
 
+    private enum EarlierKeys: String, CodingKey { case showNetworkSpeed }
+
     private enum CodingKeys: String, CodingKey {
         case showMenuBarIcon, menuBarDisplay, showDockIcon, launchAtLogin, showAlerts, playAlertSound, historyRetentionDays
         case switchProfilesAutomatically, showLocations, defaultAlertScope, defaultAlertRemember, resolveHostNames
@@ -162,7 +164,11 @@ public struct AppSettings: Sendable, Codable, Hashable {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
         showMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? showMenuBarIcon
-        menuBarDisplay = try c.decodeIfPresent(MenuBarDisplay.self, forKey: .menuBarDisplay) ?? menuBarDisplay
+        menuBarDisplay = try c.decodeIfPresent(MenuBarDisplay.self, forKey: .menuBarDisplay) ?? {
+            // The speed switch this setting replaces.
+            let earlier = try decoder.container(keyedBy: EarlierKeys.self)
+            return try earlier.decodeIfPresent(Bool.self, forKey: .showNetworkSpeed) == true ? .rates : menuBarDisplay
+        }()
         showDockIcon = try c.decodeIfPresent(Bool.self, forKey: .showDockIcon) ?? showDockIcon
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? launchAtLogin
         showAlerts = try c.decodeIfPresent(Bool.self, forKey: .showAlerts) ?? showAlerts
