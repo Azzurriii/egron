@@ -8,6 +8,7 @@ struct RuleDraft {
     enum ServerKind: Hashable { case any, domain, host, address }
     enum PortKind: Hashable { case any, single, range }
     enum InterfaceKind: Hashable { case any, kind, named }
+    enum GeoKind: Hashable { case any, countries, except }
     enum LifetimeChoice: Hashable { case forever, untilQuit, untilRestart, hour, until }
 
     /// Identity, statistics and flags the editor does not change.
@@ -29,6 +30,10 @@ struct RuleDraft {
     var interfaceKind: InterfaceKind
     var interfaceType: NetworkInterface.Kind
     var interfaceName: String
+    /// Geographic scope of the rule: any country, only these, or every country except these.
+    var geoKind: GeoKind
+    /// Chosen country codes, upper case and sorted.
+    var geoCodes: [String]
 
     var lifetime: LifetimeChoice
     var untilDate: Date
@@ -70,6 +75,11 @@ struct RuleDraft {
         case .kind(let k): interfaceKind = .kind; interfaceType = k; interfaceName = ""
         case .named(let n): interfaceKind = .named; interfaceType = .wifi; interfaceName = n
         }
+        switch c.geo {
+        case .any: geoKind = .any; geoCodes = []
+        case .countries(let codes): geoKind = .countries; geoCodes = Set(codes.map { $0.uppercased() }).sorted()
+        case .except(let codes): geoKind = .except; geoCodes = Set(codes.map { $0.uppercased() }).sorted()
+        }
         switch rule.lifetime {
         case .forever: lifetime = .forever; untilDate = now.addingTimeInterval(86_400)
         case .untilQuit: lifetime = .untilQuit; untilDate = now.addingTimeInterval(86_400)
@@ -82,6 +92,10 @@ struct RuleDraft {
         isEnabled = rule.isEnabled
         isPriority = rule.isPriority
         if case .app(let ref) = c.app { allowUpdatesAtPath = ref.identifyBy == .path && ref.pinnedHash == nil } else { allowUpdatesAtPath = false }
+    }
+
+    mutating func toggleCountry(_ code: String) {
+        geoCodes = Set(geoCodes).symmetricDifference([code.uppercased()]).sorted()
     }
 
     func generatedTitle(appGroups: [AppGroup], now: Date = Date()) -> String {
@@ -174,6 +188,18 @@ struct RuleDraft {
             if n.isEmpty { errors.append("Enter an interface name, for example en0."); interface = .any } else { interface = .named(n) }
         }
 
+        let geo: GeoMatcher
+        switch geoKind {
+        case .any: geo = .any
+        case .countries, .except:
+            if geoCodes.isEmpty {
+                errors.append(geoKind == .countries ? "Choose at least one country." : "Choose at least one country to exclude.")
+                geo = .any
+            } else {
+                geo = geoKind == .countries ? .countries(geoCodes) : .except(geoCodes)
+            }
+        }
+
         let life: RuleLifetime
         switch lifetime {
         case .forever: life = .forever
@@ -191,7 +217,7 @@ struct RuleDraft {
 
         var rule = base
         rule.action = action
-        rule.condition = RuleCondition(app: app, server: server, port: port, transport: transport, direction: direction, interface: interface)
+        rule.condition = RuleCondition(app: app, server: server, port: port, transport: transport, direction: direction, interface: interface, geo: geo)
         rule.lifetime = life
         rule.groupID = groupID
         rule.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
