@@ -70,6 +70,12 @@ public struct MenuBarIcon: View {
             // of a panic switch: you check from across the room that it is still on.
             Image(systemName: "lock.fill")
                 .accessibilityLabel("Egron, lockdown is on")
+        } else if let model, model.settings.menuBarDisplay == .rates {
+            let paused = isPaused
+            Image(nsImage: MenuBarSpeedImage.image(history: model.speedHistory, received: model.liveInRate,
+                                                   sent: model.liveOutRate, mode: model.mode, paused: paused))
+                .accessibilityLabel(MenuBarSpeedImage.accessibilityText(received: model.liveInRate, sent: model.liveOutRate,
+                                                                        mode: model.mode, paused: paused))
         } else {
             Image(nsImage: Self.image(paused: isPaused))
                 .accessibilityLabel(isPaused ? "Egron, protection paused" : "Egron")
