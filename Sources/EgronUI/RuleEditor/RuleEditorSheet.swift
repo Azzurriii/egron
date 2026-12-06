@@ -24,6 +24,7 @@ struct RuleEditorSheet: View {
                 actionSection
                 applicationSection
                 connectionSection
+                geoSection
                 lifetimeSection
                 organisationSection
                 if !errors.isEmpty { problemsSection(errors) }
@@ -242,6 +243,22 @@ struct RuleEditorSheet: View {
         case .domain: "slack.com"
         case .host: "wss-primary.slack.com"
         case .address: "203.0.113.0/24"
+        }
+    }
+
+    /// Geographic scope of the rule, decided by the country database.
+    private var geoSection: some View {
+        Section("Location") {
+            Picker("Applies to", selection: $draft.geoKind) {
+                Text("Any country").tag(RuleDraft.GeoKind.any)
+                Text("These countries").tag(RuleDraft.GeoKind.countries)
+                Text("Every country except").tag(RuleDraft.GeoKind.except)
+            }
+            .pickerStyle(.segmented)
+
+            if draft.geoKind != .any {
+                CountryPicker(selected: draft.geoCodes) { draft.toggleCountry($0) }
+            }
         }
     }
 
