@@ -24,8 +24,9 @@ extension AppModel {
     public func matchesSearch(_ c: Connection) -> Bool {
         let q = searchText.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return true }
-        var hay = [c.app.name, c.endpoint.host ?? "", c.endpoint.ip, String(c.endpoint.port), c.endpoint.transport.title,
-                   PortServices.name(for: c.endpoint.port) ?? ""]
+        // The resolved reverse-DNS name is what the monitor shows for an unnamed address, so it is searchable too.
+        var hay = [c.app.name, c.endpoint.host ?? "", resolvedHosts[c.endpoint.ip] ?? "", c.endpoint.ip, String(c.servicePort), c.endpoint.transport.title,
+                   PortServices.name(for: c.servicePort) ?? ""]
         if settings.showLocations { hay += [c.endpoint.geo?.city ?? "", c.endpoint.geo?.country ?? "", c.endpoint.geo?.countryCode ?? ""] }
         return hay.contains { $0.lowercased().contains(q) }
     }
@@ -74,7 +75,9 @@ extension AppModel {
     public var monitorSummary: String {
         let list = connectionsSince(Date().addingTimeInterval(-monitorRange.duration))
         let apps = Set(list.map(\.app.id)).count
-        return "\(apps) \(apps == 1 ? "app" : "apps"), \(list.count) \(list.count == 1 ? "connection" : "connections"), \(monitorRange.title.lowercased())"
+        let undecided = undecidedIDs(among: list).count
+        return "\(apps) \(apps == 1 ? "app" : "apps"), \(list.count) \(list.count == 1 ? "connection" : "connections"), "
+            + (undecided > 0 ? "\(undecided) undecided, " : "") + monitorRange.title.lowercased()
     }
 
     // MARK: - Rules
@@ -89,14 +92,22 @@ extension AppModel {
         groups.first { $0.name == "My Rules" } ?? groups.first
     }
 
-    public func ruleTitle(_ rule: Rule) -> String { rule.displayName(appGroups: appGroups) }
-    public func ruleSentence(_ rule: Rule) -> String { rule.title(appGroups: appGroups) }
+    public func ruleTitle(_ rule: Rule) -> String { naming(rule, rule.displayName(appGroups: appGroups)) }
+    public func ruleSentence(_ rule: Rule) -> String { naming(rule, rule.title(appGroups: appGroups)) }
+
+    /// The core knows no host group names, so its stand-in is filled in here.
+    private func naming(_ rule: Rule, _ text: String) -> String {
+        guard case .group = rule.condition.server else { return text }
+        return text.replacingOccurrences(of: ServerMatcher.group(UUID()).phrase, with: serverText(rule.condition.server))
+    }
 
     /// Cached per rules revision and for at most 30 seconds, since expiry depends on the clock.
     public var ruleSuggestions: [RuleSuggestion] {
         refreshAnalysisCache()
         if let cached = analysisCache.suggestions { return cached }
-        let fresh = RuleAnalyzer.suggestions(rules: rules, groups: groups, appInstalled: appInstalled)
+        // A rule in a switched off separator decides nothing, so it cannot cover another.
+        let fresh = RuleAnalyzer.suggestions(rules: enforcedRules, groups: groups, profiles: profiles, blocked: enabledBlocklistIndex(),
+                                              appInstalled: appInstalled, order: evaluationOrder)
         analysisCache.suggestions = fresh
         analysisCache.byRule = Dictionary(fresh.map { ($0.ruleID, $0.kind) }, uniquingKeysWith: { a, _ in a })
         return fresh
@@ -108,9 +119,22 @@ extension AppModel {
     public func explanation(for rule: Rule) -> String {
         refreshAnalysisCache()
         if let text = analysisCache.explanations[rule.id] { return text }
-        let text = RuleAnalyzer.explanation(for: rule, in: rules, groups: groups, appGroups: appGroups, appInstalled: appInstalled)
+        let enforced = enforcedRules
+        let text = RuleAnalyzer.explanation(for: enforced.first { $0.id == rule.id } ?? rule, in: enforced, groups: groups, appGroups: appGroups,
+                                            profiles: profiles, blocked: enabledBlocklistIndex(), appInstalled: appInstalled, order: evaluationOrder)
         analysisCache.explanations[rule.id] = text
         return text
+    }
+
+    /// Building the index of large lists takes a while, so it is kept until the enabled lists change.
+    private func enabledBlocklistIndex() -> BlocklistIndex {
+        // Top to bottom, only a list applying to every app can keep a rule from ever deciding.
+        let enabled = enforcedBlocklists.filter { $0.isEnabled && (!isTopToBottom || $0.scope == .allApps) }
+        let key = enabled.map { "\($0.id)|\($0.updatedAt.timeIntervalSince1970)|\($0.entries.count)" }
+        if let cached = redundancyIndex, cached.key == key { return cached.index }
+        let index = BlocklistIndex(lists: enabled)
+        redundancyIndex = (key, index)
+        return index
     }
 
     private func refreshAnalysisCache() {
@@ -155,7 +179,14 @@ extension AppModel {
         }
         if applySearch {
             let q = searchText.trimmingCharacters(in: .whitespaces).lowercased()
-            if !q.isEmpty { out = out.filter { $0.app.name.lowercased().contains(q) || ($0.app.bundleID ?? "").lowercased().contains(q) } }
+            if !q.isEmpty {
+                // A group's name finds its applications.
+                let groups = appGroups.filter { $0.name.lowercased().contains(q) }
+                out = out.filter { summary in
+                    summary.app.name.lowercased().contains(q) || (summary.app.bundleID ?? "").lowercased().contains(q)
+                        || groups.contains { $0.contains(summary.app) }
+                }
+            }
         }
         return out.sorted { ($0.lastSeen ?? .distantPast) > ($1.lastSeen ?? .distantPast) }
     }
@@ -184,7 +215,7 @@ extension AppModel {
 
     public func appWideRule(for app: AppIdentity, action: RuleAction) -> Rule? {
         let cond = appWideCondition(for: app, action: action)
-        return rules.first { $0.lifetime == .forever && $0.condition == cond }
+        return rules.first { $0.lifetime == .forever && $0.condition == cond && $0.action != .pass }
     }
 
     public func countryStats(range: TrafficRange = .h24, appID: String? = nil, now: Date = Date()) -> [CountryStat] {
@@ -234,6 +265,17 @@ extension AppModel {
         return report
     }
 
+    /// Every application with traffic in the range, for rankings by one direction.
+    func allApplicationTraffic(range: TrafficRange, appID: String?) -> [AppTraffic] {
+        _ = trafficRevision
+        refreshTrafficCache()
+        return ledger.topApps(range, limit: 500).filter { appID == nil || $0.app.id == appID }
+    }
+
+    func browserSites(range: TrafficRange, appID: String?) -> [BrowserSites] {
+        BrowserSites.summarize(connectionsInRange(range).filter { appID == nil || $0.app.id == appID })
+    }
+
     public func trafficApplications(range: TrafficRange) -> [AppIdentity] {
         _ = trafficRevision
         refreshTrafficCache()
@@ -273,12 +315,11 @@ extension AppModel {
         connections.filter(\.isDenied).prefix(limit).map { $0 }
     }
 
-    public func mostActive(limit: Int = 3) -> [(app: AppIdentity, rate: Double, share: Double)] {
-        let ranked = appRates.filter { $0.value > 0 }.sorted { $0.value > $1.value }.prefix(limit)
-        let top = ranked.first?.value ?? 1
-        return ranked.compactMap { id, rate in
-            guard let app = connections.first(where: { $0.app.id == id })?.app else { return nil }
-            return (app, rate, rate / top)
+    /// Denials inside the window — the menu bar's blocked counter counts connection
+    /// records whose last activity is recent, not a cumulative session total.
+    public func deniedCount(last interval: TimeInterval, now: Date = Date()) -> Int {
+        connections.reduce(0) { total, connection in
+            connection.isDenied && now.timeIntervalSince(connection.lastSeen) <= interval ? total + 1 : total
         }
     }
 

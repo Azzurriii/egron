@@ -12,6 +12,15 @@ struct NetworkMonitorScreen: View {
             MonitorTrafficStrip()
                 .padding([.horizontal, .top], Theme.Spacing.screen)
                 .padding(.bottom, Theme.Spacing.s)
+            if let focus = model.monitorFocusApp {
+                MonitorFocusBanner(text: "Showing only \(AppDisplayName.resolve(focus))'s connections.", reset: "Show All Apps") {
+                    model.monitorFocusApp = nil
+                }
+            } else if let section = model.ruleSeparators.first(where: { $0.id == model.monitorFocusSeparator }) {
+                MonitorFocusBanner(text: "Showing only connections decided in “\(section.name)”.", reset: "Show All Connections") {
+                    model.monitorFocusSeparator = nil
+                }
+            }
             MonitorTable(vm: vm, showInspector: $showInspector)
         }
         .navigationTitle(Route.networkMonitor.title)
@@ -20,6 +29,14 @@ struct NetworkMonitorScreen: View {
             ToolbarItem(placement: .primaryAction) { MonitorGroupingPicker() }
             ToolbarItem(placement: .primaryAction) { MonitorFiltersMenu() }
             ToolbarItem(placement: .primaryAction) { MonitorModeMenu() }
+            ToolbarItem(placement: .primaryAction) {
+                Button("Connection Log", systemImage: "list.bullet.rectangle") { model.openWindow(id: AppModel.logWindowID) }
+                    .help("Connection Log")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button("Packet Captures", systemImage: "waveform.badge.magnifyingglass") { model.showCaptures() }
+                    .help("Packet Captures")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }
                     .help(showInspector ? "Hide Inspector" : "Show Inspector")
@@ -118,7 +135,7 @@ private struct MonitorModeMenu: View {
 
     var body: some View {
         Menu {
-            Picker("Operating Mode", selection: Binding(get: { model.mode }, set: { model.setMode($0) })) {
+            Picker("Operating Mode", selection: Binding(get: { model.mode }, set: { model.setMode($0, by: .user) })) {
                 ForEach(OperatingMode.allCases) { Label($0.longTitle, systemImage: $0.symbolName).tag($0) }
             }
             .pickerStyle(.inline).labelsHidden()
@@ -127,6 +144,31 @@ private struct MonitorModeMenu: View {
         }
         .help(model.mode.summary)
         .accessibilityLabel("Operating mode: \(model.mode.longTitle)")
+    }
+}
+
+/// Shown while the monitor is focused on one application — jumped to from the rules list via the
+/// binoculars on an application section. "Show All Apps" lifts the focus again.
+private struct MonitorFocusBanner: View {
+    let text: String
+    let reset: String
+    let onReset: () -> Void
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.m) {
+            Image(systemName: "binoculars")
+                .foregroundStyle(Theme.accent)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.callout)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(reset, action: onReset)
+        }
+        .padding(.horizontal, Theme.Spacing.screen)
+        .padding(.vertical, Theme.Spacing.s)
+        .background(Theme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
+        .padding(.horizontal, Theme.Spacing.screen)
+        .padding(.bottom, Theme.Spacing.s)
     }
 }
 

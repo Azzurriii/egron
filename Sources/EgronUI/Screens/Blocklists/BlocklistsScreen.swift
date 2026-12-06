@@ -6,10 +6,11 @@ struct BlocklistsScreen: View {
     @Environment(AppModel.self) private var model
     @State private var sortOrder = [KeyPathComparator(\Blocklist.sortOrder)]
     @State private var showsInspector = true
+    /// The list whose entries are open in a window.
+    @State private var entriesOf: UUID?
     @State private var removalTarget: UUID?
     @State private var isDropTargeted = false
     @State private var importsInFlight = 0
-    @State private var showsSubscribe = false
 
     var body: some View {
         @Bindable var model = model
@@ -36,13 +37,15 @@ struct BlocklistsScreen: View {
             BlocklistInspector(listID: model.selectedBlocklistID, onRemove: { removalTarget = $0 })
                 .inspectorColumnWidth(min: 280, ideal: 300, max: 420)
         }
-        .sheet(isPresented: $showsSubscribe) { BlocklistSubscribeSheet(onSubscribed: show) }
         .confirmationDialog(removalTitle, isPresented: Binding(get: { removalTarget != nil }, set: { if !$0 { removalTarget = nil } }),
                             titleVisibility: .visible, presenting: removalTarget) { id in
             Button("Remove List", role: .destructive) { model.removeBlocklist(id) }
             Button("Cancel", role: .cancel) {}
         } message: { id in
             Text(removalMessage(id))
+        }
+        .sheet(isPresented: Binding(get: { entriesOf != nil }, set: { if !$0 { entriesOf = nil } })) {
+            if let entriesOf { BlocklistEntriesSheet(listID: entriesOf) }
         }
         .navigationTitle(Route.blocklists.title)
         .navigationSubtitle(subtitle)
@@ -90,6 +93,12 @@ struct BlocklistsScreen: View {
     private func show(_ id: UUID) {
         model.selectedBlocklistID = id
         showsInspector = true
+    }
+
+    /// The inspector is usually open already, so details also means every entry in a window.
+    private func showDetails(_ id: UUID) {
+        show(id)
+        entriesOf = id
     }
 
     // MARK: - Table
@@ -146,7 +155,7 @@ struct BlocklistsScreen: View {
         .contextMenu(forSelectionType: UUID.self) { ids in
             contextMenu(for: ids)
         } primaryAction: { ids in
-            if let id = ids.first { show(id) }
+            if let id = ids.first { showDetails(id) }
         }
         .onDeleteCommand { if let list = model.blocklists.first(where: { $0.id == model.selectedBlocklistID }), !list.isBuiltIn { removalTarget = list.id } }
         .overlay {
@@ -158,7 +167,7 @@ struct BlocklistsScreen: View {
     @ViewBuilder private func contextMenu(for ids: Set<UUID>) -> some View {
         if let id = ids.first, let list = model.blocklists.first(where: { $0.id == id }) {
             Button(list.isEnabled ? "Disable" : "Enable") { model.toggleBlocklist(id) }
-            Button("Show Details") { show(id) }
+            Button("Show Details") { showDetails(id) }
             if list.importedFileURL != nil {
                 Button("Reveal Source File in Finder") { BlocklistFiles.reveal(list, model: model) }
             }
@@ -207,7 +216,7 @@ struct BlocklistsScreen: View {
 
     private func chooseSubscription() {
         guard model.requirePro(.blocklists) else { return }
-        showsSubscribe = true
+        model.blocklistSubscribeRequested = true
     }
 
     private func chooseAndImport() {

@@ -44,6 +44,10 @@ private struct AlertCard: View {
     @State private var showDetails = false
     @State private var isResolving = false
     @State private var confirmingAll: RuleAction?
+    @State private var notes = ""
+    @FocusState private var editingNotes: Bool
+    /// The application macOS holds responsible for the process, when that is another one.
+    @State private var parent: AppIdentity?
     /// ⏎ and ⌘D answer only after a short delay, so a key held for another app cannot answer the alert.
     @State private var keyboardArmed = false
 
@@ -59,15 +63,17 @@ private struct AlertCard: View {
 
     static func serverScopes(for alert: PendingAlert) -> [AlertDecision.ServerScope] {
         guard let host = alert.endpoint.host else { return [.host, .any] }
-        let base = DomainName.baseDomain(of: host)
         if IPAddress(host) != nil { return [.host, .any] }
-        // A bare registrable domain: `.domain` already covers it and its subdomains.
-        return base == host ? [.domain, .any] : [.host, .domain, .any]
+        return [.host, .domain, .any]
     }
 
     private var serverOptions: [(AlertDecision.ServerScope, String)] {
-        Self.serverScopes(for: alert).map { scope in
+        // For a bare domain both entries name it, so they say what each covers.
+        let isBase = alert.endpoint.host.map { DomainName.baseDomain(of: $0) == $0 } ?? false
+        return Self.serverScopes(for: alert).map { scope in
             switch scope {
+            case .host where isBase: (scope, "Only \(alert.endpoint.displayHost)")
+            case .domain where isBase: (scope, "\(alert.endpoint.displayHost) and subdomains")
             case .host: (scope, alert.endpoint.displayHost)
             case .domain: (scope, alert.endpoint.host.map(DomainName.baseDomain(of:)) ?? alert.endpoint.displayHost)
             case .any: (scope, "Any server")
@@ -80,13 +86,19 @@ private struct AlertCard: View {
     }
 
     private func decision(_ action: RuleAction) -> AlertDecision {
-        AlertDecision(action: action, serverScope: serverScope, portScope: portScope, remember: remember)
+        AlertDecision(action: action, serverScope: serverScope, portScope: portScope, remember: remember,
+                      notes: notes.isEmpty ? nil : notes)
+    }
+
+    /// "iTerm via git-remote-http" when another application is responsible for the process.
+    private var appName: String {
+        parent.map { "\($0.name) via \(alert.app.helperName ?? alert.app.name)" } ?? alert.app.name
     }
 
     private var title: String {
         alert.direction == .incoming
             ? "\(alert.endpoint.displayHost) wants to connect to \(alert.app.name)"
-            : "\(alert.app.name) wants to connect to \(alert.endpoint.displayHost)"
+            : "\(appName) wants to connect to \(alert.endpoint.displayHost)"
     }
 
     private var location: String? {
@@ -104,13 +116,26 @@ private struct AlertCard: View {
             subject
             changedProgramWarning
             detailsCard
+            AlertInsightView(alert: alert)
             scopeControls
+            TextField("Notes", text: $notes)
+                .textFieldStyle(.roundedBorder)
+                .focused($editingNotes)
             footer
         }
         .padding(.horizontal, 20).padding(.bottom, 20)
         .frame(width: ConnectionAlertView.cardWidth)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("New connection alert")
+        .task { await model.prepareAlertInsight(for: alert) }
+        .task { parent = await Self.responsibleApp(for: alert) }
+    }
+
+    @concurrent private static func responsibleApp(for alert: PendingAlert) async -> AppIdentity? {
+        guard let pid = alert.pid, let responsible = ResponsibleProcess.pid(for: pid),
+              let path = AppIdentityResolver.executablePath(pid: responsible) else { return nil }
+        let app = AppIdentityResolver().identity(executablePath: path)
+        return app.id == alert.app.id ? nil : app
     }
 
     // MARK: - Header
@@ -221,6 +246,10 @@ private struct AlertCard: View {
                 DetailRow("Interface") { Text(alert.interface.displayName).lineLimit(1) }
                 Divider()
                 DetailRow("Signed by") { signingLabel.lineLimit(1) }
+                if showDetails, let parent {
+                    Divider()
+                    DetailRow("Parent app") { Text(parent.path).font(.egMonoSmall).textSelection(.enabled) }
+                }
                 if showDetails {
                     Divider()
                     DetailRow("Path") { Text(alert.app.path).font(.egMonoSmall).textSelection(.enabled) }
@@ -272,8 +301,8 @@ private struct AlertCard: View {
             ScopePicker(title: "Server", options: serverOptions, selection: $serverScope, style: .menu)
                 .help(serverOptions.first { $0.0 == serverScope }?.1 ?? "")
             HStack(alignment: .top, spacing: 12) {
-                ScopePicker(title: "Port", options: [(.one, String(alert.endpoint.port)), (.any, "Any")], selection: $portScope)
-                ScopePicker(title: "Remember", options: AlertDecision.Remember.allCases.map { ($0, $0.title) }, selection: $remember)
+                ScopePicker(title: "Port", options: [(.one, String(alert.endpoint.servicePort(alert.direction))), (.any, "Any")], selection: $portScope)
+                ScopePicker(title: "Remember", options: AlertDecision.Remember.allCases.map { ($0, $0.title) }, selection: $remember, style: .menu)
             }
             Text(decision.summary(for: alert))
                 .font(.callout).foregroundStyle(.secondary)
@@ -335,7 +364,8 @@ private struct AlertCard: View {
                 Label("Allow", systemImage: "checkmark").frame(minWidth: 76)
             }
             .glassButton(prominent: true).buttonBorderShape(.capsule).controlSize(.large)
-            .keyboardShortcut(keyboardArmed ? KeyboardShortcut.defaultAction : nil)
+            // Return in the notes field must not answer the alert.
+            .keyboardShortcut(keyboardArmed && !editingNotes ? KeyboardShortcut.defaultAction : nil)
             .help("Allow (Return)")
         }
         .disabled(isResolving)
@@ -358,7 +388,9 @@ private struct AlertCard: View {
     private func resolveAll(_ action: RuleAction) {
         guard !isResolving else { return }
         isResolving = true
-        let chosen = decision(action)
+        var chosen = decision(action)
+        // The note is about the connection on this card, not about every waiting one.
+        chosen.notes = nil
         Task {
             await model.resolveAllAlerts(decision: chosen)
             isResolving = false

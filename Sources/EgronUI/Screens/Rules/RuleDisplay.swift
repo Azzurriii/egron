@@ -8,6 +8,7 @@ extension RuleAction {
         case .allow: "checkmark.circle.fill"
         case .deny: "minus.circle.fill"
         case .ask: "questionmark.circle.fill"
+        case .pass: "arrow.down.circle.fill"
         }
     }
     var tint: Color {
@@ -15,6 +16,7 @@ extension RuleAction {
         case .allow: Theme.allowed
         case .deny: Theme.denied
         case .ask: Theme.attention
+        case .pass: Color.secondary
         }
     }
 }
@@ -73,11 +75,11 @@ extension DirectionMatcher {
 
 extension RuleSuggestionKind {
     var tone: TagLabel.Tone {
-        switch self { case .redundant: .neutral; case .appMissing: .danger; case .unused: .warning; case .programChanged: .warning }
+        switch self { case .redundant: .neutral; case .unreachable: .warning; case .appMissing: .danger; case .unused: .warning; case .programChanged: .warning }
     }
     var pluralSummary: String {
         switch self {
-        case .redundant: "redundant"; case .appMissing: "for an app that is no longer installed"; case .unused: "unused for 90 days"
+        case .redundant: "redundant"; case .unreachable: "never reached"; case .appMissing: "for an app that is no longer installed"; case .unused: "unused for 90 days"
         case .programChanged: "for a program that changed since the rule was made"
         }
     }
@@ -87,7 +89,8 @@ enum RuleText {
     static func appName(_ matcher: AppMatcher, appGroups: [AppGroup]) -> String {
         switch matcher {
         case .any: "Any app"
-        case .app(let ref): ref.name
+        // Resolved to the app's real name (bundle id is only the stored fallback — see AppDisplayName).
+        case .app(let ref): AppDisplayName.resolve(ref)
         case .group(let id): (appGroups.first { $0.id == id }?.name).map { "\($0) (group)" } ?? "Missing app group"
         case .appleServices: "Apple Services"
         }
@@ -121,7 +124,7 @@ enum RuleSentence {
         let subject: String
         switch c.app {
         case .any: subject = "any app"
-        case .app(let ref): subject = ref.name
+        case .app(let ref): subject = AppDisplayName.resolve(ref)
         case .group(let id): subject = (appGroups.first { $0.id == id }?.name).map { "apps in the “\($0)” group" } ?? "an app group that no longer exists"
         case .appleServices: subject = "macOS background services"
         }
@@ -133,7 +136,7 @@ enum RuleSentence {
         }
         let server: String
         switch c.server {
-        case .any, .host, .domain: server = c.server.phrase
+        case .any, .host, .domain, .group: server = c.server.phrase
         case .cidr(let r): server = r.isSingleAddress ? r.description : "any address in \(r.description)"
         }
         var s: String
@@ -141,6 +144,7 @@ enum RuleSentence {
         case .allow: s = "Allow \(subject) \(verb) \(server)"
         case .deny: s = "Deny \(subject) \(verb) \(server)"
         case .ask: s = "Ask me when \(subject) wants \(verb) \(server)"
+        case .pass: s = "Note when \(subject) wants \(verb) \(server)"
         }
         switch (c.port, c.transport) {
         case (.any, .any): break
@@ -158,9 +162,10 @@ enum RuleSentence {
         switch l {
         case .forever: return "from now on"
         case .untilQuit:
-            if case .app(let ref) = app { return "until \(ref.name) quits" }
+            if case .app(let ref) = app { return "until \(AppDisplayName.resolve(ref)) quits" }
             return "until the app quits"
         case .untilRestart: return "until the next restart"
+        case .untilLogout: return "until you log out"
         case .until(let d): return "until " + d.formatted(date: .abbreviated, time: .shortened)
         }
     }

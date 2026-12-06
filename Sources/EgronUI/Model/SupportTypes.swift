@@ -85,6 +85,8 @@ public struct RulesImportSummary: Hashable, Sendable {
     public var addedRules: Int
     public var skippedRules: Int
     public var addedGroups: Int
+    /// What happened to the file's rule evaluation, when there is something to say.
+    public var evaluationNote: String? = nil
 }
 
 public enum RulesImportMode: Sendable { case merge, replace }
@@ -101,9 +103,9 @@ public struct RuleEditorRequest: Identifiable, Hashable, Sendable {
 }
 
 public enum MonitorDecision: String, CaseIterable, Sendable, Hashable, Identifiable {
-    case all, allowed, denied
+    case all, allowed, denied, undecided
     public var id: String { rawValue }
-    public var title: String { switch self { case .all: "All Rules"; case .allowed: "Allowed"; case .denied: "Denied" } }
+    public var title: String { switch self { case .all: "All Rules"; case .allowed: "Allowed"; case .denied: "Denied"; case .undecided: "Undecided" } }
 }
 
 public struct MonitorFilter: Equatable, Sendable {
@@ -124,7 +126,8 @@ public struct MonitorFilter: Equatable, Sendable {
 
     public func accepts(_ c: Connection) -> Bool {
         switch decision {
-        case .all: break
+        // Undecided depends on the rules, so the monitor applies it (`AppModel.undecidedIDs`).
+        case .all, .undecided: break
         case .allowed: if c.isDenied { return false }
         case .denied: if !c.isDenied { return false }
         }
@@ -137,6 +140,13 @@ public struct MonitorFilter: Equatable, Sendable {
         if !transports.isEmpty && !transports.contains(c.endpoint.transport) { return false }
         return true
     }
+}
+
+/// Which listed connections wait for a rule, valid for one configuration and a short time.
+struct UndecidedCache {
+    var fingerprint = 0
+    var computedAt = Date.distantPast
+    var byID: [String: Bool] = [:]
 }
 
 /// Valid for one rules revision and a short time, since expiry depends on the clock.

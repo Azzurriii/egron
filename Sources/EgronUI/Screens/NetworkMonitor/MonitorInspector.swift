@@ -38,6 +38,11 @@ private struct ConnectionInspector: View {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                         Text(matched.title).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         Text(matched.meta).font(.caption).foregroundStyle(.secondary).tabularNumbers()
+                        // A connection that was only observed records no rule: show the one that would decide it.
+                        if matched.ruleID == nil, matched.blocklistID == nil, let rule = model.decidingRule(for: c) {
+                            Text("Not enforced: \(model.ruleSentence(rule))").font(.caption).fixedSize(horizontal: false, vertical: true)
+                            Button("Go to Rule") { model.showRule(rule.id) }.buttonStyle(.link).font(.caption)
+                        }
                         if matched.ruleID != nil || matched.blocklistID != nil {
                             Button(matched.ruleID != nil ? "Show Rule" : "Show Blocklist") { showMatch(matched) }
                                 .buttonStyle(.link).font(.caption)
@@ -47,7 +52,7 @@ private struct ConnectionInspector: View {
                 SectionCard("Connection") {
                     VStack(spacing: Theme.Spacing.s) {
                         KeyValueRow("Remote", remote(c), mono: false)
-                        KeyValueRow("Port", PortServices.display(c.endpoint.port))
+                        KeyValueRow("Port", PortServices.display(c.servicePort))
                         KeyValueRow("Protocol", c.endpoint.transport.title)
                         KeyValueRow("Direction", c.direction.title)
                         KeyValueRow("Interface", c.interface.displayName)
@@ -56,6 +61,9 @@ private struct ConnectionInspector: View {
                     }
                 }
                 TrafficCard(received: c.bytesReceived, sent: c.bytesSent)
+                if model.aiConfigured || model.aiExplanation(for: c.id) != nil || model.aiBusy(for: c.id) {
+                    aiCard(c)
+                }
                 ProcessCard(app: c.app, pid: c.pid)
             }
             .padding(Theme.Spacing.l)
@@ -75,14 +83,22 @@ private struct ConnectionInspector: View {
 
     private func actions(_ c: Connection) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Picker("Decision for this server", selection: Binding(
-                get: { c.isDenied ? RuleAction.deny : RuleAction.allow },
-                set: { model.setDecision($0, for: c) })) {
-                Text("Allow").tag(RuleAction.allow)
-                Text("Deny").tag(RuleAction.deny)
+            if model.undecidedIDs(among: [c]).contains(c.id) {
+                // Nothing is selected: no rule has decided yet.
+                HStack(spacing: Theme.Spacing.s) {
+                    Button("Allow", systemImage: "checkmark.circle") { model.decideUndecided(.allow, for: c) }
+                    Button("Deny", systemImage: "xmark.circle") { model.decideUndecided(.deny, for: c) }
+                }
+            } else {
+                Picker("Decision for this server", selection: Binding(
+                    get: { c.isDenied ? RuleAction.deny : RuleAction.allow },
+                    set: { model.setDecision($0, for: c) })) {
+                    Text("Allow").tag(RuleAction.allow)
+                    Text("Deny").tag(RuleAction.deny)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
             SecondaryActions {
                 Button("New Rule…", systemImage: "plus") { model.presentNewRuleEditor(for: c) }
                 Button("Show Related", systemImage: "magnifyingglass") { model.showInMonitor(c) }
@@ -93,6 +109,62 @@ private struct ConnectionInspector: View {
     private func remote(_ c: Connection) -> String {
         guard model.settings.showLocations, let geo = c.endpoint.geo else { return c.endpoint.ip }
         return "\(c.endpoint.ip) (\(geo.isLocal ? "Local network" : geo.placeName))"
+    }
+
+    /// Explanation from the optional local model, keyed by this flow's id.
+    @ViewBuilder private func aiCard(_ c: Connection) -> some View {
+        SectionCard("AI Explanation") {
+            if model.aiBusy(for: c.id) {
+                HStack(spacing: Theme.Spacing.s) {
+                    ProgressView().controlSize(.small)
+                    Text("Asking the model…").font(.caption).foregroundStyle(.secondary)
+                }
+            } else if let text = model.aiExplanation(for: c.id) {
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    if let rec = model.aiRecommendation(for: c.id) {
+                        aiRecommendation(rec, for: c)
+                    }
+                    Button("Ask again") { model.clearAIExplanation(for: c.id); model.askAIAbout(connection: c, id: c.id) }
+                        .controlSize(.small)
+                }
+            } else if model.aiConfigured {
+                Button("Explain this connection", systemImage: "sparkles") { model.askAIAbout(connection: c, id: c.id) }
+                    .controlSize(.small)
+            }
+        }
+    }
+
+    /// The model's suggested action, shown as a tinted chip with the matching
+    /// one-click action — the point of asking the model is being able to act.
+    @ViewBuilder private func aiRecommendation(_ rec: AIRecommendation, for c: Connection) -> some View {
+        let tint: Color = switch rec {
+        case .block: Theme.denied
+        case .allow: Theme.allowed
+        case .monitor: Theme.accent
+        case .log, .none: Color.secondary
+        }
+        HStack(spacing: Theme.Spacing.s) {
+            Text("Suggested: \(rec.label)")
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(tint.opacity(0.15), in: Capsule())
+                .foregroundStyle(tint)
+            switch rec {
+            case .block:
+                Button("Block it") { model.setDecision(.deny, for: c) }
+                    .buttonStyle(.borderedProminent).controlSize(.small).tint(Theme.denied)
+            case .allow:
+                Button("Allow it") { model.setDecision(.allow, for: c) }
+                    .controlSize(.small)
+            case .monitor:
+                Button("Show related") { model.showInMonitor(c) }
+                    .controlSize(.small)
+            case .log, .none:
+                EmptyView()
+            }
+        }
+        .padding(.vertical, 2)
     }
 
     private func showMatch(_ m: MatchedRuleInfo) {

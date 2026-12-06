@@ -64,7 +64,7 @@ import Testing
         #expect(r.condition.server == .domain("slack.com") && r.condition.port == .single(443) && r.lifetime == .forever)
         let q = try #require(AlertDecision(action: .deny, serverScope: .any, portScope: .any, remember: .untilQuit).makeRule(for: alert, groupID: Fx.group.id))
         #expect(q.condition.server == .any && q.condition.port == .any && q.lifetime == .untilQuit && q.action == .deny)
-        #expect(AlertDecision.quick(.allow).summary(for: alert) == "Your choice applies to Slack → any server in slack.com, on port 443, from now on.")
+        #expect(AlertDecision.quick(.allow).summary(for: alert) == "Your choice applies to Slack → any server in slack.com, on TCP port 443, from now on.")
         #expect(alert.detailLine == "Outgoing, TCP port 443 (https)")
         #expect(alert.dedupeKey == "com.tinyspeck.slackmacgap|wss-primary.slack.com|443|outgoing|tcp")
         #expect(Fx.engine([r], mode: .silentDeny).evaluate(alert.request).action == .allow)

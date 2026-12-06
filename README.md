@@ -37,16 +37,24 @@ The firewall is free: monitoring, alerts, rules, blocking and tracker protection
 
 ## Features
 
-- **Network Monitor**: live connections grouped by app or server, with traffic, state and the matching rule.
-- **Alerts**: in Alert mode, connections no rule covers are held until you allow or deny them (once, until the app quits, or permanently).
+- **Network Monitor**: live connections grouped by app or server, with traffic, state and the matching rule. Connections no rule decides are marked, can be filtered and take a rule in one click.
+- **Alerts**: in Alert mode, connections no rule covers are held until you allow or deny them (once, for 5, 15 or 30 minutes, an hour, a day or a week, until the app quits, until you log out or restart, or permanently). The prompt shows who operates the network, the host name, a known tracker behind it, a suggestion learned on your Mac from your own rules, and, if you set up a model, its explanation.
 - **Rules**: match by app, app group, host, domain, IP range, port, protocol, direction and interface. Precedence is deterministic: the most specific rule wins. See [docs/RULES.md](docs/RULES.md).
+- **Connection Log**: every connection as it was decided, kept as long as your history (at most 200,000 entries), with filters you can save, details and CSV export (Pro in the official app).
+- **Detections**: every kind of finding Egron raises, each of which you can turn off, give your own priority, and let notify, post to your webhook or block the host it is about (never anything on your local network).
+- **Packet rules**: import Suricata or Snort rule files and check saved captures against them, after the fact and without blocking. Supported: header, content with its positions, dsize, itype and icode; other rules are listed as not supported.
+- **DNS record types**: DNS Protection can refuse chosen record types (TXT, NULL, ANY, HTTPS and others) for every name without a hosts override.
+- **Capture analyzer**: a capture read as conversations with protocol filters and traffic over time, each packet opened layer by layer beside its bytes, suggestions on what to do with one click rules, and 20 ready packet rules. While capturing, the view refreshes every few seconds.
+- **Local Services**: which of your programs listen on which port and who is connected (local AI model servers are named), every TCP and UDP socket, the MCP servers your AI tools are set up with, and which apps talk to AI providers.
+- **Services**: block TeamViewer, AnyDesk, VPNs, social networks, messengers, AI assistants, encrypted DNS and more with one switch each. The list is built in, so blocking downloads nothing; for Tor exit nodes and malicious addresses there are online lists under Blocklists.
+- **Packet Captures**: record packets with the system's `tcpdump` (macOS asks for an administrator password), filtered by interface, protocol, host and port, and read the conversations and payload signals in Egron. The files stay on your Mac.
 - **Tidy Up**: finds redundant rules, rules that never match, and rules for apps that are no longer installed.
-- **Known Trackers**: a built-in list of analytics, advertising and crash reporting servers, on from the first run.
+- **Known Trackers**: a built-in list of analytics, advertising and crash reporting servers. Egron asks once whether to turn it on.
 - **Trackers report**: which apps contacted trackers and which companies run them, with one switch per app to block them.
 - **Blocklists**: subscribe to lists on the web (updated weekly) or import text files of domains, addresses and ranges, with per-entry exceptions.
 - **Profiles**: enable rule groups and blocklists per profile; switch automatically by Wi-Fi network.
 - **Map and Traffic**: connections by destination country, or by city with the optional DB-IP city database, and per-app bytes sent and received over time.
-- **Menu bar**: current traffic, recently denied connections, mode and pause controls.
+- **Menu bar**: the item can show network speed, a traffic graph, the operating mode and the blocked count. Its panel has the last 5 minutes of traffic by app, recently denied connections, mode and pause controls.
 
 ## Install
 
@@ -92,10 +100,20 @@ Based on each project's own website and documentation in December 2026, not on t
 - Egron makes only these connections itself, and none carries your data:
   - Polar (`api.polar.sh`), to activate and check an Egron Pro license. Builds without a license never make it.
   - GitHub (`github.com`, and `release-assets.githubusercontent.com` for the download), to check for and download updates in the official app. Egron asks before checking automatically, and Settings can turn it off. Builds from source never make it.
-  - DB-IP (`download.db-ip.com`), only if you download the city database for the Map, and once a month if you turn on its monthly update. All lookups stay on your Mac.
+  - DB-IP (`download.db-ip.com`), only if you download the city database for the Map or press Update Now for the country and network owner databases (location rules and the owner shown on alerts), and once a month for each database whose monthly update you turn on. All lookups stay on your Mac.
   - The address of each blocklist you subscribe to, once when you add it and then once a week. Egron never subscribes on its own.
 - "You" on the Map is the country set in Language & Region, found offline. You can pin your own spot instead (right-click the map), or choose Location Services in Settings: macOS then works out the Mac's position, which Egron rounds to about a kilometer, uses only for the Map and never stores.
+  - The threat-intelligence provider you enable in Settings (AbuseIPDB, OTX, VirusTotal or your own OpenCTI). Off by default; when on, only the remote address is sent for a verdict. Verdicts are kept on this Mac for 30 days, so an address is not sent again while its answer is fresh.
+  - The AI you choose for explanations. Off by default, and used only when you click Explain: your own OpenAI compatible server, the Apple on-device model (macOS 26, nothing leaves the Mac), Ollama on this Mac, or OpenAI, Anthropic, Google Gemini or OpenRouter with your own key (kept in the Keychain). List Models asks that provider for its models. What is sent is the connection's description (app, signature, address, port, names and verdicts shown on it, or for a rule in Tidy Up its app, server, port, finding and up to five recorded destinations, or for a packet capture its digest: conversations and signals, plus readable text from the packets only when the model is on this Mac).
+  - Your DNS resolver, for the host name behind an address, only with Look up host names turned on or when you click Look Up on a prompt.
+  - The webhook address you enter in Settings (Discord, Slack or Telegram). Off by default; only the text of new critical findings, and of the kinds you switch Webhook on for in Detections, is posted.
+  - Your DNS resolver, for `example.com`, when you run the checks in Settings > Diagnostics.
+  - The syslog server you enter in Settings. Off by default; each new finding is sent to it unencrypted over UDP.
+  - `http://127.0.0.1:<port>/v1/models` on this Mac, only when you click Ask for Models in Local Services.
+  - The upstream DNS resolver you enter for DNS Protection. Off by default; when on, Egron forwards the lookups it does not block or override. With no upstream entered they go to the server your Mac would have asked anyway.
 - The Map uses Apple Maps by default, which loads map imagery from Apple for the area on screen. Choose the Outlines style to keep the Map fully offline: Egron then draws it from bundled data.
+
+Local Services reads, only while it is open, the output of `lsof` and `ps` and the MCP settings files of Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Codex, Gemini CLI, Zed and LM Studio. Environment values and headers are not read into the app, and arguments that look like keys are masked. Nothing of it is stored or sent anywhere.
 
 ## How it works
 
@@ -171,9 +189,11 @@ Egron is maintained by one developer. Buying [Egron Pro](https://getegron.com) i
 ## Credits
 
 - IP geolocation by [DB-IP](https://db-ip.com) (CC BY 4.0)
+- Optional list presets: [CERT Polska](https://cert.pl) domains, [HaGeZi](https://github.com/hagezi/dns-blocklists) (GPL-3.0), [KADhosts](https://github.com/FiltersHeroes/KADhosts), [Tor Project](https://check.torproject.org) exit nodes, [Feodo Tracker](https://feodotracker.abuse.ch) (CC0)
 - Map outlines from [Natural Earth](https://www.naturalearthdata.com) 1:110m and 1:50m (public domain)
 - [Public Suffix List](https://publicsuffix.org) (MPL 2.0, unmodified)
 - Country flags from [flag-icons](https://github.com/lipis/flag-icons) 7.2.3 (MIT), drawn to PNG by `scripts/render-flags.swift`
+- Detection ideas, traffic classification lists and C2 fingerprints from [Wiretap](https://github.com/aixisstudio/Wiretap) (AGPL-3.0; the C2 fingerprint table is CC0)
 - Known trackers derived from the [Exodus Privacy](https://reports.exodus-privacy.eu.org/en/trackers/) tracker database (ODbL 1.0) by `scripts/build-trackers.py`
 
 ## License

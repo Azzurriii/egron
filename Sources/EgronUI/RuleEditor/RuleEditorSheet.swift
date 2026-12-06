@@ -4,7 +4,13 @@ import EgronCore
 /// Create or edit a rule on a local `RuleDraft`; nothing touches the rule store until Save (`commitRuleEditor`).
 struct RuleEditorSheet: View {
     @Environment(AppModel.self) private var model
+    @State private var showsHostGroups = false
     @State private var draft: RuleDraft
+    @State private var showAppGroups = false
+    @State private var namingGroup = false
+    @State private var newGroupName = ""
+    /// Profile switches for the chosen rule group, applied on save: profile id to on or off.
+    @State private var profileChanges: [UUID: Bool] = [:]
     @State private var showAppPicker = false
     private let request: RuleEditorRequest
 
@@ -24,6 +30,8 @@ struct RuleEditorSheet: View {
                 actionSection
                 applicationSection
                 connectionSection
+                geoSection
+                extrasSection
                 lifetimeSection
                 organisationSection
                 if !errors.isEmpty { problemsSection(errors) }
@@ -34,6 +42,8 @@ struct RuleEditorSheet: View {
             buttons(built: built, hasProblems: !errors.isEmpty)
         }
         .frame(minWidth: 560, idealWidth: 620, minHeight: 560, idealHeight: 760)
+        // On the whole editor: both buttons that open it must work, whichever sections are showing.
+        .sheet(isPresented: $showsHostGroups) { HostGroupsSheet() }
     }
 
     private var header: some View {
@@ -52,10 +62,28 @@ struct RuleEditorSheet: View {
                 Label("Allow", systemImage: RuleAction.allow.symbolName).tag(RuleAction.allow)
                 Label("Deny", systemImage: RuleAction.deny.symbolName).tag(RuleAction.deny)
                 Label("Ask", systemImage: RuleAction.ask.symbolName).tag(RuleAction.ask)
+                Label("Continue", systemImage: RuleAction.pass.symbolName).tag(RuleAction.pass)
             }
             .pickerStyle(.segmented)
             
             Text(actionHint).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    /// What else a matching connection sets off.
+    private var extrasSection: some View {
+        Section("Also") {
+            Toggle("Show alert", isOn: $draft.extras.alert)
+            Toggle("Save packet capture", isOn: $draft.extras.capture)
+            Picker("Add server to", selection: $draft.extras.hostGroupID) {
+                Text("No host group").tag(UUID?.none)
+                ForEach(model.hostGroups) { Text($0.name).tag(Optional($0.id)) }
+            }
+            Picker("Add application to", selection: $draft.extras.appGroupID) {
+                Text("No application group").tag(UUID?.none)
+                ForEach(model.appGroups) { Text($0.name).tag(Optional($0.id)) }
+            }
+            Button("Edit Host Groups…") { showsHostGroups = true }
         }
     }
 
@@ -64,6 +92,7 @@ struct RuleEditorSheet: View {
         case .allow: "Matching connections go through."
         case .deny: "Matching connections are blocked."
         case .ask: "Egron asks you each time a matching connection is attempted."
+        case .pass: "Decides nothing: the rules after this one are still checked."
         }
     }
 
@@ -103,17 +132,23 @@ struct RuleEditorSheet: View {
                 }
                 if let ref = draft.appRef { identityControls(ref) }
             case .group:
-                if model.appGroups.isEmpty {
-                    Text("You have no application groups yet. Create one on the Applications screen.").font(.caption).foregroundStyle(.secondary)
-                } else {
+                if !model.appGroups.isEmpty {
                     Picker("Group", selection: $draft.appGroupID) {
                         if draft.appGroupID == nil { Text("Choose…").tag(UUID?.none) }
                         ForEach(model.appGroups) { g in Text("\(g.name) (\(g.members.count))").tag(UUID?.some(g.id)) }
                     }
-                    
+                }
+                LabeledContent("Application groups") {
+                    Button(model.appGroups.isEmpty ? "New App Group…" : "Manage…") { showAppGroups = true }
                 }
             }
         }
+        .sheet(isPresented: $showAppGroups, onDismiss: chooseAppGroup) { ApplicationGroupsSheet().environment(model) }
+    }
+
+    /// After the groups sheet: keeps the choice if it still exists, else takes the newest group.
+    private func chooseAppGroup() {
+        if !model.appGroups.contains(where: { $0.id == draft.appGroupID }) { draft.appGroupID = model.appGroups.last?.id }
     }
 
     @ViewBuilder private var appButtonLabel: some View {
@@ -171,10 +206,17 @@ struct RuleEditorSheet: View {
                 Text("Domain").tag(RuleDraft.ServerKind.domain)
                 Text("Host").tag(RuleDraft.ServerKind.host)
                 Text("IP / Range").tag(RuleDraft.ServerKind.address)
+                Text("Group").tag(RuleDraft.ServerKind.group)
             }
             .pickerStyle(.segmented)
             
-            if draft.serverKind != .any {
+            if draft.serverKind == .group {
+                Picker("Host group", selection: $draft.hostGroupID) {
+                    Text("None").tag(UUID?.none)
+                    ForEach(model.hostGroups) { Text($0.name).tag(Optional($0.id)) }
+                }
+                Button("Edit Host Groups…") { showsHostGroups = true }
+            } else if draft.serverKind != .any {
                 TextField("Server value", text: $draft.serverText, prompt: Text(serverPrompt))
                     .font(.egMono)
                     .autocorrectionDisabled()
@@ -230,24 +272,50 @@ struct RuleEditorSheet: View {
                 }
                 
             case .named:
-                TextField("Interface name", text: $draft.interfaceName, prompt: Text("en0")).font(.egMono)
-                    .autocorrectionDisabled()
+                HStack {
+                    TextField("Interface name", text: $draft.interfaceName, prompt: Text("en0")).font(.egMono)
+                        .autocorrectionDisabled()
+                    Menu("Choose") {
+                        let resolver = InterfaceResolver()
+                        ForEach(CaptureSpec.systemInterfaces(), id: \.self) { name in
+                            let interface = resolver.interface(named: name)
+                            Button(interface.displayName) { draft.interfaceName = name }
+                        }
+                    }
+                    .fixedSize()
+                }
             }
         }
     }
 
     private var serverPrompt: String {
         switch draft.serverKind {
-        case .any: ""
+        case .any, .group: ""
         case .domain: "slack.com"
         case .host: "wss-primary.slack.com"
         case .address: "203.0.113.0/24"
         }
     }
 
+    /// Geographic scope of the rule, decided by the country database.
+    private var geoSection: some View {
+        Section("Location") {
+            Picker("Applies to", selection: $draft.geoKind) {
+                Text("Any country").tag(RuleDraft.GeoKind.any)
+                Text("These countries").tag(RuleDraft.GeoKind.countries)
+                Text("Every country except").tag(RuleDraft.GeoKind.except)
+            }
+            .pickerStyle(.segmented)
+
+            if draft.geoKind != .any {
+                CountryPicker(selected: draft.geoCodes) { draft.toggleCountry($0) }
+            }
+        }
+    }
+
     private var serverHint: String {
         switch draft.serverKind {
-        case .any: ""
+        case .any, .group: ""
         case .domain: "Matches the domain and every subdomain, for example slack.com and files.slack.com."
         case .host: "Matches this exact host name only."
         case .address: "An IPv4 or IPv6 address, or a range in CIDR form such as 10.0.0.0/8."
@@ -260,8 +328,11 @@ struct RuleEditorSheet: View {
                 Text("Forever").tag(RuleDraft.LifetimeChoice.forever)
                 Text("Until \(draft.appRef.map(\.name) ?? "the App") Quits").tag(RuleDraft.LifetimeChoice.untilQuit)
                     .disabled(draft.appKind != .app)
+                Text("Until Logout").tag(RuleDraft.LifetimeChoice.untilLogout)
                 Text("Until Restart").tag(RuleDraft.LifetimeChoice.untilRestart)
-                Text("For 1 Hour").tag(RuleDraft.LifetimeChoice.hour)
+                ForEach(AlertDecision.Remember.allCases.filter { $0.duration != nil }, id: \.self) {
+                    Text("For \($0.title)").tag(RuleDraft.LifetimeChoice.duration($0))
+                }
                 Text("Until a Date…").tag(RuleDraft.LifetimeChoice.until)
             }
             
@@ -282,17 +353,49 @@ struct RuleEditorSheet: View {
                     Label { Text(g.name) } icon: { Image(systemName: "circle.fill").foregroundStyle(Theme.color(for: g.color)) }.tag(g.id)
                 }
             }
+            .onChange(of: draft.groupID) { profileChanges = [:] }
+            .alert("New Rule Group", isPresented: $namingGroup) {
+                TextField("Name", text: $newGroupName)
+                Button("Create") { createGroup() }
+                Button("Cancel", role: .cancel) {}
+            }
             
+            LabeledContent("New group") {
+                Button("New Group…") { newGroupName = ""; namingGroup = true }
+            }
             if let group = model.group(id: draft.groupID) {
-                LabeledContent("Profiles", value: model.profileSummary(for: group))
+                LabeledContent("Profiles with this group") { profilesMenu(group) }
             }
             TextField("Name", text: $draft.name, prompt: Text(namePlaceholder))
             TextField("Notes", text: $draft.notes, axis: .vertical).lineLimit(2...5)
             Toggle("Enabled", isOn: $draft.isEnabled)
-            Toggle("Priority rule", isOn: $draft.isPriority)
+            Toggle("Priority rule", isOn: $draft.isPriority).disabled(model.isTopToBottom)
             Text("Decides before every rule that isn’t a priority rule, and before blocklists.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    private func isGroupOn(_ group: RuleGroup, in profile: Profile) -> Bool {
+        profileChanges[profile.id] ?? profile.enabledGroupIDs.contains(group.id)
+    }
+
+    private func profilesMenu(_ group: RuleGroup) -> some View {
+        let on = model.profiles.filter { isGroupOn(group, in: $0) }
+        let title = on.count == model.profiles.count ? "All profiles" : (on.isEmpty ? "No profiles" : on.map(\.name).joined(separator: ", "))
+        return Menu(title) {
+            ForEach(model.profiles) { profile in
+                // Profiles may share a name, so the one in use is named as such.
+                Toggle(profile.id == model.activeProfileID ? "\(profile.name) (active)" : profile.name,
+                       isOn: Binding(get: { isGroupOn(group, in: profile) }, set: { profileChanges[profile.id] = $0 }))
+            }
+        }
+        .fixedSize()
+    }
+
+    private func createGroup() {
+        let name = newGroupName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        draft.groupID = model.addGroup(name: name, color: model.nextGroupColor).id
     }
 
     private var namePlaceholder: String {
@@ -358,6 +461,7 @@ struct RuleEditorSheet: View {
             }
         }
         // Keep everything else about the request (the alert it came from), only the rule changes.
+        for (profileID, isOn) in profileChanges { model.setGroup(rule.groupID, enabled: isOn, in: profileID) }
         var committed = request
         committed.rule = rule
         model.commitRuleEditor(committed)

@@ -55,11 +55,13 @@ struct RuleInspector: View {
                     Text(sentence).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 Picker("Action", selection: Binding(get: { rule.action }, set: { model.setRuleAction(rule.id, $0) })) {
-                    ForEach(RuleAction.allCases) { Text($0.title).tag($0) }
+                    // Continuing needs something to do, which is set in the editor.
+                        ForEach(RuleAction.allCases.filter { $0 != .pass || rule.action == .pass }) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 Toggle("Enabled", isOn: Binding(get: { rule.isEnabled }, set: { model.setRuleEnabled(rule.id, $0) }))
                 Toggle("Priority rule", isOn: Binding(get: { rule.isPriority }, set: { model.setRulePriority(rule.id, $0) }))
+                    .disabled(model.isTopToBottom)
             }
 
             Section("Application") {
@@ -79,10 +81,45 @@ struct RuleInspector: View {
                 LabeledContent("Port and protocol", value: RuleText.port(rule.condition))
                 LabeledContent("Direction", value: rule.condition.direction.accessibilityTitle)
                 LabeledContent("Interface", value: rule.condition.interface.displayTitle)
+                if rule.condition.geo != .any {
+                    LabeledContent(rule.condition.geo.isExclusion ? "Every country except" : "Countries") {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            ForEach(rule.condition.geo.codes, id: \.self) { code in
+                                HStack(spacing: Theme.Spacing.xs) {
+                                    CountryFlagImage(code: code, width: 16)
+                                    Text(CountryCatalog.name(of: code))
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
-            Section("Scope") {
+            let serviceInfos = AppleServiceInfo.infos(matching: rule)
+        if !serviceInfos.isEmpty {
+            Section("Information") {
+                ForEach(serviceInfos, id: \.self) { info in
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                        Text(info.domains.joined(separator: ", "))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .textSelection(.enabled)
+                        Text(info.text)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                }
+                Text("Hosts as listed by Apple for macOS and its services.")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        Section("Scope") {
                 LabeledContent("Expires", value: rule.lifetime == .forever ? "Never" : rule.lifetime.title)
+                if case .until = rule.lifetime {
+                    LabeledContent("Time left") { TimeLeftTag(lifetime: rule.lifetime) }
+                }
                 if let group { LabeledContent("Profiles", value: model.profileSummary(for: group)) }
                 if let id = rule.exceptionForBlocklistID, let list = model.blocklists.first(where: { $0.id == id }) {
                     LabeledContent("Exception for", value: list.name)

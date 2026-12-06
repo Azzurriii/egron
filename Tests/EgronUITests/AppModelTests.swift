@@ -86,7 +86,6 @@ struct NoLoginItem: LoginItemControlling {
         #expect(m.liveInRate > 0 && m.liveOutRate > 0 && m.appRates[T.slack.id] ?? 0 > 0)
         let report = m.trafficReport(range: .h24)
         #expect(report.totals.bytesIn == 4000 && report.topApps.first?.app.name == "Slack")
-        #expect(m.mostActive().first?.app.name == "Slack")
         #expect(report.totals.denied == 1 && report.topDestinations.first { $0.host == "ads.tracker.example" }?.denied == true)
     }
 
@@ -280,7 +279,7 @@ struct NoLoginItem: LoginItemControlling {
         m.watchesNetwork = false; m.loginItem = NoLoginItem()
         #expect(!m.isLoaded)
         await m.start()
-        #expect(m.isLoaded && m.groups.count == 2 && m.status == .unavailable(reason: "Filter extension not installed"))
+        #expect(m.isLoaded && m.groups.count == 3 && m.status == .unavailable(reason: "Filter extension not installed"))
         await m.flushPersistence()
         let again = AppModel(store: store)
         again.watchesNetwork = false; again.loginItem = NoLoginItem()
@@ -290,9 +289,9 @@ struct NoLoginItem: LoginItemControlling {
     }
 
     @Test func routesAndShortcuts() {
-        #expect(Route.allCases.count == 8)
+        #expect(Route.allCases.count == 12)
         let keys = Route.allCases.compactMap(\.shortcutKey)
-        #expect(keys.count == 8 && Set(keys.map { String($0.character) }).count == 8)
+        #expect(keys.count == 10 && Set(keys.map { String($0.character) }).count == 10)
         let m = AppModel.preview
         m.searchText = "x"
         m.navigate(to: .rules)

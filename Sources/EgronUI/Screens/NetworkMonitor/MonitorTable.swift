@@ -10,13 +10,15 @@ struct MonitorTable: View {
     var body: some View {
         Table(of: MonitorRow.self, selection: selection, sortOrder: $vm.sortOrder) {
             TableColumn(vm.firstColumnTitle, value: \.title) { row in
-                MonitorNameCell(row: row)
+                // Cells made while scrolling or expanding lose the environment, and the flag needs the model.
+                MonitorNameCell(row: row).environment(model)
             }
             .width(min: 160, ideal: 340)
             TableColumn("Rule", value: \.ruleRank) { row in
-                RuleBadge(row.verdict)
+                // Cells made while scrolling or expanding lose the environment.
+                MonitorRuleCell(row: row).environment(model)
             }
-            .width(min: 40, ideal: 48, max: 56)
+            .width(min: 44, ideal: 52, max: 60)
             if model.settings.showLocations {
                 TableColumn("Location", value: \.location) { row in
                     Text(row.location).foregroundStyle(.secondary).lineLimit(1)
@@ -129,6 +131,39 @@ private struct MonitorNameCell: View {
     }
 }
 
+/// The verdict, or for a server no rule decides, the two buttons that make one.
+private struct MonitorRuleCell: View {
+    @Environment(AppModel.self) private var model
+    let row: MonitorRow
+
+    var body: some View {
+        if row.isUndecided, let c = row.connection {
+            HStack(spacing: 4) {
+                button("Allow", "checkmark.circle", .allow, c)
+                button("Deny", "xmark.circle", .deny, c)
+            }
+        } else if row.undecidedCount > 0 {
+            HStack(spacing: 4) {
+                RuleBadge(row.verdict)
+                Image(systemName: "questionmark.circle.fill").foregroundStyle(Theme.accent)
+                    .help("\(row.undecidedCount) undecided")
+                    .accessibilityLabel("\(row.undecidedCount) undecided")
+            }
+        } else {
+            RuleBadge(row.verdict)
+        }
+    }
+
+    private func button(_ title: String, _ symbol: String, _ action: RuleAction, _ c: Connection) -> some View {
+        Button { model.decideUndecided(action, for: c) } label: {
+            Image(systemName: symbol).foregroundStyle(Theme.accent)
+        }
+        .buttonStyle(.borderless)
+        .help("\(title) (undecided)")
+        .accessibilityLabel("\(title) \(row.title)")
+    }
+}
+
 private struct MonitorLastCell: View {
     let row: MonitorRow
     let now: Date
@@ -153,16 +188,34 @@ private struct MonitorRowMenu: View {
 
     var body: some View {
         if let c = row.connection {
-            Button("Allow", systemImage: "checkmark.circle") { model.setDecision(.allow, for: c) }
-                .disabled(!c.isDenied)
-            Button("Deny", systemImage: "minus.circle") { model.setDecision(.deny, for: c) }
-                .disabled(c.isDenied)
+            Button("Allow", systemImage: "checkmark.circle") { decide(.allow, c) }
+                .disabled(!row.isUndecided && !c.isDenied)
+            Button("Deny", systemImage: "minus.circle") { decide(.deny, c) }
+                .disabled(!row.isUndecided && c.isDenied)
             Divider()
+            if let rule = model.decidingRule(for: c) {
+                Button("Go to Rule", systemImage: "arrow.right.circle") { model.showRule(rule.id) }
+            }
+            if c.direction == .incoming {
+                Menu("Block Address", systemImage: "hand.raised") {
+                    Button("For 24 Hours") { model.blockAddress(c.endpoint.ip, for: 86_400) }
+                    Button("Permanently") { model.blockAddress(c.endpoint.ip, for: nil) }
+                }
+            }
             Button("Create Rule…", systemImage: "plus.rectangle.on.rectangle") { model.presentNewRuleEditor(for: c) }
             Button("Show Related", systemImage: "magnifyingglass") { model.showInMonitor(c) }
             Divider()
             Button("Copy Address", systemImage: "doc.on.doc") { copy(c.endpoint.ip) }
             if let host = c.endpoint.host { Button("Copy Host Name") { copy(host) } }
+            Button("Export PCAP (flow metadata)…", systemImage: "doc.text.magnifyingglass") { PCAPExport.run(for: c, in: model) }
+            Button("Capture Live Packets (60 s)…", systemImage: "antenna.radiowaves.left.and.right") { PCAPExport.captureLive(for: c, in: model) }
+            if model.aiConfigured {
+                Divider()
+                Button("Explain with AI", systemImage: "sparkles") {
+                    model.selectedConnectionID = c.id
+                    model.askAIAbout(connection: c, id: c.id)
+                }
+            }
         } else {
             if let app = row.app {
                 Button("Allow All Connections…", systemImage: "checkmark.circle") { vm.appDecision = AppDecisionRequest(app: app, action: .allow) }
@@ -178,6 +231,10 @@ private struct MonitorRowMenu: View {
             }
             Button("Copy Name") { copy(row.title) }
         }
+    }
+
+    private func decide(_ action: RuleAction, _ c: Connection) {
+        if row.isUndecided { model.decideUndecided(action, for: c) } else { model.setDecision(action, for: c) }
     }
 
     private func copy(_ string: String) {
@@ -214,6 +271,22 @@ private struct MonitorEmptyView: View {
             }
         case .noSearchResults(let term):
             ContentUnavailableView.search(text: term)
+        case .focusedOnSeparator(let name):
+            ContentUnavailableView {
+                Label("No Connections for \(name)", systemImage: "binoculars")
+            } description: {
+                Text("No rule in this separator has decided a connection in this range.")
+            } actions: {
+                Button("Show All Connections") { model.monitorFocusSeparator = nil }
+            }
+        case .focusedOnApp(let ref):
+            ContentUnavailableView {
+                Label("No Connections for \(AppDisplayName.resolve(ref))", systemImage: "binoculars")
+            } description: {
+                Text("\(AppDisplayName.resolve(ref)) has not used the network in this range.")
+            } actions: {
+                Button("Show All Apps") { model.monitorFocusApp = nil }
+            }
         case .filtered:
             ContentUnavailableView {
                 Label("No Matching Connections", systemImage: "line.3.horizontal.decrease.circle")

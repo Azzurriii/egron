@@ -5,10 +5,15 @@ import EgronCore
 /// readable errors, never a silent fallback.
 struct RuleDraft {
     enum AppKind: Hashable { case any, app, group, appleServices }
-    enum ServerKind: Hashable { case any, domain, host, address }
+    enum ServerKind: Hashable { case any, domain, host, address, group }
     enum PortKind: Hashable { case any, single, range }
     enum InterfaceKind: Hashable { case any, kind, named }
-    enum LifetimeChoice: Hashable { case forever, untilQuit, untilRestart, hour, until }
+    enum GeoKind: Hashable { case any, countries, except }
+    enum LifetimeChoice: Hashable {
+        case forever, untilQuit, untilRestart, untilLogout, until
+        /// Starts counting when the rule is saved.
+        case duration(AlertDecision.Remember)
+    }
 
     /// Identity, statistics and flags the editor does not change.
     var base: Rule
@@ -22,6 +27,8 @@ struct RuleDraft {
     var direction: DirectionMatcher
     var serverKind: ServerKind
     var serverText: String
+    var hostGroupID: UUID?
+    var extras = RuleExtras()
     var portKind: PortKind
     var portText: String
     var portEndText: String
@@ -29,6 +36,10 @@ struct RuleDraft {
     var interfaceKind: InterfaceKind
     var interfaceType: NetworkInterface.Kind
     var interfaceName: String
+    /// Geographic scope of the rule: any country, only these, or every country except these.
+    var geoKind: GeoKind
+    /// Chosen country codes, upper case and sorted.
+    var geoCodes: [String]
 
     var lifetime: LifetimeChoice
     var untilDate: Date
@@ -58,6 +69,7 @@ struct RuleDraft {
         case .domain(let d): serverKind = .domain; serverText = d
         case .host(let h): serverKind = .host; serverText = h
         case .cidr(let r): serverKind = .address; serverText = r.description
+        case .group(let id): serverKind = .group; serverText = ""; hostGroupID = id
         }
         switch c.port {
         case .any: portKind = .any; portText = ""; portEndText = ""
@@ -70,10 +82,16 @@ struct RuleDraft {
         case .kind(let k): interfaceKind = .kind; interfaceType = k; interfaceName = ""
         case .named(let n): interfaceKind = .named; interfaceType = .wifi; interfaceName = n
         }
+        switch c.geo {
+        case .any: geoKind = .any; geoCodes = []
+        case .countries(let codes): geoKind = .countries; geoCodes = Set(codes.map { $0.uppercased() }).sorted()
+        case .except(let codes): geoKind = .except; geoCodes = Set(codes.map { $0.uppercased() }).sorted()
+        }
         switch rule.lifetime {
         case .forever: lifetime = .forever; untilDate = now.addingTimeInterval(86_400)
         case .untilQuit: lifetime = .untilQuit; untilDate = now.addingTimeInterval(86_400)
         case .untilRestart: lifetime = .untilRestart; untilDate = now.addingTimeInterval(86_400)
+        case .untilLogout: lifetime = .untilLogout; untilDate = now.addingTimeInterval(86_400)
         case .until(let d): lifetime = .until; untilDate = d
         }
         groupID = rule.groupID
@@ -81,7 +99,12 @@ struct RuleDraft {
         notes = rule.notes
         isEnabled = rule.isEnabled
         isPriority = rule.isPriority
+        extras = rule.extras ?? RuleExtras()
         if case .app(let ref) = c.app { allowUpdatesAtPath = ref.identifyBy == .path && ref.pinnedHash == nil } else { allowUpdatesAtPath = false }
+    }
+
+    mutating func toggleCountry(_ code: String) {
+        geoCodes = Set(geoCodes).symmetricDifference([code.uppercased()]).sorted()
     }
 
     func generatedTitle(appGroups: [AppGroup], now: Date = Date()) -> String {
@@ -89,7 +112,10 @@ struct RuleDraft {
         return r.title(appGroups: appGroups)
     }
 
-    var lifetimePhrase: String? { lifetime == .hour ? "for 1 hour" : nil }
+    var lifetimePhrase: String? {
+        guard case .duration(let remember) = lifetime else { return nil }
+        return "for \(remember.title.lowercased())"
+    }
 
     /// The code directory hash of the program at a path; injectable for tests.
     var codeHash: (String) -> String? = AppIdentityResolver.codeHash(executablePath:)
@@ -133,6 +159,8 @@ struct RuleDraft {
         let text = serverText.trimmingCharacters(in: .whitespacesAndNewlines)
         switch serverKind {
         case .any: server = .any
+        case .group:
+            if let hostGroupID { server = .group(hostGroupID) } else { errors.append("Choose a host group."); server = .any }
         case .domain, .host:
             let isDomain = serverKind == .domain
             var value = DomainName.normalize(text)
@@ -174,6 +202,18 @@ struct RuleDraft {
             if n.isEmpty { errors.append("Enter an interface name, for example en0."); interface = .any } else { interface = .named(n) }
         }
 
+        let geo: GeoMatcher
+        switch geoKind {
+        case .any: geo = .any
+        case .countries, .except:
+            if geoCodes.isEmpty {
+                errors.append(geoKind == .countries ? "Choose at least one country." : "Choose at least one country to exclude.")
+                geo = .any
+            } else {
+                geo = geoKind == .countries ? .countries(geoCodes) : .except(geoCodes)
+            }
+        }
+
         let life: RuleLifetime
         switch lifetime {
         case .forever: life = .forever
@@ -181,23 +221,27 @@ struct RuleDraft {
             life = .untilQuit
             if appKind != .app { errors.append("“Until Quit” needs a specific application.") }
         case .untilRestart: life = .untilRestart
-        case .hour: life = .until(now.addingTimeInterval(3600))
+        case .untilLogout: life = .untilLogout
+        case .duration(let remember): life = .until(now.addingTimeInterval(remember.duration ?? 0))
         case .until:
             life = .until(untilDate)
             if untilDate <= now { errors.append("The expiry date must be in the future.") }
         }
 
+        if action == .pass, extras.isEmpty { errors.append("Choose what the rule does besides continuing.") }
+
         guard errors.isEmpty else { return .failure(DraftErrors(messages: errors)) }
 
         var rule = base
         rule.action = action
-        rule.condition = RuleCondition(app: app, server: server, port: port, transport: transport, direction: direction, interface: interface)
+        rule.condition = RuleCondition(app: app, server: server, port: port, transport: transport, direction: direction, interface: interface, geo: geo)
         rule.lifetime = life
         rule.groupID = groupID
         rule.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         rule.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         rule.isEnabled = isEnabled
         rule.isPriority = isPriority
+        rule.extras = extras.isEmpty ? nil : extras
         return .success(rule)
     }
 

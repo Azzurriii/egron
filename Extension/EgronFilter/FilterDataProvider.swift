@@ -51,18 +51,28 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private var undecided: Set<UUID> = []
     private var lookups: [UUID: Lookups] = [:]
     private var names = HostNameCache()
+    private static let active = OSAllocatedUnfairLock<FilterDataProvider?>(uncheckedState: nil)
     private var udpPeers = RecentUDPPeers()
 
     private static let maxQueriesPerFlow = 64
     private static let systemResolverPath = "/usr/sbin/mDNSResponder"
 
+    private static let countryLookup: @Sendable (String) -> String? = { IPCServer.shared.countries.countryCode(ip: $0) }
+
+    /// A lookup the DNS proxy answered for the system resolver, which later names connections to bare addresses.
+    static func noteSystemLookup(reply: Data) {
+        guard let answer = DNSMessage.answers(in: reply), let provider = active.withLockUnchecked({ $0 }) else { return }
+        provider.lock.withLock { provider.names.record(name: answer.name, addresses: answer.addresses, at: Date(), scope: nil) }
+    }
+
     // MARK: - Lifecycle
 
     override func startFilter(completionHandler: @escaping (Error?) -> Void) {
+        Self.active.withLockUnchecked { $0 = self }
         if var saved = Self.loadConfiguration() {
             // A pause until restart ends with the boot it began in; a timed one ends on its own.
             if let pause = saved.pause, !pause.isCurrent(at: Date()) { saved.pause = nil }
-            engine = RuleEngine(IPCServer.shared.blocklists.fill(saved))
+            engine = RuleEngine(IPCServer.shared.blocklists.fill(saved), countryLookup: Self.countryLookup)
         }
         let server = IPCServer.shared
         // After the saved copy, so settings the app sent before the filter started win over it.
@@ -84,6 +94,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     }
 
     override func stopFilter(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
+        Self.active.withLockUnchecked { $0 = nil }
         let pending = lock.withLock { () -> [Held] in
             let all = Array(held.values); held.removeAll(); return all
         }
@@ -94,7 +105,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     }
 
     private func apply(_ configuration: FilterConfiguration) {
-        let compiled = RuleEngine(configuration, reusing: lock.withLock { engine })
+        let compiled = RuleEngine(configuration, reusing: lock.withLock { engine }, countryLookup: Self.countryLookup)
         lock.withLock { engine = compiled }
         Self.saveConfiguration(configuration)
         // A new rule may decide connections that are waiting for an answer.
@@ -180,9 +191,12 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private func decideDeferred(_ flow: NEFilterFlow) -> NEFilterDataVerdict? {
         guard lock.withLock({ undecided.remove(flow.identifier) }) != nil else { return nil }
         guard let socketFlow = flow as? NEFilterSocketFlow, let remote = Self.remote(of: socketFlow) else {
-            let mode = lock.withLock { engine.configuration.mode }
+            let configuration = lock.withLock { engine.configuration }
             log.error("flow has no remote address after sending data; applying the mode default")
-            return mode == .silentAllow ? .allow() : .drop()
+            // Lockdown stops what no Allow rule passes; monitoring mode blocks nothing. Both outrank the mode.
+            if configuration.lockdown { return .drop() }
+            if configuration.monitorOnly { return .allow() }
+            return configuration.mode == .silentAllow ? .allow() : .drop()
         }
         switch decide(socketFlow, remote: remote) {
         case .allow(let connection):
@@ -225,8 +239,10 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         let interface = Self.localAddress(of: flow).flatMap { interfaces.interface(forLocalAddress: $0) }
             ?? interfaces.interface(routingTo: remote.ip)
             ?? NetworkInterface(name: "unknown", kind: .other)
+        let localPort = Self.localPort(of: flow)
         func judge(_ host: String?) -> (Endpoint, Verdict) {
-            let endpoint = Endpoint(host: host, ip: remote.ip, port: remote.port, transport: transport, onLocalSubnet: onLocalSubnet)
+            let endpoint = Endpoint(host: host, ip: remote.ip, port: remote.port, transport: transport, onLocalSubnet: onLocalSubnet,
+                                    localPort: localPort)
             return (endpoint, currentEngine.evaluate(ConnectionRequest(app: app, endpoint: endpoint, direction: direction, interface: interface), now: now))
         }
         // A name the system resolver does not back is judged next to what it does know; the stricter verdict wins.
@@ -243,7 +259,8 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         switch verdict.action {
         case .allow:
             return .allow(connection)
-        case .deny:
+        // A verdict is never `.pass`: such rules decide nothing. Should one slip through, it is not let out.
+        case .deny, .pass:
             return .deny(connection)
         case .ask:
             guard IPCServer.shared.hasClient else {
@@ -388,6 +405,11 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         return (address.description, port.rawValue)
     }
 
+    private static func localPort(of flow: NEFilterSocketFlow) -> UInt16? {
+        guard case .hostPort(_, let port)? = flow.localFlowEndpoint, port.rawValue != 0 else { return nil }
+        return port.rawValue
+    }
+
     private static func localAddress(of flow: NEFilterSocketFlow) -> String? {
         guard case .hostPort(let host, _)? = flow.localFlowEndpoint else { return nil }
         let text: String
@@ -440,7 +462,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     /// list changes.
     private static func saveConfiguration(_ configuration: FilterConfiguration) {
         var slim = configuration
-        for i in slim.blocklists.indices { slim.blocklists[i].entries = [] }
+        for i in slim.blocklists.indices { slim.blocklists[i].entries = []; slim.blocklists[i].feedAuth = nil }
         guard let url = configurationURL, let data = FilterIPC.encode(slim) else { return }
         try? data.write(to: url, options: [.atomic])
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)

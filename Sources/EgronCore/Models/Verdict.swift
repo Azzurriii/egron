@@ -16,6 +16,8 @@ public struct Verdict: Sendable, Codable, Hashable {
         case localNetworkIncoming
         /// Allowed because protection was paused (`FilterPause`).
         case paused
+        /// Decided by Lockdown (panic mode): only Allow rules, the local network and system essentials pass.
+        case lockdown
     }
 
     public var action: RuleAction
@@ -42,12 +44,20 @@ public struct ConnectionRequest: Sendable, Hashable {
     public var interface: NetworkInterface
     /// The remote address is inside a subnet of one of this Mac's own network interfaces.
     public var onLocalSubnet: Bool
+    /// This Mac's port, which port conditions compare for incoming connections.
+    public var localPort: UInt16?
 
     public init(app: AppIdentity, host: String?, ip: String?, port: UInt16, transport: TransportProtocol = .tcp,
-                direction: TrafficDirection = .outgoing, interface: NetworkInterface = .wifi, onLocalSubnet: Bool = false) {
+                direction: TrafficDirection = .outgoing, interface: NetworkInterface = .wifi, onLocalSubnet: Bool = false,
+                localPort: UInt16? = nil) {
         self.app = app; self.host = host.map(DomainName.normalize); self.ip = ip; self.port = port
         self.transport = transport; self.direction = direction; self.interface = interface; self.onLocalSubnet = onLocalSubnet
+        self.localPort = localPort
     }
+
+    /// The port a rule's port condition is about. An incoming connection with an unknown local port matches none,
+    /// never the caller's port.
+    public var servicePort: UInt16 { direction == .incoming ? localPort ?? 0 : port }
 
     /// Private, link-local, loopback, multicast (Bonjour) or broadcast, or inside one of this Mac's own subnets.
     public var isFromLocalNetwork: Bool {
@@ -56,6 +66,6 @@ public struct ConnectionRequest: Sendable, Hashable {
 
     public init(app: AppIdentity, endpoint: Endpoint, direction: TrafficDirection = .outgoing, interface: NetworkInterface = .wifi) {
         self.init(app: app, host: endpoint.host, ip: endpoint.ip, port: endpoint.port, transport: endpoint.transport,
-                  direction: direction, interface: interface, onLocalSubnet: endpoint.onLocalSubnet ?? false)
+                  direction: direction, interface: interface, onLocalSubnet: endpoint.onLocalSubnet ?? false, localPort: endpoint.localPort)
     }
 }

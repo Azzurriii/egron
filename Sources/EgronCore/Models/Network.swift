@@ -83,11 +83,18 @@ public struct Endpoint: Sendable, Codable, Hashable {
     public var geo: GeoLocation?
     /// Whether `ip` was inside a subnet of one of this Mac's interfaces when the connection was seen; `nil` when not checked.
     public var onLocalSubnet: Bool?
+    /// This Mac's end of the connection, when known. `port` is always the other end's.
+    public var localPort: UInt16?
 
-    public init(host: String?, ip: String, port: UInt16, transport: TransportProtocol, geo: GeoLocation? = nil, onLocalSubnet: Bool? = nil) {
+    public init(host: String?, ip: String, port: UInt16, transport: TransportProtocol, geo: GeoLocation? = nil, onLocalSubnet: Bool? = nil,
+                localPort: UInt16? = nil) {
         self.host = host.map(DomainName.normalize); self.ip = ip; self.port = port; self.transport = transport; self.geo = geo
         self.onLocalSubnet = onLocalSubnet
+        self.localPort = localPort
     }
+
+    /// The port of the service a connection is about: this Mac's for an incoming one, the server's otherwise.
+    public func servicePort(_ direction: TrafficDirection) -> UInt16 { direction == .incoming ? localPort ?? port : port }
 
     public var displayHost: String { host ?? ip }
     public var portAndProtocol: String { "\(port) \(transport.title)" }

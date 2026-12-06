@@ -53,7 +53,9 @@ public final class AppIdentityResolver: @unchecked Sendable {
         let stamp = Self.stamp(path)
         if let stamp, let hit = lock.withLock({ byPath[path] }), hit.stamp == stamp { return hit.identity }
         let url = URL(fileURLWithPath: path)
-        let identity = Self.describe(path: path, signing: Self.codeSigning(for: Self.innerBundle(of: url) ?? url, fallback: url))
+        // A bundled tool has a signature of its own; the bundle's would give it the application's identifier.
+        let signed = Self.isBundledTool(url) ? url : Self.innerBundle(of: url) ?? url
+        let identity = Self.describe(path: path, signing: Self.codeSigning(for: signed, fallback: url))
         if let stamp {
             lock.withLock {
                 if byPath.count >= capacity { byPath.removeAll(keepingCapacity: true) }
@@ -163,12 +165,7 @@ public final class AppIdentityResolver: @unchecked Sendable {
     /// executable is the helper.
     private static func describe(path: String, signing: CodeSigning) -> AppIdentity {
         let url = URL(fileURLWithPath: path)
-        var outerApp: URL?
-        var current = URL(fileURLWithPath: "/")
-        for component in url.pathComponents.dropFirst() {
-            current.appendPathComponent(component)
-            if (component as NSString).pathExtension.lowercased() == "app" { outerApp = current; break }
-        }
+        let outerApp = outerApp(of: url)
         let innerBundle = innerBundle(of: url)
         let executableName = url.lastPathComponent
 
@@ -177,6 +174,11 @@ public final class AppIdentityResolver: @unchecked Sendable {
             let name = standalone.flatMap(displayName) ?? executableName
             let bundleID = standalone?.bundleIdentifier
             return AppIdentity(name: name, tileHex: tileHex(for: bundleID ?? path), bundleID: bundleID, path: path, signing: signing)
+        }
+        if isBundledTool(url, in: appURL, innerBundle: innerBundle) {
+            let identifier = signing.isVerified ? signing.identifier : nil
+            return AppIdentity(name: executableName, tileHex: tileHex(for: identifier ?? path), bundleID: identifier, path: path,
+                               signing: signing, containerBundleID: bundle.bundleIdentifier)
         }
         let appName = displayName(bundle) ?? appURL.deletingPathExtension().lastPathComponent
         var helperName: String?
@@ -190,6 +192,39 @@ public final class AppIdentityResolver: @unchecked Sendable {
         let bundleID = bundle.bundleIdentifier
         return AppIdentity(name: appName, tileHex: tileHex(for: bundleID ?? appURL.path), bundleID: bundleID, path: path,
                            helperName: helperName, helperBundleID: helperBundleID, signing: signing)
+    }
+
+    /// Folders of an application bundle that hold programs of their own (toolchains, command line tools) rather
+    /// than parts of the application.
+    private static let toolFolders: Set<String> = ["Developer", "Resources"]
+
+    static func isBundledTool(_ url: URL, in appURL: URL, innerBundle: URL?) -> Bool {
+        let inside = url.pathComponents.dropFirst(appURL.pathComponents.count)
+        guard inside.first == "Contents", let folder = inside.dropFirst().first, toolFolders.contains(folder) else { return false }
+        return innerBundle?.pathComponents == appURL.pathComponents
+    }
+
+    /// The application the program at `path` is part of, and whether it is that application's main program.
+    /// Nil outside an application and for a bundled tool, which is a program of its own.
+    public static func owningApplication(executablePath path: String) -> (bundleID: String, isMain: Bool)? {
+        let url = URL(fileURLWithPath: path)
+        guard !isBundledTool(url), let app = outerApp(of: url), let bundle = Bundle(url: app),
+              let bundleID = bundle.bundleIdentifier else { return nil }
+        return (bundleID, url.path == app.appendingPathComponent("Contents/MacOS/\(bundle.executableURL?.lastPathComponent ?? "")").path)
+    }
+
+    private static func isBundledTool(_ url: URL) -> Bool {
+        guard let app = outerApp(of: url), let inner = innerBundle(of: url) else { return false }
+        return isBundledTool(url, in: app, innerBundle: inner)
+    }
+
+    private static func outerApp(of url: URL) -> URL? {
+        var current = URL(fileURLWithPath: "/")
+        for component in url.pathComponents.dropFirst() {
+            current.appendPathComponent(component)
+            if (component as NSString).pathExtension.lowercased() == "app" { return current }
+        }
+        return nil
     }
 
     private static func displayName(_ bundle: Bundle) -> String? {
@@ -238,13 +273,15 @@ public final class AppIdentityResolver: @unchecked Sendable {
         let flags = (info[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
         let teamID = info[kSecCodeInfoTeamIdentifier as String] as? String
         let cdhash = (info[kSecCodeInfoUnique as String] as? Data).map { hex([UInt8]($0)) }
+        let identifier = info[kSecCodeInfoIdentifier as String] as? String
         if flags & 0x0002 != 0 { return CodeSigning(kind: .adHoc, cdhash: cdhash) } // kSecCodeSignatureAdhoc
 
         if let appleAnchor, satisfies(appleAnchor) {
-            return CodeSigning(kind: .appleSystem, signerName: "Apple", teamID: teamID, cdhash: cdhash)
+            return CodeSigning(kind: .appleSystem, signerName: "Apple", teamID: teamID, cdhash: cdhash, identifier: identifier)
         }
         if let appleGenericAnchor, satisfies(appleGenericAnchor) {
-            return CodeSigning(kind: .developerID, signerName: signerName(info) ?? teamID, teamID: teamID, cdhash: cdhash)
+            return CodeSigning(kind: .developerID, signerName: signerName(info) ?? teamID, teamID: teamID, cdhash: cdhash,
+                               identifier: identifier)
         }
         // Signed, but the signature does not validate against an Apple-issued chain: treat as not verified.
         return CodeSigning(kind: .unsigned, signerName: signerName(info), teamID: teamID, cdhash: cdhash)

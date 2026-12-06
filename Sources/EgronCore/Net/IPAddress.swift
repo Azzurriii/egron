@@ -6,7 +6,7 @@ import Foundation
 public struct IPAddress: Sendable, Hashable, CustomStringConvertible {
     public let bytes: [UInt8]
 
-    fileprivate init(rawBytes: [UInt8]) {
+    init(rawBytes: [UInt8]) {
         bytes = rawBytes
     }
 
@@ -58,6 +58,9 @@ public struct IPAddress: Sendable, Hashable, CustomStringConvertible {
         return bytes == [UInt8](repeating: 0, count: 15) + [1]
             || (bytes[0] & 0xfe) == 0xfc || (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80)
     }
+
+    /// 127.0.0.0/8 or ::1.
+    public var isLoopback: Bool { isIPv4 ? bytes[0] == 127 : bytes == [UInt8](repeating: 0, count: 15) + [1] }
 
     /// 224.0.0.0/4 or ff00::/8.
     public var isMulticast: Bool { isIPv4 ? (bytes[0] & 0xf0) == 0xe0 : bytes[0] == 0xff }

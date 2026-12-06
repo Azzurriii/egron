@@ -2,7 +2,9 @@ import Foundation
 
 /// JSON format for exporting and importing rules. Import only decodes and validates data; nothing in the file is executed, fetched or resolved.
 public struct RulesArchive: Codable, Sendable, Equatable {
-    public static let currentVersion = 1
+    /// Version 2 marks a file whose meaning depends on its order or a switched off separator, so that a reader which
+    /// would ignore those refuses it instead. Everything else is still written as version 1.
+    public static let currentVersion = 2
     public static let maxBytes = 20 * 1024 * 1024
 
     public var version: Int
@@ -10,9 +12,38 @@ public struct RulesArchive: Codable, Sendable, Equatable {
     public var groups: [RuleGroup]
     public var rules: [Rule]
     public var appGroups: [AppGroup]
+    /// Absent in files from before host groups.
+    public var hostGroups: [HostGroup]?
+    /// Sections of the rule list. Absent in files from before they were exported.
+    public var separators: [Separator]?
+    /// Rule and blocklist ids, first to last, when rules are read top to bottom; nil while precedence decides.
+    public var order: [UUID]?
+    /// Names of the blocklists in `order`, by id, to find them where their ids differ.
+    public var listNames: [String: String]?
 
-    public init(version: Int = RulesArchive.currentVersion, exportedAt: Date = Date(), groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup] = []) {
-        self.version = version; self.exportedAt = exportedAt; self.groups = groups; self.rules = rules; self.appGroups = appGroups
+    public struct Separator: Codable, Sendable, Equatable {
+        public var id: UUID
+        public var name: String
+        public var color: GroupColor
+        public var members: [UUID]
+        public var groups: [UUID]
+        public var excluded: [UUID]
+        public var isBelow: Bool
+        public var isOff: Bool
+        public var automatic: String?
+
+        public init(id: UUID, name: String, color: GroupColor, members: [UUID], groups: [UUID], excluded: [UUID],
+                    isBelow: Bool, isOff: Bool, automatic: String?) {
+            self.id = id; self.name = name; self.color = color; self.members = members; self.groups = groups
+            self.excluded = excluded; self.isBelow = isBelow; self.isOff = isOff; self.automatic = automatic
+        }
+    }
+
+    public init(exportedAt: Date = Date(), groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup] = [], hostGroups: [HostGroup]? = nil,
+                separators: [Separator]? = nil, order: [UUID]? = nil, listNames: [String: String]? = nil) {
+        self.version = order != nil || separators?.contains(where: \.isOff) == true ? Self.currentVersion : 1
+        self.exportedAt = exportedAt; self.groups = groups; self.rules = rules; self.appGroups = appGroups; self.hostGroups = hostGroups
+        self.separators = separators; self.order = order; self.listNames = listNames
     }
 
     public enum ImportError: Error, Equatable, LocalizedError {
@@ -42,6 +73,11 @@ public struct RulesArchive: Codable, Sendable, Equatable {
         do { archive = try d.decode(RulesArchive.self, from: data) }
         catch { throw ImportError.invalid(String(describing: error)) }
         guard archive.version <= currentVersion else { throw ImportError.unsupportedVersion(archive.version) }
+        for group in archive.hostGroups ?? [] {
+            if group.entries.count > HostGroup.maxEntries || group.entries.contains(where: { !HostGroup.isValid($0) }) {
+                throw ImportError.invalid("host group “\(group.name)” has too many or unreadable entries")
+            }
+        }
         let groupIDs = Set(archive.groups.map(\.id))
         for rule in archive.rules {
             if let issue = RuleValidator.validate(rule).first { throw ImportError.invalid("rule “\(rule.displayName())”: \(issue)") }
@@ -58,8 +94,9 @@ public enum RuleValidator {
         switch rule.condition.server {
         case .host(let h): if !DomainName.isValid(h) { issues.append("“\(h)” is not a valid host name") }
         case .domain(let d): if !DomainName.isValid(d) { issues.append("“\(d)” is not a valid domain") }
-        case .any, .cidr: break
+        case .any, .cidr, .group: break
         }
+        if rule.action == .pass, rule.extras?.isEmpty != false { issues.append("a rule that only continues needs something to do") }
         if case .range(let lo, let hi) = rule.condition.port, lo > hi { issues.append("port range \(lo) to \(hi) is reversed") }
         if case .single(let p) = rule.condition.port, p == 0 { issues.append("port 0 is not valid") }
         return issues
@@ -79,6 +116,8 @@ public enum BlocklistParser {
         public var duplicates: Int
         /// The text holds more than `maxEntries` entries. `entries` stops at the limit and the list must not be used.
         public var isOverLimit = false
+        /// The refresh interval the list's own header asks for (`# Expires: 12 hours`), set for downloaded lists.
+        public var refreshInterval: TimeInterval? = nil
     }
     public static let maxBytes = 64 * 1024 * 1024
     /// The most entries one list may hold. The app and the filter extension each keep every entry in memory, and the
@@ -92,9 +131,29 @@ public enum BlocklistParser {
     static let hostsFileTargets: Set<String> = ["0.0.0.0", "127.0.0.1", "::1", "::", "255.255.255.255", "fe80::1%lo0", "ff00::0",
                                                 "ff02::1", "ff02::2", "ff02::3"]
 
-    public static func parse(_ text: String, maxEntries: Int = BlocklistParser.maxEntries) -> Result {
+    public static func parse(_ text: String, maxEntries: Int = BlocklistParser.maxEntries, csvColumn: Int? = nil) -> Result {
         var seen = Set<String>(), entries: [BlocklistEntry] = [], rejected = 0, dupes = 0
         for rawLine in text.split(whereSeparator: \.isNewline) {
+            if let column = csvColumn {
+                // CSV feed: the indicator sits in a known column (TweetFeed keeps it in column 3, NetAPI in
+                // column 0). A naive comma split is used; quoted fields with embedded commas are not
+                // reassembled. Header words ("domain", "url") carry neither a dot nor a scheme, so they are
+                // rejected like any other non-indicator.
+                let csvFields = rawLine.split(separator: ",", omittingEmptySubsequences: false)
+                guard column < csvFields.count else { rejected += 1; continue }
+                var value = csvFields[column].trimmingCharacters(in: .whitespaces)
+                value = value.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+                guard !value.isEmpty else { continue }
+                if value.hasPrefix("#") { continue }
+                guard value.contains(".") || value.contains("://") else { rejected += 1; continue }
+                guard let entry = BlocklistEntry(value) else { rejected += 1; continue }
+                guard seen.insert(entry.value).inserted else { dupes += 1; continue }
+                if entries.count == maxEntries {
+                    return Result(entries: entries, rejectedLines: rejected, duplicates: dupes, isOverLimit: true)
+                }
+                entries.append(entry)
+                continue
+            }
             var fields = rawLine.split(whereSeparator: { $0 == " " || $0 == "\t" })
             if let first = fields.first?.first, first == "!" || first == "[" { continue }
             if let comment = fields.firstIndex(where: { $0.hasPrefix("#") }) { fields.removeSubrange(comment...) }

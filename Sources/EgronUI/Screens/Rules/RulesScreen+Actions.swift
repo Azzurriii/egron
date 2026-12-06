@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 import EgronCore
 
 extension RulesScreen {
@@ -7,7 +8,21 @@ extension RulesScreen {
     /// Selects a rule and makes sure the table shows it (clears filters that would hide it).
     func reveal(_ id: UUID) {
         guard let rule = model.rule(id: id) else { return }
-        if case .group(let g) = effectiveScope, g != rule.groupID { scope = .all }
+        let application = blockKey(of: rule)
+        if var separator = model.ruleSeparators.holder(for: rule) {
+            if separator.isCollapsed { separator.isCollapsed = false; model.updateSeparator(separator) }
+            collapsedApps.remove("\(separator.id.uuidString)/\(application)")
+        }
+        collapsedApps.remove(application)
+        // Top to bottom a block is named after its first rule, which is not known here: open this application's blocks.
+        if model.isTopToBottom { collapsedApps = collapsedApps.filter { !$0.contains("ordered/\(application)#") } }
+        if case .group(let g) = model.effectiveRulesScope, g != rule.groupID { model.rulesScope = .all }
+        if case .smart(let list) = model.effectiveRulesScope {
+            // A rule that no longer belongs to the list (an allow rule revealed while
+            // viewing "Denied", say) must not stay hidden behind its own scope.
+            let probe = model.ruleRows(suggestions: [:]).first { $0.id == id }
+            if let probe, !list.matches(probe, changes: recentChangesMode) { model.rulesScope = .all }
+        }
         let hidden = !actionFilter.accepts(rule.action)
         if hidden { actionFilter = .all }
         if quickFilter != .none { quickFilter = .none }
@@ -17,6 +32,18 @@ extension RulesScreen {
             if let probe, !probe.matches(search: query) { model.searchText = "" }
         }
         if selection != [id] { selection = [id] }
+        scrollTarget = id
+    }
+
+    func toggleBlock(_ key: String) {
+        collapsedApps.formSymmetricDifference([key])
+    }
+
+    /// Jumps to the monitor focused on one application, from the binoculars next to its name.
+    /// `navigate` clears any previous focus first, so set the new one afterwards.
+    func monitorApp(_ ref: AppRef) {
+        model.navigate(to: .networkMonitor)
+        model.monitorFocusApp = ref
     }
 
     func orderedRules(_ ids: Set<UUID>) -> [Rule] {
@@ -51,6 +78,26 @@ extension RulesScreen {
         pendingDelete = DeleteRequest(ids: rules.map(\.id))
     }
 
+    /// Context menu for the pseudo-rows that stand for subscribed blocklists,
+    /// driven from the table-level selection (which mixes rule and blocklist
+    /// ids).
+    @ViewBuilder
+    func blocklistMenu(for ids: Set<UUID>) -> some View {
+        ForEach(model.blocklists.filter { ids.contains($0.id) }) { list in
+            Button("Open “\(list.name)” in Blocklists", systemImage: "shield.lefthalf.filled") {
+                model.selectedBlocklistID = list.id
+                model.navigate(to: .blocklists)
+            }
+            Button(list.isEnabled ? "Turn “\(list.name)” Off" : "Turn “\(list.name)” On",
+                   systemImage: list.isEnabled ? "poweroff" : "checkmark.circle") {
+                model.toggleBlocklist(list.id)
+            }
+            if case .remote = list.source {
+                Button("Update “\(list.name)” Now", systemImage: "arrow.clockwise") { model.refreshBlocklistReportingErrors(list.id) }
+            }
+        }
+    }
+
     func performDelete(_ request: DeleteRequest) {
         for id in request.ids { model.deleteRule(id) }
         selection.subtract(request.ids)
@@ -68,13 +115,19 @@ extension RulesScreen {
     func ruleMenu(for ids: Set<UUID>) -> some View {
         let rules = orderedRules(ids)
         if !rules.isEmpty {
+            if rules.allSatisfy({ $0.groupID == Scanners.groupID }) {
+                Button("Block for 24 Hours", systemImage: "clock") { rules.forEach { model.setScannerBlock($0.id, .temporary(86_400)) } }
+                Button("Block Permanently", systemImage: "hand.raised") { rules.forEach { model.setScannerBlock($0.id, .permanent) } }
+                Button("Never Block", systemImage: "hand.raised.slash") { rules.forEach { model.setScannerBlock($0.id, .never) } }
+                Divider()
+            }
             Button("Edit…", systemImage: "pencil") { edit(ids) }
             Button("Duplicate", systemImage: "plus.square.on.square") { duplicate(ids) }
             Divider()
             if rules.contains(where: { !$0.isEnabled }) { Button("Turn On", systemImage: "checkmark.circle") { setEnabled(ids, true) } }
             if rules.contains(where: { $0.isEnabled }) { Button("Turn Off", systemImage: "poweroff") { setEnabled(ids, false) } }
-            if rules.contains(where: { !$0.isPriority }) { Button("Set as Priority Rule", systemImage: "arrow.up.to.line") { setPriority(ids, true) } }
-            if rules.contains(where: { $0.isPriority }) { Button("Clear Priority", systemImage: "arrow.down.to.line") { setPriority(ids, false) } }
+            if !model.isTopToBottom, rules.contains(where: { !$0.isPriority }) { Button("Set as Priority Rule", systemImage: "arrow.up.to.line") { setPriority(ids, true) } }
+            if !model.isTopToBottom, rules.contains(where: { $0.isPriority }) { Button("Clear Priority", systemImage: "arrow.down.to.line") { setPriority(ids, false) } }
             Menu("Move to Group", systemImage: "folder") {
                 ForEach(model.groups) { group in
                     Button(group.name) { moveRules(rules.map(\.id), to: group) }
@@ -84,10 +137,13 @@ extension RulesScreen {
             Divider()
             Button("Delete…", systemImage: "trash", role: .destructive) { requestDelete(ids) }
         }
+        blocklistMenu(for: ids)
     }
 
     /// A drop between table rows: reorder inside a group, or move into the group of the row it was dropped at.
     func dropOnTable(at offset: Int, payloads: [String], rows: [RuleRow]) {
+        // The flat table has no separators to show it in, but dropping a state list still adds its section.
+        if offersSeparators, model.automaticSeparator(draggedAs: RuleDrag.ids(from: payloads)) != nil { return }
         guard canReorder, !rows.isEmpty else { return }
         let dropped = RuleDrag.ids(from: payloads).compactMap { model.rule(id: $0) }
         guard !dropped.isEmpty else { return }
@@ -103,50 +159,38 @@ extension RulesScreen {
         model.moveRules(in: group, fromOffsets: sources, toOffset: destination)
     }
 
-    func beginGroupPrompt(_ prompt: GroupPrompt) {
-        if case .rename(let g) = prompt { groupNameDraft = g.name } else { groupNameDraft = "" }
-        groupPrompt = prompt
-    }
-
-    func commitGroupPrompt(_ prompt: GroupPrompt) {
-        let name = groupNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        switch prompt {
-        case .new:
-            let g = model.addGroup(name: name, color: nextGroupColor())
-            scope = .group(g.id)
-        case .rename(let g):
-            guard var current = model.group(id: g.id) else { return }
-            current.name = name
-            model.updateGroup(current)
-        }
-    }
-
-    func nextGroupColor() -> GroupColor {
-        let used = model.groups.map(\.color)
-        return GroupColor.allCases.first { !used.contains($0) } ?? GroupColor.allCases[model.groups.count % GroupColor.allCases.count]
-    }
-
     func chooseImport() {
         guard model.requirePro(.rulesTransfer) else { return }
         let panel = NSOpenPanel()
         panel.title = "Import Rules"
-        panel.message = "Choose a rules file exported from Egron."
-        panel.allowedContentTypes = [.json]
+        panel.message = "Choose an Egron rules archive or a JSON rule file (.lsrules)."
+        var types: [UTType] = [.json]
+        if let lsrules = UTType(filenameExtension: "lsrules") { types.append(lsrules) }
+        panel.allowedContentTypes = types
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task { await prepareImport(from: url) }
     }
 
-    /// Reads and validates the file (as data only) before asking how to import it.
+    /// Reads and validates the file (as data only) before asking how to import it. JSON rule
+    /// files are detected by shape and carried through as a parsed result — the confirmation
+    /// dialog then reports rules and blocklists, not groups.
     func prepareImport(from url: URL) async {
         do {
             let data = try await Task.detached(priority: .userInitiated) { () throws -> Data in
                 let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                guard size <= RulesArchive.maxBytes else { throw RulesArchive.ImportError.tooLarge }
+                guard size <= RuleFileImport.maxBytes else { throw RulesArchive.ImportError.tooLarge }
                 return try Data(contentsOf: url)
             }.value
+            if RuleFileImport.looksLikeRuleFile(data) {
+                let result = try RuleFileImport.parse(data)
+                pendingImport = PendingImport(data: data, fileName: url.lastPathComponent,
+                                              ruleCount: result.rules.count, groupCount: 1,
+                                              blocklistCount: result.blocklists.filter { !$0.entries.isEmpty }.count,
+                                              ruleFile: result)
+                return
+            }
             let archive = try RulesArchive.decode(data)
             pendingImport = PendingImport(data: data, fileName: url.lastPathComponent, ruleCount: archive.rules.count, groupCount: archive.groups.count)
         } catch {
@@ -156,11 +200,27 @@ extension RulesScreen {
 
     func runImport(_ item: PendingImport, mode: RulesImportMode) {
         do {
+            if let parsed = item.ruleFile {
+                let summary = try model.importRuleFile(parsed)
+                var text = "\(summary.addedRules) rules added"
+                if summary.addedBlocklists > 0 {
+                    text += ", \(summary.addedBlocklists) blocklists with \(summary.listEntries) entries"
+                }
+                if summary.updatedBlocklists > 0 { text += ", \(summary.updatedBlocklists) lists refreshed" }
+                if summary.skippedRules > 0 { text += ", \(summary.skippedRules) skipped (already present or unmappable)" }
+                if !summary.warnings.isEmpty {
+                    text += "\n\n" + summary.warnings.prefix(3).joined(separator: "\n")
+                    if summary.warnings.count > 3 { text += "\n…and \(summary.warnings.count - 3) more" }
+                }
+                importResult = text + "."
+                selection = []
+                return
+            }
             let summary = try model.importRules(from: item.data, mode: mode)
             var text = "\(summary.addedRules) \(summary.addedRules == 1 ? "rule" : "rules") added"
             if summary.addedGroups > 0 { text += " in \(summary.addedGroups) new \(summary.addedGroups == 1 ? "group" : "groups")" }
             if summary.skippedRules > 0 { text += ", \(summary.skippedRules) skipped because you already have \(summary.skippedRules == 1 ? "it" : "them")" }
-            importResult = text + "."
+            importResult = text + "." + (summary.evaluationNote.map { " " + $0 } ?? "")
             selection = []
         } catch {
             model.lastError = ModelError(title: "Can’t import “\(item.fileName)”", message: error.localizedDescription)

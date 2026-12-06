@@ -13,7 +13,8 @@ struct ApplicationsScreen: View {
 
     var body: some View {
         let all = model.applications()
-        let visible = model.applications(applySearch: true)
+        let group = model.appGroups.first { $0.id == model.applicationsGroupID }
+        let visible = model.applications(applySearch: true).filter { group?.contains($0.app) ?? true }
         let rows = makeRows(from: visible).filter { filter.includes($0) }.sorted(using: sortOrder)
         let selected = all.first { $0.id == selection }
         let appsByID = Dictionary(all.map { ($0.id, $0.app) }, uniquingKeysWith: { first, _ in first })
@@ -29,15 +30,15 @@ struct ApplicationsScreen: View {
                             ContentUnavailableView {
                                 Label("No Matching Applications", systemImage: "magnifyingglass")
                             } description: {
-                                Text(model.searchText.isEmpty ? "No application matches the “\(filter.title)” filter." : "Nothing matches “\(model.searchText)”.")
+                                Text(model.searchText.isEmpty ? (group.map { "No application of “\($0.name)” is listed with this filter." } ?? "No application matches the “\(filter.title)” filter.") : "Nothing matches “\(model.searchText)”.")
                             } actions: {
-                                if filter != .all { Button("Show All Applications") { filter = .all } }
+                                if filter != .all || group != nil { Button("Show All Applications") { filter = .all; model.applicationsGroupID = nil } }
                             }
                         }
                     }
             }
         }
-        .navigationTitle(Route.applications.title)
+        .navigationTitle(group?.name ?? Route.applications.title)
         .navigationSubtitle(subtitle(total: all.count, shown: rows.count))
         .toolbar {
             ToolbarItem(placement: .principal) {

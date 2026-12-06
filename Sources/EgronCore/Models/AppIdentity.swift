@@ -9,9 +9,11 @@ public struct CodeSigning: Sendable, Codable, Hashable {
     /// The code directory hash (hex) of the code that ran, when it is signed (ad hoc included). For a connection it
     /// is the kernel's value for the running process; for a file, the value for this Mac's architecture.
     public var cdhash: String?
+    /// The code signing identifier, for example "com.apple.git-remote-http".
+    public var identifier: String?
 
-    public init(kind: Kind, signerName: String? = nil, teamID: String? = nil, cdhash: String? = nil) {
-        self.kind = kind; self.signerName = signerName; self.teamID = teamID; self.cdhash = cdhash
+    public init(kind: Kind, signerName: String? = nil, teamID: String? = nil, cdhash: String? = nil, identifier: String? = nil) {
+        self.kind = kind; self.signerName = signerName; self.teamID = teamID; self.cdhash = cdhash; self.identifier = identifier
     }
 
     public static let apple = CodeSigning(kind: .appleSystem)
@@ -44,10 +46,13 @@ public struct AppIdentity: Sendable, Codable, Hashable, Identifiable {
     public var helperBundleID: String?
     public var signing: CodeSigning
     public var groupNames: [String]
+    /// For a tool shipped inside an application bundle: that application's identifier. The tool is an application of
+    /// its own, so the container's Allow rules do not cover it, while its Deny and Ask rules still do.
+    public var containerBundleID: String?
 
     public init(name: String, letter: String? = nil, tileHex: String = "#8E8E93", bundleID: String? = nil, path: String,
                 helperName: String? = nil, helperBundleID: String? = nil, signing: CodeSigning,
-                groupNames: [String] = [], id: String? = nil) {
+                groupNames: [String] = [], containerBundleID: String? = nil, id: String? = nil) {
         self.id = id ?? bundleID ?? path
         self.name = name
         self.letter = letter ?? String(name.first.map { Character($0.uppercased()) } ?? "?")
@@ -58,6 +63,7 @@ public struct AppIdentity: Sendable, Codable, Hashable, Identifiable {
         self.helperBundleID = helperBundleID
         self.signing = signing
         self.groupNames = groupNames
+        self.containerBundleID = containerBundleID
     }
 
     /// A reference to this app. By path, it is pinned to the code that ran (`AppRef.pinnedHash`).
@@ -114,6 +120,11 @@ public struct AppRef: Sendable, Codable, Hashable {
             guard let pinnedHash else { return true }
             return app.signing.cdhash == pinnedHash
         }
+    }
+
+    /// True when `app` is a tool inside the application this reference names. Used by Deny and Ask rules only.
+    public func contains(toolIn app: AppIdentity) -> Bool {
+        identifyBy == .signature && bundleID != nil && bundleID == app.containerBundleID
     }
 
     /// Identified by path and pinned, but the program now at that path is different code.
