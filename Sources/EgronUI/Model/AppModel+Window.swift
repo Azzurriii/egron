@@ -64,20 +64,12 @@ public struct MenuBarLabel: View {
 
     public var body: some View {
         switch model.settings.menuBarDisplay {
-        case .icon:
-            MenuBarIcon()
-        case .rates:
-            HStack(spacing: 4) {
-                MenuBarIcon()
-                let parts = Formatting.rateParts(model.liveOutRate)
-                Text("↑\(parts.value)\(parts.unit)")
-                    .font(.system(size: 11))
-                    .monospacedDigit()
-                    .accessibilityLabel("Outgoing \(parts.value) \(parts.unit)")
-            }
+        // The mark, or the whole speed item: `MenuBarExtra` keeps one image of its label, so rates are drawn into it.
+        case .icon, .rates:
+            MenuBarIcon().environment(model)
         case .blocked:
             HStack(spacing: 4) {
-                MenuBarIcon()
+                MenuBarIcon().environment(model)
                 let blocked = model.deniedCount(last: 300)
                 Text("\(blocked)")
                     .font(.system(size: 11))
