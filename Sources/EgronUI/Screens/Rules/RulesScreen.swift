@@ -179,7 +179,7 @@ struct RulesScreen: View {
                      + (item.blocklistCount > 0 ? ", plus \(item.blocklistCount) \(item.blocklistCount == 1 ? "blocklist" : "blocklists") distilled from its list rules" : "")
                      + ". Rules you already have are skipped.")
             } else {
-                Text("The file has \(item.ruleCount) \(item.ruleCount == 1 ? "rule" : "rules") in \(item.groupCount) \(item.groupCount == 1 ? "group" : "groups"). Merging keeps your rules and adds the ones you don’t have yet. Replacing deletes every current rule and group first.")
+                Text("The file has \(item.ruleCount) \(item.ruleCount == 1 ? "rule" : "rules") in \(item.groupCount) \(item.groupCount == 1 ? "group" : "groups"). Merging keeps your rules and adds the ones you don’t have yet. Replacing deletes every current rule and group first, and takes the file’s separators and rule evaluation.")
             }
         }
         .alert(separatorPrompt.map { if case .new = $0 { "New Separator" } else { "Rename Separator" } } ?? "",

@@ -131,6 +131,7 @@ struct DataSettings: View {
             if s.addedGroups > 0 { text += " and \(s.addedGroups) \(s.addedGroups == 1 ? "group" : "groups")" }
             text += "."
             if s.skippedRules > 0 { text += " Skipped \(s.skippedRules) that you already have." }
+            if let note = s.evaluationNote { text += " " + note }
             notice = SettingsNotice(title: "Import finished", message: text)
         } catch {
             notice = SettingsNotice(title: "Couldn’t import the rules", message: "Nothing was changed. \(error.localizedDescription)")

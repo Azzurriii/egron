@@ -803,7 +803,13 @@ extension AppModel {
     /// All rules and groups as pretty-printed JSON, without session-only "until quit" and "until restart" rules.
     public func exportRulesJSON() throws -> Data {
         let exportable = rules.filter { ![.untilQuit, .untilRestart, .untilLogout].contains($0.lifetime) }
-        return try RulesArchive(groups: groups, rules: exportable, appGroups: appGroups, hostGroups: hostGroups).encoded()
+        let ids = Set(exportable.map(\.id))
+        let order = evaluationOrder?.filter { id in ids.contains(id) || blocklists.contains { $0.id == id } }
+        let names = order.map { order in
+            Dictionary(uniqueKeysWithValues: blocklists.filter { order.contains($0.id) }.map { ($0.id.uuidString, $0.name) })
+        }
+        return try RulesArchive(groups: groups, rules: exportable, appGroups: appGroups, hostGroups: hostGroups,
+                                separators: archivedSeparators(rules: ids), order: order, listNames: names).encoded()
     }
 
     /// The file is decoded and validated as data only; an invalid file changes nothing.
@@ -831,13 +837,16 @@ extension AppModel {
             persist(.replaceRules(groups: groups, rules: rules))
             persist(.appGroups(appGroups))
             summary.addedRules = rules.count; summary.addedGroups = groups.count
+            summary.evaluationNote = restoreLayout(from: archive)
         case .merge:
             var idMap: [UUID: UUID] = [:]
+            var addedGroupIDs: Set<UUID> = []
             for g in archive.groups {
                 if let existing = groups.first(where: { $0.id == g.id || $0.name == g.name }) { idMap[g.id] = existing.id }
                 else {
                     var n = g; n.sortOrder = (groups.map(\.sortOrder).max() ?? -1) + 1
                     groups.append(n); idMap[g.id] = n.id; summary.addedGroups += 1
+                    addedGroupIDs.insert(n.id)
                     persist(.groups([n]))
                     if var p = activeProfile { p.enabledGroupIDs.insert(n.id); updateProfile(p) }
                 }
@@ -858,6 +867,8 @@ extension AppModel {
                 rules.append(r); summary.addedRules += 1
             }
             persist(.rules(rules.filter { r in importedRules.contains { $0.id == r.id } }))
+            summary.evaluationNote = mergeLayout(from: archive, added: Set(importedRules.map(\.id)),
+                                                 addedGroups: addedGroupIDs, groupIDs: idMap)
         }
         pushConfiguration()
         return summary

@@ -94,6 +94,15 @@ public enum EvaluationOrder {
         return result
     }
 
+    /// `ids` put in the sequence `wanted` gives them, using the places they already hold in each section.
+    public static func arranged(_ ids: Set<UUID>, like wanted: [UUID], in order: [UUID], section: (UUID) -> UUID?) -> [UUID] {
+        let rank = Dictionary(wanted.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        let moving = ids.filter { rank[$0] != nil }
+        var queues = Dictionary(grouping: order.filter(moving.contains), by: section)
+            .mapValues { $0.sorted { rank[$0] ?? 0 < rank[$1] ?? 0 }[...] }
+        return order.map { id in moving.contains(id) ? queues[section(id)]?.popFirst() ?? id : id }
+    }
+
     private static func range(of wanted: UUID, in order: [UUID], section: (UUID) -> UUID?) -> Range<Int>? {
         guard let first = order.firstIndex(where: { section($0) == wanted }),
               let last = order.lastIndex(where: { section($0) == wanted }) else { return nil }

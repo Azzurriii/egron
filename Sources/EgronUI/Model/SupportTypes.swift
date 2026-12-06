@@ -85,6 +85,8 @@ public struct RulesImportSummary: Hashable, Sendable {
     public var addedRules: Int
     public var skippedRules: Int
     public var addedGroups: Int
+    /// What happened to the file's rule evaluation, when there is something to say.
+    public var evaluationNote: String? = nil
 }
 
 public enum RulesImportMode: Sendable { case merge, replace }

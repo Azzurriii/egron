@@ -220,7 +220,7 @@ extension RulesScreen {
             var text = "\(summary.addedRules) \(summary.addedRules == 1 ? "rule" : "rules") added"
             if summary.addedGroups > 0 { text += " in \(summary.addedGroups) new \(summary.addedGroups == 1 ? "group" : "groups")" }
             if summary.skippedRules > 0 { text += ", \(summary.skippedRules) skipped because you already have \(summary.skippedRules == 1 ? "it" : "them")" }
-            importResult = text + "."
+            importResult = text + "." + (summary.evaluationNote.map { " " + $0 } ?? "")
             selection = []
         } catch {
             model.lastError = ModelError(title: "Can’t import “\(item.fileName)”", message: error.localizedDescription)

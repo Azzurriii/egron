@@ -158,7 +158,7 @@ extension AppModel {
     }
 
     /// Priority rules and automatic blocks must decide before whatever is already there.
-    private func isPlacedAtTop(_ rule: Rule) -> Bool {
+    func isPlacedAtTop(_ rule: Rule) -> Bool {
         if rule.isPriority || rule.action == .pass || rule.groupID == Scanners.groupID { return true }
         // The first temporary rule of an empty Temporary section starts that section at the top.
         guard let separator = ruleSeparators.holder(for: rule), separator.automatic == .temporary else { return false }

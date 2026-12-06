@@ -2,7 +2,9 @@ import Foundation
 
 /// JSON format for exporting and importing rules. Import only decodes and validates data; nothing in the file is executed, fetched or resolved.
 public struct RulesArchive: Codable, Sendable, Equatable {
-    public static let currentVersion = 1
+    /// Version 2 marks a file whose meaning depends on its order or a switched off separator, so that a reader which
+    /// would ignore those refuses it instead. Everything else is still written as version 1.
+    public static let currentVersion = 2
     public static let maxBytes = 20 * 1024 * 1024
 
     public var version: Int
@@ -12,9 +14,36 @@ public struct RulesArchive: Codable, Sendable, Equatable {
     public var appGroups: [AppGroup]
     /// Absent in files from before host groups.
     public var hostGroups: [HostGroup]?
+    /// Sections of the rule list. Absent in files from before they were exported.
+    public var separators: [Separator]?
+    /// Rule and blocklist ids, first to last, when rules are read top to bottom; nil while precedence decides.
+    public var order: [UUID]?
+    /// Names of the blocklists in `order`, by id, to find them where their ids differ.
+    public var listNames: [String: String]?
 
-    public init(version: Int = RulesArchive.currentVersion, exportedAt: Date = Date(), groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup] = [], hostGroups: [HostGroup]? = nil) {
-        self.version = version; self.exportedAt = exportedAt; self.groups = groups; self.rules = rules; self.appGroups = appGroups; self.hostGroups = hostGroups
+    public struct Separator: Codable, Sendable, Equatable {
+        public var id: UUID
+        public var name: String
+        public var color: GroupColor
+        public var members: [UUID]
+        public var groups: [UUID]
+        public var excluded: [UUID]
+        public var isBelow: Bool
+        public var isOff: Bool
+        public var automatic: String?
+
+        public init(id: UUID, name: String, color: GroupColor, members: [UUID], groups: [UUID], excluded: [UUID],
+                    isBelow: Bool, isOff: Bool, automatic: String?) {
+            self.id = id; self.name = name; self.color = color; self.members = members; self.groups = groups
+            self.excluded = excluded; self.isBelow = isBelow; self.isOff = isOff; self.automatic = automatic
+        }
+    }
+
+    public init(exportedAt: Date = Date(), groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup] = [], hostGroups: [HostGroup]? = nil,
+                separators: [Separator]? = nil, order: [UUID]? = nil, listNames: [String: String]? = nil) {
+        self.version = order != nil || separators?.contains(where: \.isOff) == true ? Self.currentVersion : 1
+        self.exportedAt = exportedAt; self.groups = groups; self.rules = rules; self.appGroups = appGroups; self.hostGroups = hostGroups
+        self.separators = separators; self.order = order; self.listNames = listNames
     }
 
     public enum ImportError: Error, Equatable, LocalizedError {
