@@ -481,6 +481,12 @@ extension AppModel {
         for (id, down) in accumulatedRuleIn where ruleRateMap[id] == nil { ruleRateMap[id] = RuleRate(up: 0, down: down / dt) }
         if ruleRates != ruleRateMap { ruleRates = ruleRateMap }
         accumulatedRuleIn.removeAll(keepingCapacity: true); accumulatedRuleOut.removeAll(keepingCapacity: true)
+        if settings.menuBarDisplay == .rates {
+            speedHistory.append(RatePoint(received: inRate, sent: outRate))
+            if speedHistory.count > MenuBarSpeedImage.historyLength { speedHistory.removeFirst() }
+        } else if !speedHistory.isEmpty {
+            speedHistory = []
+        }
         accumulatedIn = 0; accumulatedOut = 0; accumulatedByApp.removeAll(keepingCapacity: true)
         if !flowChanges.isEmpty { refreshConnections() }
         // Refresh traffic views when data arrived or the 10-second bucket rolled over.
