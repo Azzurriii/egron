@@ -1,8 +1,8 @@
 import SwiftUI
 import EgronCore
 
-/// Create or edit a rule on a local `RuleDraft`; nothing touches the rule store until Save (`commitRuleEditor`).
-struct RuleEditorSheet: View {
+/// Create or edit a rule on a local `RuleDraft`, shown in `RuleEditorWindow`; nothing touches the rule store until Save (`commitRuleEditor`).
+struct RuleEditorForm: View {
     @Environment(AppModel.self) private var model
     @State private var draft: RuleDraft
     @State private var showAppPicker = false
@@ -19,7 +19,6 @@ struct RuleEditorSheet: View {
         let built = draft.build(now: now)
         let errors = problems(built)
         VStack(spacing: 0) {
-            header
             Form {
                 actionSection
                 applicationSection
@@ -33,17 +32,7 @@ struct RuleEditorSheet: View {
             Divider()
             buttons(built: built, hasProblems: !errors.isEmpty)
         }
-        .frame(minWidth: 560, idealWidth: 620, minHeight: 560, idealHeight: 760)
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            Text(request.title).font(.title2.weight(.semibold))
-            if let context = request.context { Label(context, systemImage: "network").font(.callout).foregroundStyle(.secondary) }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding([.horizontal, .top], Theme.Spacing.xl)
-        .padding(.bottom, Theme.Spacing.xs)
+        .frame(minWidth: 560, minHeight: 560)
     }
 
     private var actionSection: some View {
@@ -350,7 +339,7 @@ struct RuleEditorSheet: View {
     private func save(_ built: Result<Rule, DraftErrors>) {
         guard case .success(var rule) = built, model.validate(rule).isEmpty else { return }
         if !request.isNew, let current = model.rule(id: rule.id) {
-            // The sheet may have been open for a while: keep the live statistics, not the snapshot's.
+            // The editor may have been open for a while: keep the live statistics, not the snapshot's.
             rule.matchCount = current.matchCount
             rule.lastMatchedAt = current.lastMatchedAt
             if current.groupID != rule.groupID {
@@ -368,7 +357,7 @@ private struct RuleEditorPreviewHost: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         if let request = model.ruleEditorRequest {
-            RuleEditorSheet(request: request)
+            RuleEditorForm(request: request)
         } else {
             ProgressView().onAppear { model.presentNewRuleEditor() }
         }

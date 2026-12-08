@@ -11,14 +11,25 @@ struct EgronApp: App {
 
     var body: some Scene {
         // Identified so the menu bar and alerts can reopen it.
-        WindowGroup("Egron", id: AppRuntime.mainWindowID) {
+        WindowGroup("Egron", id: AppModel.mainWindowID) {
             RootView()
                 .environment(model)
-                .onAppear { installWindowOpener() }
+                .onAppear { model.installWindowOpener(openWindow) }
         }
         .defaultSize(width: 1280, height: 800)
         .windowToolbarStyle(.unified)
         .commands { EgronCommands(model: model); WindowCommands(model: model); MapCommands() }
+
+        // Floating like the alert panel, so the editor opened from an alert comes up in front of it.
+        Window("Rule", id: AppModel.ruleEditorWindowID) {
+            RuleEditorWindow().environment(model)
+        }
+        .windowLevel(.floating)
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: 620, height: 760)
+        .defaultPosition(.center)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
 
         // Reachable from the menu bar panel and the Help menu.
         Window("What Was Blocked", id: AppModel.whatWasBlockedWindowID) {
@@ -39,39 +50,28 @@ struct EgronApp: App {
         .defaultSize(width: 640, height: 640)
         .windowResizability(.contentMinSize)
     }
-
-    private func installWindowOpener() {
-        let open = openWindow
-        model.windowOpener = {
-            NSApp.activate(ignoringOtherApps: true)
-            if let w = NSApp.windows.first(where: { ($0.identifier?.rawValue ?? "").contains(AppRuntime.mainWindowID) && $0.canBecomeMain }) {
-                if w.isMiniaturized { w.deminiaturize(nil) }
-                w.makeKeyAndOrderFront(nil)
-            } else {
-                open(id: AppRuntime.mainWindowID)
-            }
-        }
-    }
 }
 
 /// Objects that live as long as the process, independent of any window.
 @MainActor
 final class AppRuntime {
-    static let mainWindowID = "main"
     static let shared = AppRuntime()
 
     let model: AppModel
     let alerts: AlertPanelController
+    let errors: ErrorPresenter
     let dockIcon: DockIconController
 
     private init() {
         model = Composition.make().model
         alerts = AlertPanelController(model: model)
+        errors = ErrorPresenter(model: model)
         dockIcon = DockIconController(model: model)
     }
 
     func start() {
         alerts.start()
+        errors.start()
         dockIcon.start()
         Task { await model.start() }
     }

@@ -23,10 +23,7 @@ public struct RootView: View {
             }
         }
         .frame(minWidth: 1100, minHeight: 700)
-        .sheet(item: $model.ruleEditorRequest) { request in RuleEditorSheet(request: request) }
         .sheet(item: $model.proPrompt) { feature in ProUpgradeSheet(feature: feature) }
-        .alert(model.lastError?.title ?? "Error", isPresented: Binding(get: { model.lastError != nil }, set: { if !$0 { model.lastError = nil } }),
-               presenting: model.lastError) { _ in Button("OK", role: .cancel) {} } message: { Text($0.message) }
         .alert("Allow Apple services?", isPresented: Binding(get: { model.isLoaded && model.lastError == nil && model.appleServicesOfferPending },
                                                              set: { if !$0 && model.appleServicesOfferPending { model.declineAppleServicesOffer() } })) {
             Button("Allow Apple Services") { model.acceptAppleServicesOffer() }

@@ -4,6 +4,8 @@ import AppKit
 extension AppModel {
     /// The scene id of the main window. The app's `WindowGroup(id:)` must use it.
     public static let mainWindowID = "main"
+    /// The scene id of the rule editor window. The app's `Window(id:)` must use it.
+    public static let ruleEditorWindowID = "rule-editor"
 
     /// Makes `windowOpener` front the main window, or create it with `openWindow` if closed.
     public func installWindowOpener(_ openWindow: OpenWindowAction) {
@@ -19,6 +21,10 @@ extension AppModel {
             } else {
                 open(Self.mainWindowID)
             }
+        }
+        ruleEditorOpener = {
+            NSApp.activate(ignoringOtherApps: true)
+            open(Self.ruleEditorWindowID)
         }
     }
 }
