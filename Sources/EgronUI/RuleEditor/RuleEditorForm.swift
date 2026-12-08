@@ -246,12 +246,17 @@ struct RuleEditorForm: View {
     private var lifetimeSection: some View {
         Section("Lifetime") {
             Picker("Keep", selection: $draft.lifetime) {
-                Text("Forever").tag(RuleDraft.LifetimeChoice.forever)
+                ForEach(RuleLifetime.presetDurations, id: \.self) { d in
+                    Text("For " + RuleLifetime.durationTitle(d)).tag(RuleDraft.LifetimeChoice.duration(d))
+                }
+                Divider()
                 Text("Until \(draft.appRef.map(\.name) ?? "the App") Quits").tag(RuleDraft.LifetimeChoice.untilQuit)
                     .disabled(draft.appKind != .app)
+                Text("Until Logout").tag(RuleDraft.LifetimeChoice.untilLogout)
                 Text("Until Restart").tag(RuleDraft.LifetimeChoice.untilRestart)
-                Text("For 1 Hour").tag(RuleDraft.LifetimeChoice.hour)
                 Text("Until a Date…").tag(RuleDraft.LifetimeChoice.until)
+                Divider()
+                Text("Forever").tag(RuleDraft.LifetimeChoice.forever)
             }
             
             if draft.lifetime == .until {

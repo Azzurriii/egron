@@ -65,8 +65,8 @@ extension RulesScreen {
             .width(min: 56, ideal: 64, max: 80)
             .customizationID("direction")
 
-            TableColumn("Lifetime", value: \.lifetimeText) { row in
-                Text(row.lifetimeText).foregroundStyle(.secondary).lineLimit(1).opacity(row.isInert ? 0.5 : 1)
+            TableColumn("Lifetime", value: \.lifetimeSort) { row in
+                LifetimeText(lifetime: row.rule.lifetime).foregroundStyle(.secondary).lineLimit(1).opacity(row.isInert ? 0.5 : 1)
             }
             .width(min: 70, ideal: 110)
             .customizationID("lifetime")

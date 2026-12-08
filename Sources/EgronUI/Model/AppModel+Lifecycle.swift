@@ -223,21 +223,28 @@ extension AppModel {
         }
     }
 
-    /// Removes expired rules, "until quit" rules from a previous run, and "until restart" rules after a reboot.
+    /// Removes expired rules, "until quit" rules from a previous run, "until logout" rules from an earlier login
+    /// session, and "until restart" rules after a reboot.
     ///
     /// A reboot is a boot time later than the one saved last launch. Older builds saved `now - systemUptime`,
     /// which leaves out time asleep and so is later than the real boot time, never earlier: comparing one way keeps
-    /// those values from looking like a reboot.
+    /// those values from looking like a reboot. A reboot also ends the login session, since session identifiers can
+    /// repeat after one.
     func purgeSessionRules() async {
         let now = clock()
         let boot = Int(systemBoot().timeIntervalSince1970)
         let previousBoot = (try? await store.setting(StoreKey.bootTime)).flatMap { $0 }.flatMap(Int.init)
         let rebooted = previousBoot.map { $0 < boot - 120 } ?? false
         persist(.setting(StoreKey.bootTime, String(boot)))
+        let session = loginSession()
+        let previousSession = (try? await store.setting(StoreKey.loginSession)).flatMap { $0 }
+        let loggedOut = rebooted || (previousSession != nil && session != nil && previousSession != session)
+        if let session { persist(.setting(StoreKey.loginSession, session)) }
         let doomed = rules.filter { r in
             switch r.lifetime {
             case .forever: false
             case .untilQuit: true
+            case .untilLogout: loggedOut
             case .untilRestart: rebooted
             case .until(let d): d <= now
             }
@@ -246,6 +253,16 @@ extension AppModel {
         let ids = Set(doomed.map(\.id))
         rules.removeAll { ids.contains($0.id) }
         persist(.deleteRules(Array(ids)))
+    }
+
+    /// Ends "Until Logout" rules when the app quits because the session is ending (logout, restart or shut down),
+    /// and waits for the filter to take the change, so it does not keep enforcing them after the app is gone.
+    public func sessionWillEnd() async {
+        let ids = Set(rules.filter { $0.lifetime == .untilLogout }.map(\.id))
+        guard !ids.isEmpty else { return }
+        rules.removeAll { ids.contains($0.id) }
+        persist(.deleteRules(Array(ids)))
+        await backend?.apply(configuration: engineConfiguration)
     }
 
     // MARK: - Events

@@ -8,7 +8,7 @@ struct RuleDraft {
     enum ServerKind: Hashable { case any, domain, host, address }
     enum PortKind: Hashable { case any, single, range }
     enum InterfaceKind: Hashable { case any, kind, named }
-    enum LifetimeChoice: Hashable { case forever, untilQuit, untilRestart, hour, until }
+    enum LifetimeChoice: Hashable { case forever, untilQuit, untilLogout, untilRestart, duration(TimeInterval), until }
 
     /// Identity, statistics and flags the editor does not change.
     var base: Rule
@@ -73,6 +73,7 @@ struct RuleDraft {
         switch rule.lifetime {
         case .forever: lifetime = .forever; untilDate = now.addingTimeInterval(86_400)
         case .untilQuit: lifetime = .untilQuit; untilDate = now.addingTimeInterval(86_400)
+        case .untilLogout: lifetime = .untilLogout; untilDate = now.addingTimeInterval(86_400)
         case .untilRestart: lifetime = .untilRestart; untilDate = now.addingTimeInterval(86_400)
         case .until(let d): lifetime = .until; untilDate = d
         }
@@ -89,7 +90,11 @@ struct RuleDraft {
         return r.title(appGroups: appGroups)
     }
 
-    var lifetimePhrase: String? { lifetime == .hour ? "for 1 hour" : nil }
+    /// A time limit counts from saving, so the sentence names the duration rather than an end date.
+    var lifetimePhrase: String? {
+        if case .duration(let d) = lifetime { return "for " + RuleLifetime.durationTitle(d).lowercased() }
+        return nil
+    }
 
     /// The code directory hash of the program at a path; injectable for tests.
     var codeHash: (String) -> String? = AppIdentityResolver.codeHash(executablePath:)
@@ -180,8 +185,9 @@ struct RuleDraft {
         case .untilQuit:
             life = .untilQuit
             if appKind != .app { errors.append("“Until Quit” needs a specific application.") }
+        case .untilLogout: life = .untilLogout
         case .untilRestart: life = .untilRestart
-        case .hour: life = .until(now.addingTimeInterval(3600))
+        case .duration(let d): life = .until(now.addingTimeInterval(d))
         case .until:
             life = .until(untilDate)
             if untilDate <= now { errors.append("The expiry date must be in the future.") }

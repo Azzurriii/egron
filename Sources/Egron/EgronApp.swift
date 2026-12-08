@@ -91,11 +91,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let sessionEnding = Self.quitIsForSessionEnd()
         Task {
-            await AppRuntime.shared.model.stop()
+            let model = AppRuntime.shared.model
+            if sessionEnding { await model.sessionWillEnd() }
+            await model.stop()
             NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    /// True when the quit comes from a logout, restart or shut down that is under way. Asking for one only posts
+    /// `willPowerOffNotification`, and another app can still cancel it then; the quit event comes once it proceeds.
+    private static func quitIsForSessionEnd() -> Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent else { return false }
+        let key = AEKeyword(kAEQuitReason)
+        guard let reason = (event.attributeDescriptor(forKeyword: key) ?? event.paramDescriptor(forKeyword: key))?.typeCodeValue
+        else { return false }
+        return [kAELogOut, kAEReallyLogOut, kAERestart, kAEShutDown].map { OSType($0) }.contains(reason)
     }
 }
 

@@ -177,6 +177,8 @@ struct NoLoginItem: LoginItemControlling {
         m.addRule(Rule(action: .allow, condition: RuleCondition(app: .app(T.slack.ref()), server: .domain("chat.example"), port: .single(443)), groupID: g.id))
         m.addRule(Rule(action: .deny, condition: RuleCondition(server: .cidr(CIDR("10.0.0.0/8")!)), groupID: g.id, ))
         m.addRule(Rule(action: .allow, condition: RuleCondition(), lifetime: .untilQuit, groupID: g.id))
+        m.addRule(Rule(action: .allow, condition: RuleCondition(server: .host("a.example")), lifetime: .untilLogout, groupID: g.id))
+        m.addRule(Rule(action: .allow, condition: RuleCondition(server: .host("b.example")), lifetime: .untilRestart, groupID: g.id))
         let data = try m.exportRulesJSON()
         let other = AppModel.preview
         let summary = try other.importRules(from: data, mode: .merge)

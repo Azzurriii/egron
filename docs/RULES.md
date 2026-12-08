@@ -7,8 +7,12 @@ Order of rules in a list never matters.
 A rule is considered only if all of these hold:
 1. the rule is enabled and its group is enabled;
 2. its group is enabled in the **active profile** (no active profile = every enabled group applies);
-3. it is not expired (`RuleLifetime.until(date)` in the past is skipped; `untilQuit` / `untilRestart` rules are removed by `AppModel`:
-   an `untilQuit` rule ends when the app's last watched process exits, command-line tools included (`ProcessExitWatcher`));
+3. it is not expired (`RuleLifetime.until(date)` in the past is skipped; the timed alert answers, 5 minutes to 1 week, are
+   `until(date)` rules. `untilQuit` / `untilLogout` / `untilRestart` rules are removed by `AppModel`:
+   an `untilQuit` rule ends when the app's last watched process exits, command-line tools included (`ProcessExitWatcher`);
+   an `untilLogout` rule ends at logout, restart or shut down while the app runs, otherwise at the next launch in a new
+   login session or after a reboot; an `untilRestart` rule ends at the next launch after a reboot. Until then the filter
+   keeps enforcing the configuration it saved);
 4. all of its conditions match: app (signature or path, app group, or Apple services), server (host, domain, CIDR/IP), port, protocol (QUIC counts as UDP), direction, interface.
 
 App by signature: the bundle identifier must match **and** the running code's signature must validate and belong to the rule's

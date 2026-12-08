@@ -60,6 +60,16 @@ struct RuleRow: Identifiable {
     var directionSort: String { rule.condition.direction.rawValue }
     var matchCount: Int { rule.matchCount }
     var lastMatchedSort: Date { rule.lastMatchedAt ?? .distantPast }
+    /// Soonest to end first: timed rules by expiry, then Until Quit, Until Logout, Until Restart, then Forever.
+    var lifetimeSort: Date {
+        switch rule.lifetime {
+        case .until(let end): end
+        case .untilQuit: .distantFuture.addingTimeInterval(-3)
+        case .untilLogout: .distantFuture.addingTimeInterval(-2)
+        case .untilRestart: .distantFuture.addingTimeInterval(-1)
+        case .forever: .distantFuture
+        }
+    }
     /// True when the rule is switched on but its group is off, so it is not in force.
     var isInert: Bool { !rule.isEnabled || !groupIsEnabled }
 

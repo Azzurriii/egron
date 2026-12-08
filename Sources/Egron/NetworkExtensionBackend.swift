@@ -90,27 +90,35 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         }
     }
 
+    /// Returns once the extension has answered, or after two seconds, so quitting can wait for a last change.
     func apply(configuration: FilterConfiguration) async {
-        queue.async {
-            self.lastConfiguration = configuration
-            self.sendConfiguration()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let pending = OSAllocatedUnfairLock<CheckedContinuation<Void, Never>?>(initialState: continuation)
+            let finish: @Sendable () -> Void = { pending.withLock { $0.take() }?.resume() }
+            queue.async {
+                self.lastConfiguration = configuration
+                self.sendConfiguration(finished: finish)
+            }
+            queue.asyncAfter(deadline: .now() + 2, execute: finish)
         }
     }
 
-    /// Sends the latest configuration, with only the blocklist contents the extension has not been sent. Call on `queue`.
-    private func sendConfiguration(retrying: Bool = true) {
-        guard let configuration = lastConfiguration, let provider = proxy() else { return }
-        guard let data = FilterIPC.encode(shipping.update(for: configuration)) else { return }
+    /// Sends the latest configuration, with only the blocklist contents the extension has not been sent, and calls
+    /// `finished` when the extension has answered or nothing could be sent. Call on `queue`.
+    private func sendConfiguration(retrying: Bool = true, finished: @escaping @Sendable () -> Void = {}) {
+        guard let configuration = lastConfiguration, let provider = proxy(),
+              let data = FilterIPC.encode(shipping.update(for: configuration)) else { finished(); return }
         provider.apply(configuration: data) { [weak self, log] accepted in
-            guard !accepted, let backend = self else { return }
+            guard !accepted, let backend = self else { finished(); return }
             guard retrying else {
                 log.error("the filter extension rejected the configuration")
+                finished()
                 return
             }
             // The extension is missing a list (it was reinstalled, or its files were removed): send every list again.
             backend.queue.async {
                 backend.shipping.reset()
-                backend.sendConfiguration(retrying: false)
+                backend.sendConfiguration(retrying: false, finished: finished)
             }
         }
     }
