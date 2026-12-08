@@ -182,6 +182,51 @@ private final class Flag: @unchecked Sendable {
         #expect(vm.groups[2].servers.map(\.title) == ["c.chat.example", "a.chat.example", "b.chat.example"])
     }
 
+    @Test func matchCountersAreWrittenOncePerTickAndAreNotARuleEdit() throws {
+        let m = AppModel.preview
+        let rule = try #require(m.addRule(Rule(action: .deny, condition: RuleCondition(app: .app(T.slack.ref())), groupID: m.groups[0].id)))
+        let revision = m.analysisRevision
+        let at = Date()
+        for i in 0..<3 {
+            var c = T.flow(T.slack, host: "h\(i).chat.example", ip: "203.0.113.\(i + 1)", action: .deny, count: 2)
+            c.verdict = Verdict(action: .deny, source: .rule(rule.id), reason: "test")
+            c.lastSeen = at.addingTimeInterval(Double(i))
+            m.handle(.opened(c))
+        }
+        #expect(m.rule(id: rule.id)?.matchCount == 0)
+        m.secondTick(1)
+        #expect(m.rule(id: rule.id)?.matchCount == 6)
+        #expect(m.rule(id: rule.id)?.lastMatchedAt == at.addingTimeInterval(2))
+        #expect(m.dirtyRuleIDs.contains(rule.id))
+        #expect(m.analysisRevision == revision)
+    }
+
+    @Test func monitorSortsEachColumnAndSettlesEqualValuesById() {
+        let m = AppModel.preview
+        m.handle(.opened(T.flow(T.slack, host: "b.chat.example", ip: "203.0.113.2", sent: 5, ago: 30)))
+        m.handle(.opened(T.flow(T.slack, host: "a10.chat.example", ip: "203.0.113.1", sent: 5, ago: 20)))
+        m.handle(.opened(T.flow(T.slack, host: "a9.chat.example", ip: "203.0.113.3", sent: 9, ago: 10)))
+        m.refreshConnections()
+        let vm = MonitorViewModel()
+        vm.start(model: m)
+        defer { vm.stop() }
+        func servers() -> [String] { vm.groups[0].servers.map(\.title) }
+        #expect(servers() == ["a9.chat.example", "a10.chat.example", "b.chat.example"])
+        vm.sortOrder = [KeyPathComparator(\MonitorRow.sent, order: .reverse)]
+        vm.refresh()
+        #expect(servers() == ["a9.chat.example", "a10.chat.example", "b.chat.example"])
+        vm.sortOrder = [KeyPathComparator(\MonitorRow.sent)]
+        vm.refresh()
+        #expect(servers() == ["a10.chat.example", "b.chat.example", "a9.chat.example"])
+        // Names sort as the Finder sorts them: 9 before 10.
+        vm.sortOrder = [KeyPathComparator(\MonitorRow.title)]
+        vm.refresh()
+        #expect(servers() == ["a9.chat.example", "a10.chat.example", "b.chat.example"])
+        vm.sortOrder = [KeyPathComparator(\MonitorRow.title, order: .reverse)]
+        vm.refresh()
+        #expect(servers() == ["b.chat.example", "a10.chat.example", "a9.chat.example"])
+    }
+
     @Test func hidingTheInspectorLetsGoOfTheRows() async throws {
         let vm = MonitorViewModel()
         vm.holdReleaseDelay = .milliseconds(10)

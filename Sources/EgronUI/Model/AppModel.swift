@@ -128,6 +128,9 @@ public final class AppModel {
     @ObservationIgnored var dirtyRuleIDs: Set<UUID> = []
     @ObservationIgnored var dirtyBlocklistIDs: Set<UUID> = []
     @ObservationIgnored var flowChanges = FlowChanges()
+    /// Matches seen since `applyMatchCounts()` last ran, by rule and by blocklist.
+    @ObservationIgnored var pendingRuleMatches: [UUID: (count: Int, at: Date)] = [:]
+    @ObservationIgnored var pendingBlocklistMatches: [UUID: Int] = [:]
     @ObservationIgnored var analysisRevision = 0
     @ObservationIgnored var analysisCache = AnalysisCache()
     @ObservationIgnored var dataVersion = 0
@@ -317,6 +320,7 @@ extension AppModel {
     }
 
     func flushDirtyState() {
+        applyMatchCounts()
         if !dirtyFlowIDs.isEmpty {
             persist(.connections(dirtyFlowIDs.compactMap { flows[$0] }))
             dirtyFlowIDs.removeAll()

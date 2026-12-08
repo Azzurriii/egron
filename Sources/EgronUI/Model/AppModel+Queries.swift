@@ -153,11 +153,15 @@ extension AppModel {
                                       bytesSent: cs.reduce(0) { $0 + $1.bytesSent }, bytesReceived: cs.reduce(0) { $0 + $1.bytesReceived },
                                       lastSeen: cs.map(\.lastSeen).max(), isLive: cs.contains { $0.isLive }, verdict: aggregate(cs))
         }
-        if applySearch {
-            let q = searchText.trimmingCharacters(in: .whitespaces).lowercased()
-            if !q.isEmpty { out = out.filter { $0.app.name.lowercased().contains(q) || ($0.app.bundleID ?? "").lowercased().contains(q) } }
-        }
+        if applySearch { out = searched(out) }
         return out.sorted { ($0.lastSeen ?? .distantPast) > ($1.lastSeen ?? .distantPast) }
+    }
+
+    /// The applications that match the search field, in the order given.
+    func searched(_ list: [ApplicationSummary]) -> [ApplicationSummary] {
+        let q = searchText.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return list }
+        return list.filter { $0.app.name.lowercased().contains(q) || ($0.app.bundleID ?? "").lowercased().contains(q) }
     }
 
     public func rules(for app: AppIdentity) -> [Rule] {
@@ -270,7 +274,7 @@ extension AppModel {
     }
 
     public func recentlyDenied(limit: Int = 3) -> [Connection] {
-        connections.filter(\.isDenied).prefix(limit).map { $0 }
+        Array(connections.lazy.filter(\.isDenied).prefix(limit))
     }
 
     public func mostActive(limit: Int = 3) -> [(app: AppIdentity, rate: Double, share: Double)] {

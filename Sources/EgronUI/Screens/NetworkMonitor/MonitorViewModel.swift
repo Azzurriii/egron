@@ -35,6 +35,8 @@ final class MonitorViewModel {
     /// The order the rows were last shown in and what it was built for. Not observed: `rebuild` reads and writes
     /// it, and must not depend on its own output.
     @ObservationIgnored private var shownOrder = ShownOrder()
+    /// The base domain of each host seen, so grouping by domain does not work it out again for every row each second.
+    @ObservationIgnored private var baseDomains: [String: String] = [:]
 
     init() {
         sortOrder = [KeyPathComparator(\MonitorRow.lastSeen, order: .reverse)]
@@ -153,7 +155,7 @@ final class MonitorViewModel {
         let range = model.monitorRange
         let grouping = model.settings.showLocations || model.monitorGrouping != .countries ? model.monitorGrouping : .apps
         let filters = model.monitorFilter
-        let sortOrder = self.sortOrder + [KeyPathComparator(\MonitorRow.id)]
+        let sortOrder = self.sortOrder
         let term = model.searchText.trimmingCharacters(in: .whitespaces)
         let hold = holdsRowOrder
         let inRange = model.connectionsSince(now.addingTimeInterval(-range.duration))
@@ -167,7 +169,8 @@ final class MonitorViewModel {
         else if visible.isEmpty { reason = .filtered }
         else { reason = nil }
 
-        var built = Self.makeGroups(from: visible, grouping: grouping, sortOrder: sortOrder)
+        if baseDomains.count > 50_000 { baseDomains.removeAll(keepingCapacity: true) }
+        var built = Self.makeGroups(from: visible, grouping: grouping, sortOrder: sortOrder, baseDomains: &baseDomains)
         let basis = ShownOrder.Basis(grouping: grouping, range: range, filters: filters, term: term, sortOrder: sortOrder)
         if hold, shownOrder.basis == basis { built = shownOrder.applied(to: built) }
         shownOrder = ShownOrder(basis: basis, rows: built)
@@ -182,18 +185,24 @@ final class MonitorViewModel {
         return RebuildPass(term: term)
     }
 
-    private static func makeGroups(from list: ArraySlice<Connection>, grouping: ConnectionGrouping, sortOrder: [KeyPathComparator<MonitorRow>]) -> [MonitorRow] {
+    private static func makeGroups(from list: ArraySlice<Connection>, grouping: ConnectionGrouping, sortOrder: [KeyPathComparator<MonitorRow>],
+                                   baseDomains: inout [String: String]) -> [MonitorRow] {
         func key(_ c: Connection) -> String {
             switch grouping {
-            case .apps: c.app.id
-            case .domains: DomainName.baseDomain(of: c.endpoint.displayHost)
-            case .countries: c.endpoint.geo?.countryCode ?? "??"
+            case .apps: return c.app.id
+            case .domains:
+                let host = c.endpoint.displayHost
+                if let known = baseDomains[host] { return known }
+                let base = DomainName.baseDomain(of: host)
+                baseDomains[host] = base
+                return base
+            case .countries: return c.endpoint.geo?.countryCode ?? "??"
             }
         }
         var buckets: [String: [Connection]] = [:]
         for c in list { buckets[key(c), default: []].append(c) }
 
-        return buckets.map { k, cs -> MonitorRow in
+        let groups = buckets.map { k, cs -> MonitorRow in
             let first = cs[0]
             let title: String
             switch grouping {
@@ -203,7 +212,7 @@ final class MonitorViewModel {
             }
             let location = GroupLocation.text(for: cs, groupedByCountry: grouping == .countries)
             let denied = cs.filter(\.isDenied).count
-            let servers = cs.map { serverRow($0, grouping: grouping) }.sorted(using: sortOrder)
+            let servers = MonitorRowOrder.sorted(cs.map { serverRow($0, grouping: grouping) }, using: sortOrder)
             return MonitorRow(
                 id: "\(grouping.rawValue):\(k)", kind: .group, grouping: grouping, title: title, subtitle: nil,
                 app: grouping == .apps ? first.app : nil, countryCode: grouping == .countries ? k : nil,
@@ -211,7 +220,8 @@ final class MonitorViewModel {
                 port: 0, portText: "", sent: cs.reduce(0) { $0 + $1.bytesSent }, received: cs.reduce(0) { $0 + $1.bytesReceived },
                 lastSeen: cs.map(\.lastSeen).max() ?? .distantPast, isLive: cs.contains { $0.isLive }, isIncoming: false,
                 childCount: cs.count, servers: servers, connection: nil)
-        }.sorted(using: sortOrder)
+        }
+        return MonitorRowOrder.sorted(groups, using: sortOrder)
     }
 
     private static func serverRow(_ c: Connection, grouping: ConnectionGrouping) -> MonitorRow {
@@ -226,6 +236,62 @@ final class MonitorViewModel {
     }
 }
 
+/// Sorts rows as the table's sort order says, with the row id as the last word so the order is always the same.
+///
+/// The whole list is sorted again every second, so this avoids what made `sorted(using:)` slow here: it reads each
+/// column into a plain array once and sorts positions by those values, instead of reading key paths and moving
+/// whole rows (which are large) on every comparison. Equal values are settled by comparing ids as plain text, not
+/// by the rules of the user's language.
+nonisolated enum MonitorRowOrder {
+    private typealias Step = (Int, Int) -> ComparisonResult
+
+    static func sorted(_ rows: [MonitorRow], using sortOrder: [KeyPathComparator<MonitorRow>]) -> [MonitorRow] {
+        guard rows.count > 1 else { return rows }
+        let steps = sortOrder.compactMap { step($0, rows) }
+        // A column this does not know: sort as before.
+        guard steps.count == sortOrder.count else { return rows.sorted(using: sortOrder + [KeyPathComparator(\MonitorRow.id)]) }
+        let ids = rows.map(\.id)
+        let order = rows.indices.sorted { i, j in
+            for step in steps {
+                let result = step(i, j)
+                if result != .orderedSame { return result == .orderedAscending }
+            }
+            return ids[i] < ids[j]
+        }
+        return order.map { rows[$0] }
+    }
+
+    private static func step(_ comparator: KeyPathComparator<MonitorRow>, _ rows: [MonitorRow]) -> Step? {
+        let forward = comparator.order == .forward
+        func by<Value: Comparable>(_ value: (MonitorRow) -> Value) -> Step {
+            let values = rows.map(value)
+            return { i, j in
+                let x = values[i], y = values[j]
+                if x == y { return .orderedSame }
+                return (x < y) == forward ? .orderedAscending : .orderedDescending
+            }
+        }
+        // Text sorts the way the Finder sorts names, as the column's own comparator does.
+        func text(_ value: (MonitorRow) -> String) -> Step {
+            let values = rows.map(value)
+            return { i, j in
+                let result = values[i].localizedStandardCompare(values[j])
+                if forward || result == .orderedSame { return result }
+                return result == .orderedAscending ? .orderedDescending : .orderedAscending
+            }
+        }
+        let keyPath = comparator.keyPath
+        if keyPath == \MonitorRow.lastSeen { return by { $0.lastSeen } }
+        if keyPath == \MonitorRow.sent { return by { $0.sent } }
+        if keyPath == \MonitorRow.received { return by { $0.received } }
+        if keyPath == \MonitorRow.port { return by { $0.port } }
+        if keyPath == \MonitorRow.ruleRank { return by { $0.ruleRank } }
+        if keyPath == \MonitorRow.title { return text { $0.title } }
+        if keyPath == \MonitorRow.location { return text { $0.location } }
+        return nil
+    }
+}
+
 private struct ShownOrder {
     struct Basis: Equatable {
         var grouping: ConnectionGrouping
@@ -236,32 +302,40 @@ private struct ShownOrder {
     }
 
     var basis: Basis?
-    private var groups: [String: Int] = [:]
-    private var servers: [String: [String: Int]] = [:]
+    /// The rows as shown. Their positions are worked out only when rows are held, not on every rebuild.
+    private var rows: [MonitorRow] = []
 
     init() {}
 
     init(basis: Basis, rows: [MonitorRow]) {
         self.basis = basis
-        for (i, g) in rows.enumerated() {
-            groups[g.id] = i
-            var positions: [String: Int] = [:]
-            for (j, s) in g.servers.enumerated() { positions[s.id] = j }
-            servers[g.id] = positions
-        }
+        self.rows = rows
     }
 
     func applied(to sorted: [MonitorRow]) -> [MonitorRow] {
-        Self.held(sorted, positions: groups).map { g in
-            guard let positions = servers[g.id] else { return g }
+        let shown = Dictionary(rows.map { ($0.id, $0.servers) }, uniquingKeysWith: { first, _ in first })
+        return Self.held(sorted, positions: Self.positions(of: rows)).map { g in
+            guard let servers = shown[g.id] else { return g }
             var g = g
-            g.servers = Self.held(g.servers, positions: positions)
+            g.servers = Self.held(g.servers, positions: Self.positions(of: servers))
             return g
         }
     }
 
+    private static func positions(of rows: [MonitorRow]) -> [String: Int] {
+        var positions: [String: Int] = [:]
+        positions.reserveCapacity(rows.count)
+        for (i, row) in rows.enumerated() { positions[row.id] = i }
+        return positions
+    }
+
     private static func held(_ rows: [MonitorRow], positions: [String: Int]) -> [MonitorRow] {
-        let known = rows.filter { positions[$0.id] != nil }.sorted { positions[$0.id]! < positions[$1.id]! }
-        return known + rows.filter { positions[$0.id] == nil }
+        var known: [(position: Int, index: Int)] = []
+        var added: [Int] = []
+        for i in rows.indices {
+            if let position = positions[rows[i].id] { known.append((position, i)) } else { added.append(i) }
+        }
+        known.sort { $0.position < $1.position }
+        return known.map { rows[$0.index] } + added.map { rows[$0] }
     }
 }

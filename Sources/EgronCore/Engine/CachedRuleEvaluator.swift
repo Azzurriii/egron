@@ -44,4 +44,10 @@ public final class CachedRuleEvaluator: RuleEvaluating, @unchecked Sendable {
     public func evaluate(_ flow: FlowDescriptor, configuration: FilterConfiguration, now: Date) -> Verdict {
         engine(for: configuration).evaluate(flow, now: now)
     }
+
+    /// Looks the engine up once: the fingerprint hashes every rule, too much to repeat for each of thousands of flows.
+    public func evaluate(_ flows: [FlowDescriptor], configuration: FilterConfiguration, now: Date) -> [Verdict] {
+        let engine = engine(for: configuration)
+        return flows.map { engine.evaluate($0, now: now) }
+    }
 }
