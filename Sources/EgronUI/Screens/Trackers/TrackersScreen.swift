@@ -20,7 +20,6 @@ struct TrackersScreen: View {
     @State private var appColumns = TableColumnCustomization<AppTrackers>()
     @State private var companyColumns = TableColumnCustomization<CompanyTrackers>()
     /// Columns this screen hid for lack of room, so it brings back only those and never one the user hid.
-    @State private var squeezedColumns: Set<String> = []
 
     var body: some View {
         let report = model.trackerReport(range: range)
@@ -49,7 +48,6 @@ struct TrackersScreen: View {
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
-                    .onWidthChange(adaptColumns)
                     .overlay {
                         if (grouping == .apps ? apps.isEmpty : companies.isEmpty) { ContentUnavailableView.search(text: model.searchText) }
                     }
@@ -121,32 +119,10 @@ struct TrackersScreen: View {
 
     /// Narrow windows drop the long text columns first, so the numbers and the switch are never clipped. A column
     /// shows while the table is wide enough for every column's minimum width plus its cell padding.
-    private func adaptColumns(to width: CGFloat) {
-        typealias W = ColumnWidth
-        let app = [W.block, W.application, W.count, W.connections, W.count, W.lastSeen]
-        fit("companies", in: &appColumns, key: "app.companies", room: width >= W.fit(app + [W.list]))
-        fit("lastSeen", in: &appColumns, key: "app.lastSeen", room: width >= W.fit(app))
-        let company = [W.company, W.apps, W.connections, W.count, W.lastSeen]
-        fit("trackers", in: &companyColumns, key: "company.trackers", room: width >= W.fit(company + [W.list]))
-        fit("lastSeen", in: &companyColumns, key: "company.lastSeen", room: width >= W.fit(company))
-    }
-
-    private func fit<Row>(_ id: String, in columns: inout TableColumnCustomization<Row>, key: String, room: Bool) {
-        if room {
-            if squeezedColumns.remove(key) != nil { columns[visibility: id] = .automatic }
-        } else if columns[visibility: id] != .hidden {
-            columns[visibility: id] = .hidden
-            squeezedColumns.insert(key)
-        }
-    }
-
-    /// Minimum column widths, shared by the columns and the thresholds above.
+    /// Minimum column widths.
     private enum ColumnWidth {
         static let block: CGFloat = 48, application: CGFloat = 130, company: CGFloat = 120, list: CGFloat = 100
         static let count: CGFloat = 56, apps: CGFloat = 44, connections: CGFloat = 76, lastSeen: CGFloat = 70
-        /// Cell padding and separator per column (NSTableView's intercell spacing).
-        static let gap: CGFloat = 17
-        static func fit(_ columns: [CGFloat]) -> CGFloat { columns.reduce(0, +) + gap * CGFloat(columns.count) }
     }
 
     private func appTable(_ rows: [AppTrackers]) -> some View {

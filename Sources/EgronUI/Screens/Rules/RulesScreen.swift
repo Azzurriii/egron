@@ -13,7 +13,6 @@ struct RulesScreen: View {
     @State var selection: Set<UUID> = []
     @State var columns = TableColumnCustomization<RuleRow>()
     @State var showInspector = true
-    @State var autoHiddenColumns: Set<String> = []
     @State var showTidyUp = false
     @State var pendingDelete: DeleteRequest?
     @State var groupPrompt: GroupPrompt?

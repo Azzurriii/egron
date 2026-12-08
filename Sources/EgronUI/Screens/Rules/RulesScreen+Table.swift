@@ -114,25 +114,8 @@ extension RulesScreen {
             edit(selection)
             return .handled
         }
-        .onWidthChange { adaptColumns(to: $0) }
         .overlay {
             if rows.isEmpty { emptyState(allCount: allCount) }
-        }
-    }
-
-    /// Drops the less important columns as the table gets narrower (window at its minimum size, inspector open) and
-    /// brings back the ones dropped here when it widens. Columns the user hid themselves stay hidden.
-    func adaptColumns(to width: CGFloat) {
-        let tiers: [(id: String, minWidth: CGFloat)] = [("group", 680), ("lastMatch", 680), ("direction", 520), ("matches", 520), ("port", 440)]
-        for (id, minWidth) in tiers {
-            if width < minWidth {
-                if columns[visibility: id] != .hidden {
-                    columns[visibility: id] = .hidden
-                    autoHiddenColumns.insert(id)
-                }
-            } else if autoHiddenColumns.remove(id) != nil {
-                columns[visibility: id] = .automatic
-            }
         }
     }
 
