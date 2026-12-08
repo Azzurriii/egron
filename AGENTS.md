@@ -14,6 +14,10 @@ In order of priority:
 4. **Simplicity.** The smallest change that solves the problem. No speculative abstraction, no wrappers around things that already work.
 5. **Native first.** Use SwiftUI and AppKit components through their own properties and modifiers (`Table`, `List`, `Form`, `.inspector`, `.searchable`, `Toggle`, segmented `Picker`). Do not subclass, swizzle, introspect or override framework internals to restyle them. If a native control cannot do it, rethink the design.
 
+## Contributions
+
+If you are preparing a pull request for someone other than the maintainer, follow the pull request notes in `CONTRIBUTING.md`: fully resolve the linked issue instead of touching several halfway, keep one topic per pull request, and do not split one feature into a chain of dependent pull requests.
+
 ## Commands
 
 ```bash

@@ -8,6 +8,8 @@
 
 ## Checklist
 
+- [ ] It fully resolves the linked issue and works on its own
+- [ ] I understand the change and can answer questions about it
 - [ ] `swift build` finishes with no warnings
 - [ ] `swift test` passes
 - [ ] Rule precedence changes update `docs/RULES.md` and `RuleEngineTests` together

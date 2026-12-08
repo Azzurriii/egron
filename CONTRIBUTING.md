@@ -47,6 +47,15 @@ Without the extension, Egron observes connections through the system's `nettop` 
 
 ## Pull requests
 
+Egron is a small project and contributions of any size are welcome. A few things keep review manageable:
+
+- **Finish what you start.** A pull request should fully resolve the issue it links. Touching several issues halfway is harder to review than solving one completely.
+- **One topic per pull request.** Avoid bundling unrelated features into one large change, or splitting one feature into a chain of pull requests that only work together.
+- **Talk first for big ideas.** For a new feature or a larger change, open an issue or comment on the existing one so we can agree on the approach before you put in the work.
+- **Stay around for review.** AI tools are fine, as long as you understand the change and can answer questions about it.
+
+### Quality bar
+
 - Keep changes focused, and add or update tests for behavior changes.
 - `swift build` must finish with no warnings, and `swift test` must pass.
 - User visible text never uses an em dash, an en dash, a middle dot or a bullet. See the text rules in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
