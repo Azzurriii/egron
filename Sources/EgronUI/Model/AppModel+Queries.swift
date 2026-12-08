@@ -6,7 +6,19 @@ extension AppModel {
 
     public func connectionsInRange(_ range: TrafficRange, applySearch: Bool = false, now: Date = Date()) -> [Connection] {
         let base = connectionsSince(now.addingTimeInterval(-range.duration))
-        return applySearch ? base.filter(matchesSearch) : Array(base)
+        guard applySearch else { return Array(base) }
+        let query = currentConnectionQuery()
+        let showLocations = settings.showLocations
+        return base.filter { query.matches($0, showLocations: showLocations) }
+    }
+
+    /// The parser runs only when the trimmed search text changes, not once per connection.
+    func currentConnectionQuery() -> ConnectionQuery {
+        let text = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let cached = connectionQueryCache, cached.text == text { return cached.query }
+        let query = ConnectionQuery.parse(text)
+        connectionQueryCache = (text, query)
+        return query
     }
 
     public func connectionsSince(_ date: Date) -> ArraySlice<Connection> {
@@ -22,12 +34,7 @@ extension AppModel {
     public var filteredConnections: [Connection] { connectionsInRange(monitorRange, applySearch: true) }
 
     public func matchesSearch(_ c: Connection) -> Bool {
-        let q = searchText.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return true }
-        var hay = [c.app.name, c.endpoint.host ?? "", c.endpoint.ip, String(c.endpoint.port), c.endpoint.transport.title,
-                   PortServices.name(for: c.endpoint.port) ?? ""]
-        if settings.showLocations { hay += [c.endpoint.geo?.city ?? "", c.endpoint.geo?.country ?? "", c.endpoint.geo?.countryCode ?? ""] }
-        return hay.contains { $0.lowercased().contains(q) }
+        currentConnectionQuery().matches(c, showLocations: settings.showLocations)
     }
 
     public func connectionGroups(by grouping: ConnectionGrouping, range: TrafficRange? = nil, applySearch: Bool = true) -> [ConnectionGroup] {

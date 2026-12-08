@@ -130,6 +130,7 @@ public final class AppModel {
     @ObservationIgnored var flowChanges = FlowChanges()
     @ObservationIgnored var analysisRevision = 0
     @ObservationIgnored var analysisCache = AnalysisCache()
+    @ObservationIgnored var connectionQueryCache: (text: String, query: ConnectionQuery)?
     @ObservationIgnored var dataVersion = 0
     @ObservationIgnored var trafficCache = TrafficCache()
     @ObservationIgnored var trackerCache = TrackerReportCache()

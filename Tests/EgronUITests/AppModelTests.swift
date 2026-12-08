@@ -79,6 +79,47 @@ struct NoLoginItem: LoginItemControlling {
         #expect(m.filteredConnections.isEmpty)
     }
 
+    @Test func structuredSearchFiltersConnections() {
+        let m = T.model()
+        m.monitorRange = .h24
+
+        func hosts(_ query: String) -> Set<String> {
+            m.searchText = query
+            return Set(m.filteredConnections.compactMap(\.endpoint.host))
+        }
+
+        #expect(hosts("app:Slack country:US") == ["wss.chat.example", "files.chat.example"])
+        #expect(hosts("host:wss.chat.example") == ["wss.chat.example"])
+        #expect(hosts("ip:203.0.113.0/24") == ["wss.chat.example", "files.chat.example", "www.site.example", "ads.tracker.example"])
+        #expect(hosts("port:443 proto:tcp") == ["wss.chat.example", "files.chat.example", "www.site.example", "ads.tracker.example"])
+        #expect(hosts("country:Germany city:\"Frankfurt\"") == ["www.site.example"])
+        #expect(hosts("verdict:deny city:Dublin") == ["ads.tracker.example"])
+        #expect(hosts("-app:Browser") == ["wss.chat.example", "files.chat.example"])
+        #expect(hosts("app:Browser -verdict:deny") == ["www.site.example"])
+        #expect(hosts("dir:out").count == 4)
+        #expect(hosts("dir:in").isEmpty)
+        #expect(hosts("unknown:frankfurt").isEmpty)
+    }
+
+    @Test func monitorViewModelUsesStructuredSearch() {
+        let m = T.model()
+        m.monitorRange = .h24
+        m.searchText = "app:Browser -verdict:deny"
+        let vm = MonitorViewModel()
+        vm.start(model: m)
+        defer { vm.stop() }
+
+        #expect(vm.groups.count == 1)
+        #expect(vm.groups[0].title == "Browser")
+        #expect(vm.groups[0].servers.map(\.title) == ["www.site.example"])
+
+        m.searchText = "app:Slack host:files.chat.example"
+        vm.refresh()
+        #expect(vm.groups.count == 1)
+        #expect(vm.groups[0].title == "Slack")
+        #expect(vm.groups[0].servers.map(\.title) == ["files.chat.example"])
+    }
+
     @Test func trafficSamplesFeedLedgerAndRates() {
         let m = T.model()
         m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 4000, bytesOut: 100))
