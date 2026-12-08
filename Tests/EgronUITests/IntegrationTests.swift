@@ -370,6 +370,20 @@ private final class Counter: @unchecked Sendable {
         #expect(RuleDraft(rule: Rule(action: .allow, condition: RuleCondition(), lifetime: .untilLogout, groupID: UUID())).lifetime == .untilLogout)
     }
 
+    @Test func lifetimeColumnSortsSoonestToEndFirst() throws {
+        let m = try evaluatingModel()
+        let g = try #require(m.groups.first)
+        let now = Date()
+        let lifetimes: [RuleLifetime] = [.forever, .untilRestart, .until(now.addingTimeInterval(86_400)), .untilLogout,
+                                         .until(now.addingTimeInterval(300)), .untilQuit]
+        for (i, l) in lifetimes.enumerated() {
+            let app: AppMatcher = l == .untilQuit ? .app(T.slack.ref()) : .any
+            m.addRule(Rule(action: .allow, condition: RuleCondition(app: app, server: .host("h\(i).example")), lifetime: l, groupID: g.id))
+        }
+        let sorted = m.ruleRows(suggestions: [:]).sorted { $0.lifetimeSort < $1.lifetimeSort }.map(\.rule.lifetime)
+        #expect(sorted == [.until(now.addingTimeInterval(300)), .until(now.addingTimeInterval(86_400)), .untilQuit, .untilLogout, .untilRestart, .forever])
+    }
+
     @Test func timeLeftCountsWholeMinutes() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(RuleText.timeLeft(until: now, now: now) == "Expired")
