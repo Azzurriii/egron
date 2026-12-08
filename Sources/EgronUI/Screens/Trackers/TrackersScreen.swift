@@ -252,9 +252,7 @@ struct TrackerBlockSwitch: View {
     var body: some View {
         let state = model.trackerBlocking(for: app)
         Toggle("Block this app’s trackers", isOn: Binding(get: { state.isOn }, set: { model.setTrackersBlocked($0, for: app) }))
-            .toggleStyle(.switch)
-            .controlSize(labelsHidden ? .small : .regular)
-            .modifier(HiddenLabel(hidden: labelsHidden))
+            .modifier(TableCellToggle(inTable: labelsHidden))
             .disabled(state.blockable == 0)
             .help(help(state))
     }
@@ -267,10 +265,12 @@ struct TrackerBlockSwitch: View {
     }
 }
 
-private struct HiddenLabel: ViewModifier {
-    let hidden: Bool
+/// A switch inside a Table cell makes SwiftUI abort (AttributeGraph precondition) when the table resizes on
+/// macOS 27, so table cells use a checkbox.
+private struct TableCellToggle: ViewModifier {
+    let inTable: Bool
     func body(content: Content) -> some View {
-        if hidden { content.labelsHidden() } else { content }
+        if inTable { content.labelsHidden().toggleStyle(.checkbox) } else { content.toggleStyle(.switch) }
     }
 }
 

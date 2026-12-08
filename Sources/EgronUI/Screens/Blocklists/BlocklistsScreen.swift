@@ -98,7 +98,7 @@ struct BlocklistsScreen: View {
         Table(lists, selection: selection, sortOrder: $sortOrder) {
             TableColumn("On") { list in
                 Toggle("Enable \(list.name)", isOn: model.blocklistEnabledBinding(list.id))
-                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    .labelsHidden().toggleStyle(.checkbox)
             }
             .width(44)
 

@@ -16,7 +16,7 @@ extension RulesScreen {
         Table(of: RuleRow.self, selection: $selection, sortOrder: $sortOrder, columnCustomization: $columns) {
             TableColumn("On", value: \.enabledSort) { row in
                 Toggle("Enabled", isOn: Binding(get: { row.rule.isEnabled }, set: { model.setRuleEnabled(row.id, $0) }))
-                    .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                    .labelsHidden().toggleStyle(.checkbox)
                     .help(row.rule.isEnabled ? "Turn this rule off" : "Turn this rule on")
             }
             .width(36)
