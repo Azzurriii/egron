@@ -11,8 +11,6 @@ struct MapScreen: View {
     @AppStorage("map.cityPromptDismissed") private var cityPromptDismissed = false
     @AppStorage("map.style") private var style: MapStyleChoice = .standard
     @AppStorage("map.connectionsPanel") private var showConnections = true
-    @AppStorage("map.connectionsHeight") private var connectionsHeight: Double = 240
-    @State private var resizeStart: Double?
     @State private var appID: String?
     @State private var geometryCache = MapGeometryCache()
 
@@ -64,53 +62,14 @@ struct MapScreen: View {
             EmptyState("No locations yet", systemImage: "globe.americas",
                        message: "Destinations appear on the map once connections with a known location are seen in \(range.title.lowercased()).")
         } else {
-            GeometryReader { geo in
-                let height = clampedConnectionsHeight(in: geo.size.height)
-                VStack(spacing: 0) {
-                    mapCard(aggregate: aggregate, selection: selection)
-                        .frame(maxHeight: .infinity)
-                    if showConnections {
-                        resizeHandle(total: geo.size.height)
-                    } else {
-                        Spacer().frame(height: Theme.Spacing.m)
-                    }
-                    MapConnectionsCard(placeName: placeName(selection, aggregate: aggregate), rows: rows, selection: selection,
-                                       onShowInMonitor: showInMonitor, isExpanded: $showConnections)
-                        .frame(height: showConnections ? height : nil)
-                }
+            MapSplit(showConnections: showConnections) {
+                mapCard(aggregate: aggregate, selection: selection)
+            } connections: {
+                MapConnectionsCard(placeName: placeName(selection, aggregate: aggregate), rows: rows, selection: selection,
+                                   onShowInMonitor: showInMonitor, isExpanded: $showConnections)
             }
             .padding(Theme.Spacing.screen)
         }
-    }
-
-    private static let minMapHeight: Double = 240
-    private static let minConnectionsHeight: Double = 150
-
-    /// The connections card keeps its height unless the window is too short, where the map keeps its minimum.
-    private func clampedConnectionsHeight(in total: CGFloat) -> CGFloat {
-        let available = Double(total) - Self.minMapHeight - Double(Theme.Spacing.m)
-        return CGFloat(max(Self.minConnectionsHeight, min(connectionsHeight, available)))
-    }
-
-    /// The gap between the cards; drag it to share the height between them.
-    private func resizeHandle(total: CGFloat) -> some View {
-        Capsule()
-            .fill(Color.secondary.opacity(resizeStart == nil ? 0.35 : 0.7))
-            .frame(width: 36, height: 4)
-            .frame(maxWidth: .infinity)
-            .frame(height: Theme.Spacing.m)
-            .contentShape(Rectangle())
-            .pointerStyle(.rowResize)
-            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                .onChanged { value in
-                    let start = resizeStart ?? Double(clampedConnectionsHeight(in: total))
-                    resizeStart = start
-                    let maximum = Double(total) - Self.minMapHeight - Double(Theme.Spacing.m)
-                    connectionsHeight = min(max(start - value.translation.height, Self.minConnectionsHeight), max(maximum, Self.minConnectionsHeight))
-                }
-                .onEnded { _ in resizeStart = nil })
-            .help("Drag to resize the connections panel")
-            .accessibilityHidden(true)
     }
 
     private func mapCard(aggregate: MapAggregate, selection: MapSelection) -> some View {
@@ -305,6 +264,62 @@ private struct LegendLabelStyle: LabelStyle {
             configuration.icon.font(.system(size: 7)).foregroundStyle(Theme.accent)
             configuration.title.foregroundStyle(.secondary)
         }
+    }
+}
+
+
+/// The map above the connections panel, with a handle between them to share the height. Only this view
+/// reads the saved height, so a drag lays these two out again without working out the whole screen each time.
+private struct MapSplit<MapCard: View, Connections: View>: View {
+    let showConnections: Bool
+    @ViewBuilder let map: MapCard
+    @ViewBuilder let connections: Connections
+    @AppStorage("map.connectionsHeight") private var connectionsHeight: Double = 240
+    @State private var resizeStart: Double?
+
+    var body: some View {
+        GeometryReader { geo in
+            let height = clampedConnectionsHeight(in: geo.size.height)
+            VStack(spacing: 0) {
+                map.frame(maxHeight: .infinity)
+                if showConnections {
+                    resizeHandle(total: geo.size.height)
+                } else {
+                    Spacer().frame(height: Theme.Spacing.m)
+                }
+                connections.frame(height: showConnections ? height : nil)
+            }
+        }
+    }
+
+    private static var minMapHeight: Double { 240 }
+    private static var minConnectionsHeight: Double { 150 }
+
+    /// The connections card keeps its height unless the window is too short, where the map keeps its minimum.
+    private func clampedConnectionsHeight(in total: CGFloat) -> CGFloat {
+        let available = Double(total) - Self.minMapHeight - Double(Theme.Spacing.m)
+        return CGFloat(max(Self.minConnectionsHeight, min(connectionsHeight, available)))
+    }
+
+    /// The gap between the cards; drag it to share the height between them.
+    private func resizeHandle(total: CGFloat) -> some View {
+        Capsule()
+            .fill(Color.secondary.opacity(resizeStart == nil ? 0.35 : 0.7))
+            .frame(width: 36, height: 4)
+            .frame(maxWidth: .infinity)
+            .frame(height: Theme.Spacing.m)
+            .contentShape(Rectangle())
+            .pointerStyle(.rowResize)
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { value in
+                    let start = resizeStart ?? Double(clampedConnectionsHeight(in: total))
+                    resizeStart = start
+                    let maximum = Double(total) - Self.minMapHeight - Double(Theme.Spacing.m)
+                    connectionsHeight = min(max(start - value.translation.height, Self.minConnectionsHeight), max(maximum, Self.minConnectionsHeight))
+                }
+                .onEnded { _ in resizeStart = nil })
+            .help("Drag to resize the connections panel")
+            .accessibilityHidden(true)
     }
 }
 
