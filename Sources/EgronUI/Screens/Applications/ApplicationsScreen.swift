@@ -13,7 +13,7 @@ struct ApplicationsScreen: View {
 
     var body: some View {
         let all = model.applications()
-        let visible = model.applications(applySearch: true)
+        let visible = model.searched(all)
         let rows = makeRows(from: visible).filter { filter.includes($0) }.sorted(using: sortOrder)
         let selected = all.first { $0.id == selection }
         let appsByID = Dictionary(all.map { ($0.id, $0.app) }, uniquingKeysWith: { first, _ in first })

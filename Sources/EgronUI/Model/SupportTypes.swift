@@ -157,9 +157,15 @@ struct TrafficCache {
 
 /// The location column of a group of connections: one city when they all share it, else the country, else a count.
 nonisolated enum GroupLocation {
+    /// What `GeoLocation.id` tells apart, without building that string for every connection.
+    private struct CityKey: Hashable {
+        var countryCode: String, region: String?, city: String
+        init(_ geo: GeoLocation) { countryCode = geo.countryCode; region = geo.region; city = geo.city }
+    }
+
     static func text(for connections: [Connection], groupedByCountry: Bool) -> String {
         let geos = connections.compactMap(\.endpoint.geo)
-        let cities = Set(geos.filter(\.hasCity).map(\.id))
+        let cities = Set(geos.lazy.filter(\.hasCity).map(CityKey.init))
         if groupedByCountry {
             let n = connections.count
             var text = "\(n) \(n == 1 ? "server" : "servers")"
@@ -170,7 +176,7 @@ nonisolated enum GroupLocation {
         if countries.count > 1 { return "\(countries.count) countries" }
         guard let first = geos.first else { return "Unknown" }
         if first.isLocal { return "Local network" }
-        if cities.count == 1, geos.count == connections.count, geos.allSatisfy({ $0.id == first.id }) { return first.shortName }
+        if cities.count == 1, geos.count == connections.count, geos.allSatisfy({ CityKey($0) == CityKey(first) }) { return first.shortName }
         return first.country
     }
 }

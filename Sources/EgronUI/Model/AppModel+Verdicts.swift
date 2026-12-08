@@ -52,8 +52,9 @@ extension AppModel {
         }
         guard !snapshot.isEmpty else { return }
         let changes = await Task.detached(priority: .utility) { () -> [(id: String, old: Verdict, new: Verdict)] in
-            snapshot.compactMap { item in
-                var v = evaluator.evaluate(item.request, configuration: configuration, now: now)
+            let verdicts = evaluator.evaluate(snapshot.map(\.request), configuration: configuration, now: now)
+            return zip(snapshot, verdicts).compactMap { item, verdict in
+                var v = verdict
                 if v.source == .filterDisabled || v.source == .paused { return nil }
                 if v.action == .ask {
                     // A record is never "undecided": keep its action, drop attribution to a rule that no longer applies.

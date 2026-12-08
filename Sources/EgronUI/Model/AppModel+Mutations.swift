@@ -646,6 +646,7 @@ extension AppModel {
     public func clearHistory() {
         flows.removeAll(); dirtyFlowIDs.removeAll(); flowChanges = FlowChanges(); connections = []
         ledger.removeAll()
+        pendingRuleMatches.removeAll(); pendingBlocklistMatches.removeAll()
         for i in blocklists.indices { blocklists[i].blockedToday = 0; dirtyBlocklistIDs.insert(blocklists[i].id) }
         for i in rules.indices { rules[i].matchCount = 0; rules[i].lastMatchedAt = nil; dirtyRuleIDs.insert(rules[i].id) }
         selectedConnectionID = nil

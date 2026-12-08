@@ -95,7 +95,6 @@ public struct LiveDot: View {
     let isLive: Bool
     let color: Color
     let size: CGFloat
-    @State private var pulse = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let pulses: Bool
@@ -107,16 +106,25 @@ public struct LiveDot: View {
 
     public var body: some View {
         ZStack {
-            if isLive && pulses && !reduceMotion {
-                Circle().fill(color.opacity(0.5)).frame(width: size, height: size)
-                    .scaleEffect(pulse ? 2.4 : 1).opacity(pulse ? 0 : 0.8)
-                    .animation(.easeOut(duration: 1.6).repeatForever(autoreverses: false), value: pulse)
-            }
+            if isLive && pulses && !reduceMotion { PulseRing(color: color, size: size) }
             Circle().fill(isLive ? color : Color.secondary.opacity(0.5)).frame(width: size, height: size)
         }
         .frame(width: size, height: size)
-        .onAppear { pulse = true }
         .accessibilityHidden(true)
+    }
+
+    /// Starts pulsing when it appears, which is also when the dot goes live after the view was already on screen.
+    private struct PulseRing: View {
+        let color: Color
+        let size: CGFloat
+        @State private var pulse = false
+
+        var body: some View {
+            Circle().fill(color.opacity(0.5)).frame(width: size, height: size)
+                .scaleEffect(pulse ? 2.4 : 1).opacity(pulse ? 0 : 0.8)
+                .animation(.easeOut(duration: 1.6).repeatForever(autoreverses: false), value: pulse)
+                .onAppear { pulse = true }
+        }
     }
 }
 
