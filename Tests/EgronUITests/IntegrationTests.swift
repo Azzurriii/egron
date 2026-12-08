@@ -341,6 +341,42 @@ private final class Counter: @unchecked Sendable {
         #expect(m.rules.count == 2 && m.pendingAlerts.isEmpty)
     }
 
+    @Test func answeringAllAlertsForAWhileSharesOneTimedRule() async throws {
+        let m = try evaluatingModel(backend: RecordingBackend(), alertQueue: AlertQueue())
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        m.clock = { now }
+        m.enqueueAlert(PendingAlert(app: T.slack, endpoint: Endpoint(host: "a.chat.example", ip: "203.0.113.1", port: 443, transport: .tcp)))
+        m.enqueueAlert(PendingAlert(app: T.slack, endpoint: Endpoint(host: "b.chat.example", ip: "203.0.113.2", port: 443, transport: .tcp)))
+        await m.resolveAllAlerts(decision: AlertDecision(action: .allow, serverScope: .domain, remember: .fifteenMinutes))
+        #expect(m.rules.map(\.lifetime) == [.until(now.addingTimeInterval(900))])
+    }
+
+    @Test func ruleEditorOffersTheSameLifetimes() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var draft = RuleDraft(rule: Rule(action: .allow, condition: RuleCondition(server: .host("a.example")), groupID: UUID()), now: now)
+        func built() -> RuleLifetime? { if case .success(let r) = draft.build(now: now) { r.lifetime } else { nil } }
+        for d in RuleLifetime.presetDurations {
+            draft.lifetime = .duration(d)
+            #expect(built() == .until(now.addingTimeInterval(d)))
+            #expect(draft.lifetimePhrase == "for " + RuleLifetime.durationTitle(d).lowercased())
+        }
+        draft.lifetime = .untilLogout
+        #expect(built() == .untilLogout && draft.lifetimePhrase == nil)
+        draft.lifetime = .untilRestart
+        #expect(built() == .untilRestart)
+        // Until Quit needs one app.
+        draft.lifetime = .untilQuit
+        #expect(built() == nil)
+        #expect(RuleDraft(rule: Rule(action: .allow, condition: RuleCondition(), lifetime: .untilLogout, groupID: UUID())).lifetime == .untilLogout)
+    }
+
+    @Test func timeLeftCountsWholeMinutes() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(RuleText.timeLeft(until: now, now: now) == "Expired")
+        #expect(RuleText.timeLeft(until: now.addingTimeInterval(30), now: now) == RuleText.timeLeft(until: now.addingTimeInterval(60), now: now))
+        #expect(RuleText.timeLeft(until: now.addingTimeInterval(3900), now: now).hasSuffix(" left"))
+    }
+
     @Test func withAlertsOffHeldConnectionsAreLetThroughInsteadOfWaiting() async throws {
         let backend = RecordingBackend()
         let queue = AlertQueue()

@@ -43,6 +43,7 @@ enum Composition {
             Task { await observer.setReverseDNS(settings.resolveHostNames) }
         }
         removeUntilQuitRulesWhenAppsQuit(model: model)
+        removeUntilLogoutRulesWhenTheSessionEnds(model: model)
         return Parts(model: model, observer: observer)
     }
 
@@ -57,6 +58,15 @@ enum Composition {
             MainActor.assumeIsolated {
                 for id in ids { model?.appDidQuit(appID: id) }
             }
+        }
+    }
+
+    /// Posted when the user logs out, restarts or shuts down.
+    private static func removeUntilLogoutRulesWhenTheSessionEnds(model: AppModel) {
+        _ = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main
+        ) { [weak model] _ in
+            MainActor.assumeIsolated { model?.sessionWillEnd() }
         }
     }
 

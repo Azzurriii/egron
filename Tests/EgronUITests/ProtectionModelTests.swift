@@ -87,6 +87,54 @@ private enum Tool {
         #expect(try await !relaunch(savedBoot: boot.addingTimeInterval(-300), boot: boot).kept)
     }
 
+    // MARK: - Until Logout rules
+
+    /// Saves an "until logout" rule in login session `savedSession`, then relaunches in `session` on the same boot,
+    /// or on a later one when `rebooted`.
+    private func relaunch(savedSession: String?, session: String?, rebooted: Bool = false) async throws -> (kept: Bool, saved: String?) {
+        let boot = Date().addingTimeInterval(-3600)
+        let store = try Store(location: .memory)
+        let first = try model(store)
+        let group = try #require(first.groups.first)
+        let rule = try #require(first.addRule(Rule(action: .allow, condition: RuleCondition(), lifetime: .untilLogout, groupID: group.id)))
+        await first.flushPersistence()
+        try await store.setSetting(StoreKey.bootTime, String(Int(boot.timeIntervalSince1970) - (rebooted ? 86_400 : 0)))
+        if let savedSession { try await store.setSetting(StoreKey.loginSession, savedSession) }
+        let again = AppModel(store: store)
+        again.systemBoot = { boot }
+        again.loginSession = { session }
+        await again.load()
+        await again.flushPersistence()
+        return (again.rule(id: rule.id) != nil, try await store.setting(StoreKey.loginSession))
+    }
+
+    @Test func untilLogoutRulesLastTheLoginSession() async throws {
+        let same = try await relaunch(savedSession: "100020", session: "100020")
+        #expect(same.kept && same.saved == "100020")
+        // Unknown now: nothing to compare, so the rule stays and the saved session is not replaced.
+        let unknown = try await relaunch(savedSession: "100020", session: nil)
+        #expect(unknown.kept && unknown.saved == "100020")
+        // The first launch of this version has none saved yet.
+        let upgraded = try await relaunch(savedSession: nil, session: "100020")
+        #expect(upgraded.kept && upgraded.saved == "100020")
+    }
+
+    @Test func untilLogoutRulesEndWithANewLoginOrARestart() async throws {
+        let next = try await relaunch(savedSession: "100020", session: "100031")
+        #expect(!next.kept && next.saved == "100031")
+        // Session identifiers can repeat after a restart.
+        #expect(try await !relaunch(savedSession: "100020", session: "100020", rebooted: true).kept)
+    }
+
+    @Test func untilLogoutRulesEndWhenTheSessionEnds() throws {
+        let m = try model()
+        let group = try #require(m.groups.first)
+        let logout = try #require(m.addRule(Rule(action: .allow, condition: RuleCondition(server: .host("a.example")), lifetime: .untilLogout, groupID: group.id)))
+        let restart = try #require(m.addRule(Rule(action: .allow, condition: RuleCondition(server: .host("b.example")), lifetime: .untilRestart, groupID: group.id)))
+        m.sessionWillEnd()
+        #expect(m.rule(id: logout.id) == nil && m.rule(id: restart.id) != nil)
+    }
+
     // MARK: - What Was Blocked
 
     @Test func recentlyBlockedListsOnlyDeniedConnectionsFromTheWindow() throws {

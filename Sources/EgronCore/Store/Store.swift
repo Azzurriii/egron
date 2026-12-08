@@ -20,6 +20,8 @@ public enum StoreKey {
     /// Start of the local day that `Blocklist.blockedToday` counts (seconds since 1970), so the counters reset at midnight.
     public static let blockedTodayStart = "blockedTodayStart"
     public static let bootTime = "bootTime"
+    /// `LoginSession.id()` as of the last launch, so "Until Logout" rules end once the user has logged out.
+    public static let loginSession = "loginSession"
     /// Set once the built-in Apple Services group was created or offered, so an existing user is asked only once.
     public static let appleServicesOffered = "appleServicesOffered"
     /// The current `FilterPause` as JSON, absent when not paused.

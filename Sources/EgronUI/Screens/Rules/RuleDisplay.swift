@@ -84,6 +84,16 @@ extension RuleSuggestionKind {
 }
 
 enum RuleText {
+    /// "1 hr, 5 min left" until `end`, rounded up to the minute.
+    static func timeLeft(until end: Date, now: Date) -> String {
+        let seconds = end.timeIntervalSince(now)
+        guard seconds > 0 else { return "Expired" }
+        let minutes = (seconds / 60).rounded(.up)
+        let text = Duration.seconds(minutes * 60).formatted(.units(allowed: [.weeks, .days, .hours, .minutes], width: .abbreviated,
+                                                                      maximumUnitCount: 2))
+        return text + " left"
+    }
+
     static func appName(_ matcher: AppMatcher, appGroups: [AppGroup]) -> String {
         switch matcher {
         case .any: "Any app"
@@ -160,8 +170,25 @@ enum RuleSentence {
         case .untilQuit:
             if case .app(let ref) = app { return "until \(ref.name) quits" }
             return "until the app quits"
+        case .untilLogout: return "until you log out"
         case .untilRestart: return "until the next restart"
         case .until(let d): return "until " + d.formatted(date: .abbreviated, time: .shortened)
+        }
+    }
+}
+
+/// A rule's lifetime; a time limit shows the time left, updated every minute.
+struct LifetimeText: View {
+    let lifetime: RuleLifetime
+
+    var body: some View {
+        if case .until(let end) = lifetime {
+            TimelineView(.everyMinute) { context in
+                Text(RuleText.timeLeft(until: end, now: context.date))
+            }
+            .help(lifetime.title)
+        } else {
+            Text(lifetime.title)
         }
     }
 }

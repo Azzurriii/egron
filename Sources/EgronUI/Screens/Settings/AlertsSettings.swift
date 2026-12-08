@@ -14,9 +14,7 @@ struct AlertsSettings: View {
                 Picker("Allow and Deny apply to", selection: model.setting(\.defaultAlertScope)) {
                     ForEach(AlertDecision.ServerScope.allCases, id: \.self) { Text(Self.title($0)).tag($0) }
                 }
-                Picker("Allow and Deny are remembered", selection: rememberBinding) {
-                    ForEach([AlertDecision.Remember.untilQuit, .forever], id: \.self) { Text($0.title).tag($0) }
-                }
+                Picker("Allow and Deny are remembered", selection: rememberBinding) { RememberChoices(includeOnce: false) }
             }
         }
         .formStyle(.grouped)

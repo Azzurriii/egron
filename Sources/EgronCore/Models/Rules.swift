@@ -231,8 +231,23 @@ extension RuleCondition {
 public enum RuleLifetime: Sendable, Hashable, Codable {
     case forever
     case untilQuit
+    /// Ends with the user's login session: at logout while Egron runs, otherwise when Egron next starts in a new session.
+    case untilLogout
     case untilRestart
     case until(Date)
+
+    /// The time limits offered when answering an alert or editing a rule.
+    public static let presetDurations: [TimeInterval] = [300, 900, 1800, 3600, 86_400, 604_800]
+
+    /// "5 Minutes", "1 Hour", "1 Day", for a preset duration.
+    public static func durationTitle(_ seconds: TimeInterval) -> String {
+        let minutes = Int(seconds / 60)
+        if minutes < 60 { return "\(minutes) Minutes" }
+        if minutes < 1440 { let h = minutes / 60; return h == 1 ? "1 Hour" : "\(h) Hours" }
+        if minutes < 10_080 { let d = minutes / 1440; return d == 1 ? "1 Day" : "\(d) Days" }
+        let w = minutes / 10_080
+        return w == 1 ? "1 Week" : "\(w) Weeks"
+    }
 
     public func isExpired(at now: Date) -> Bool {
         if case .until(let d) = self { return d <= now }
@@ -242,6 +257,7 @@ public enum RuleLifetime: Sendable, Hashable, Codable {
         switch self {
         case .forever: "Forever"
         case .untilQuit: "Until Quit"
+        case .untilLogout: "Until Logout"
         case .untilRestart: "Until Restart"
         case .until(let d): "Until " + d.formatted(date: .abbreviated, time: .shortened)
         }
@@ -253,6 +269,7 @@ public enum RuleLifetime: Sendable, Hashable, Codable {
         switch try c.decode(String.self, forKey: .kind) {
         case "forever": self = .forever
         case "untilQuit": self = .untilQuit
+        case "untilLogout": self = .untilLogout
         case "untilRestart": self = .untilRestart
         case "until": self = .until(try c.decode(Date.self, forKey: .date))
         case let other: throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "Unknown lifetime \(other)")
@@ -263,6 +280,7 @@ public enum RuleLifetime: Sendable, Hashable, Codable {
         switch self {
         case .forever: try c.encode("forever", forKey: .kind)
         case .untilQuit: try c.encode("untilQuit", forKey: .kind)
+        case .untilLogout: try c.encode("untilLogout", forKey: .kind)
         case .untilRestart: try c.encode("untilRestart", forKey: .kind)
         case .until(let d): try c.encode("until", forKey: .kind); try c.encode(d, forKey: .date)
         }

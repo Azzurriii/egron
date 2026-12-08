@@ -159,6 +159,7 @@ public final class AppModel {
     @ObservationIgnored var clock: () -> Date = { Date() }
     /// When the Mac started (`kern.boottime`), which unlike `now - systemUptime` does not move while it sleeps.
     @ObservationIgnored var systemBoot: () -> Date = SystemBoot.time
+    @ObservationIgnored var loginSession: () -> String? = LoginSession.id
     @ObservationIgnored var accumulatedIn: Double = 0
     @ObservationIgnored var accumulatedOut: Double = 0
     @ObservationIgnored var accumulatedByApp: [String: Double] = [:]

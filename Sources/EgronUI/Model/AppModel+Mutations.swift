@@ -425,7 +425,7 @@ extension AppModel {
         // now decide the connection as answered, no further rule is needed.
         let repinned = decision.action == .allow ? repinChangedProgramRules(for: alert.app) : []
         let settled = !repinned.isEmpty && evaluate(alert.request).map { $0.action == decision.action && $0.isExplicit } == true
-        if !settled, let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id) { addRule(rule) }
+        if !settled, let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id, now: clock()) { addRule(rule) }
         if decision.remember == .untilQuit { for a in answered { if let pid = a.pid { watchProcess(pid, of: a.app) } } }
         guard let backend else { return }
         for a in answered { await backend.resolve(alert: a, decision: decision) }
@@ -437,12 +437,14 @@ extension AppModel {
         guard !queued.isEmpty else { return }
         var answered: [PendingAlert] = []
         var made: [Rule] = []
+        // One moment for every rule, so timed answers to the same server share one rule.
+        let now = clock()
         for alert in queued {
             answered += alertQueue?.resolve(alert) ?? [alert]
             // As in `resolveAlert`: a changed program's rules move to the new build, and may decide it already.
             if decision.action == .allow, !repinChangedProgramRules(for: alert.app).isEmpty,
                evaluate(alert.request).map({ $0.action == decision.action && $0.isExplicit }) == true { continue }
-            guard let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id) else { continue }
+            guard let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id, now: now) else { continue }
             let same: (Rule) -> Bool = { $0.action == rule.action && $0.condition == rule.condition && $0.lifetime == rule.lifetime }
             guard !made.contains(where: same), !rules.contains(where: same), validate(rule).isEmpty else { continue }
             made.append(rule)
@@ -652,7 +654,7 @@ extension AppModel {
 
     /// All rules and groups as pretty-printed JSON, without session-only "until quit" and "until restart" rules.
     public func exportRulesJSON() throws -> Data {
-        let exportable = rules.filter { $0.lifetime != .untilQuit && $0.lifetime != .untilRestart }
+        let exportable = rules.filter { $0.lifetime != .untilQuit && $0.lifetime != .untilLogout && $0.lifetime != .untilRestart }
         return try RulesArchive(groups: groups, rules: exportable, appGroups: appGroups).encoded()
     }
 

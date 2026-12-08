@@ -273,7 +273,13 @@ private struct AlertCard: View {
                 .help(serverOptions.first { $0.0 == serverScope }?.1 ?? "")
             HStack(alignment: .top, spacing: 12) {
                 ScopePicker(title: "Port", options: [(.one, String(alert.endpoint.port)), (.any, "Any")], selection: $portScope)
-                ScopePicker(title: "Remember", options: AlertDecision.Remember.allCases.map { ($0, $0.title) }, selection: $remember)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Remember").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Picker("Remember", selection: $remember) { RememberChoices() }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             Text(decision.summary(for: alert))
                 .font(.callout).foregroundStyle(.secondary)
@@ -402,6 +408,19 @@ private struct ScopePicker<Value: Hashable, Style: PickerStyle>: View {
             .labelsHidden()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The Remember choices in menu order, with a divider between kinds, for a `Picker` over `AlertDecision.Remember`.
+struct RememberChoices: View {
+    var includeOnce = true
+
+    var body: some View {
+        let groups = AlertDecision.Remember.menuGroups.map { $0.filter { includeOnce || $0 != .once } }.filter { !$0.isEmpty }
+        ForEach(groups.indices, id: \.self) { i in
+            if i > 0 { Divider() }
+            ForEach(groups[i], id: \.self) { Text($0.title).tag($0) }
+        }
     }
 }
 
