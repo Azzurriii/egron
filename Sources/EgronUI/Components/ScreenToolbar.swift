@@ -16,10 +16,3 @@ public struct ToolbarStatusItem<Content: View>: ToolbarContent {
         }
     }
 }
-
-public extension View {
-    /// Reports this view's width so a table can drop low-priority columns instead of clipping the last one.
-    func onWidthChange(_ action: @escaping (CGFloat) -> Void) -> some View {
-        onGeometryChange(for: CGFloat.self) { $0.size.width } action: { action($0) }
-    }
-}
