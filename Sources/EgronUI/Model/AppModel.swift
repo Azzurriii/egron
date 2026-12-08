@@ -106,6 +106,8 @@ public final class AppModel {
     public var proPrompt: ProFeature?
     public internal(set) var isLoaded = false
     @ObservationIgnored public var windowOpener: (@MainActor () -> Void)?
+    /// Opens or fronts the rule editor window. Installed with `windowOpener`.
+    @ObservationIgnored public var ruleEditorOpener: (@MainActor () -> Void)?
     /// Set once at launch, before any view reads it; nil when this build has no updater.
     @ObservationIgnored public var softwareUpdater: (any SoftwareUpdater)?
 

@@ -89,7 +89,7 @@ public struct RulesImportSummary: Hashable, Sendable {
 
 public enum RulesImportMode: Sendable { case merge, replace }
 
-/// What the rule editor sheet edits. Present with `AppModel.presentRuleEditor...`, commit with `commitRuleEditor`.
+/// What the rule editor window edits. Present with `AppModel.presentRuleEditor...`, commit with `commitRuleEditor`.
 public struct RuleEditorRequest: Identifiable, Hashable, Sendable {
     public var id = UUID()
     public var rule: Rule

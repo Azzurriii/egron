@@ -489,8 +489,7 @@ extension AppModel {
                                            port: .single(c.endpoint.port), direction: c.direction == .incoming ? .incoming : .outgoing)
             context = "From the connection to \(c.endpoint.displayHost)"
         }
-        ruleEditorRequest = RuleEditorRequest(rule: rule, isNew: true, context: context)
-        windowOpener?()
+        openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: context))
     }
 
     public func presentNewRuleEditor(for alert: PendingAlert, decision: AlertDecision? = nil) {
@@ -498,19 +497,23 @@ extension AppModel {
         let d = decision ?? AlertDecision(action: .allow, serverScope: settings.defaultAlertScope, portScope: .one, remember: .forever)
         let rule = d.makeRule(for: alert, groupID: g.id)
             ?? Rule(action: d.action, condition: RuleCondition(app: .app(alert.app.ref()), server: .host(alert.endpoint.displayHost), port: .single(alert.endpoint.port)), groupID: g.id)
-        ruleEditorRequest = RuleEditorRequest(rule: rule, isNew: true, context: "From the connection to \(alert.endpoint.displayHost)", alert: alert)
-        windowOpener?()
+        openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: "From the connection to \(alert.endpoint.displayHost)", alert: alert))
     }
 
     public func presentNewRuleEditor(forApp app: AppIdentity) {
         guard let g = defaultGroup else { fail("No rule group", "Create a rule group first."); return }
         let rule = Rule(action: .allow, condition: RuleCondition(app: .app(app.ref()), direction: .outgoing), groupID: g.id)
-        ruleEditorRequest = RuleEditorRequest(rule: rule, isNew: true, context: "For \(app.name)")
-        windowOpener?()
+        openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: "For \(app.name)"))
     }
 
     public func presentRuleEditor(editing rule: Rule) {
-        ruleEditorRequest = RuleEditorRequest(rule: rule, isNew: false, context: nil)
+        openRuleEditor(RuleEditorRequest(rule: rule, isNew: false, context: nil))
+    }
+
+    /// Shows `request` in the rule editor window, replacing whatever it was editing.
+    func openRuleEditor(_ request: RuleEditorRequest) {
+        ruleEditorRequest = request
+        ruleEditorOpener?()
     }
 
     @discardableResult

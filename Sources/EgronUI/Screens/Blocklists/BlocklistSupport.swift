@@ -58,7 +58,7 @@ extension AppModel {
             return
         }
         let rule = Rule(action: .allow, condition: RuleCondition(server: server), groupID: group.id, exceptionForBlocklistID: list.id)
-        ruleEditorRequest = RuleEditorRequest(rule: rule, isNew: true, context: "Exception to the blocklist “\(list.name)”")
+        openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: "Exception to the blocklist “\(list.name)”"))
     }
 }
 
