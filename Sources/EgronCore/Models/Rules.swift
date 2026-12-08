@@ -263,14 +263,16 @@ public enum RuleLifetime: Sendable, Hashable, Codable {
         }
     }
 
-    enum CodingKeys: String, CodingKey { case kind, date }
+    /// `untilLogout` is stored as `untilRestart` with `endsAtLogout`, so a build that predates it, such as a filter
+    /// extension not yet replaced after an update, reads a rule that also never expires on its own instead of
+    /// rejecting the whole configuration.
+    enum CodingKeys: String, CodingKey { case kind, date, endsAtLogout }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         switch try c.decode(String.self, forKey: .kind) {
         case "forever": self = .forever
         case "untilQuit": self = .untilQuit
-        case "untilLogout": self = .untilLogout
-        case "untilRestart": self = .untilRestart
+        case "untilRestart": self = try c.decodeIfPresent(Bool.self, forKey: .endsAtLogout) == true ? .untilLogout : .untilRestart
         case "until": self = .until(try c.decode(Date.self, forKey: .date))
         case let other: throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "Unknown lifetime \(other)")
         }
@@ -280,7 +282,7 @@ public enum RuleLifetime: Sendable, Hashable, Codable {
         switch self {
         case .forever: try c.encode("forever", forKey: .kind)
         case .untilQuit: try c.encode("untilQuit", forKey: .kind)
-        case .untilLogout: try c.encode("untilLogout", forKey: .kind)
+        case .untilLogout: try c.encode("untilRestart", forKey: .kind); try c.encode(true, forKey: .endsAtLogout)
         case .untilRestart: try c.encode("untilRestart", forKey: .kind)
         case .until(let d): try c.encode("until", forKey: .kind); try c.encode(d, forKey: .date)
         }

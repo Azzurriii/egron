@@ -126,12 +126,12 @@ private enum Tool {
         #expect(try await !relaunch(savedSession: "100020", session: "100020", rebooted: true).kept)
     }
 
-    @Test func untilLogoutRulesEndWhenTheSessionEnds() throws {
+    @Test func untilLogoutRulesEndWhenTheSessionEnds() async throws {
         let m = try model()
         let group = try #require(m.groups.first)
         let logout = try #require(m.addRule(Rule(action: .allow, condition: RuleCondition(server: .host("a.example")), lifetime: .untilLogout, groupID: group.id)))
         let restart = try #require(m.addRule(Rule(action: .allow, condition: RuleCondition(server: .host("b.example")), lifetime: .untilRestart, groupID: group.id)))
-        m.sessionWillEnd()
+        await m.sessionWillEnd()
         #expect(m.rule(id: logout.id) == nil && m.rule(id: restart.id) != nil)
     }
 

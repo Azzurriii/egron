@@ -255,14 +255,14 @@ extension AppModel {
         persist(.deleteRules(Array(ids)))
     }
 
-    /// Ends "Until Logout" rules when the session is ending (logout, restart or shut down) and tells the filter at
-    /// once, so it does not keep enforcing them after the app is gone.
-    public func sessionWillEnd() {
+    /// Ends "Until Logout" rules when the app quits because the session is ending (logout, restart or shut down),
+    /// and waits for the filter to take the change, so it does not keep enforcing them after the app is gone.
+    public func sessionWillEnd() async {
         let ids = Set(rules.filter { $0.lifetime == .untilLogout }.map(\.id))
         guard !ids.isEmpty else { return }
         rules.removeAll { ids.contains($0.id) }
         persist(.deleteRules(Array(ids)))
-        pushConfiguration()
+        await backend?.apply(configuration: engineConfiguration)
     }
 
     // MARK: - Events

@@ -50,9 +50,12 @@ import Testing
     }
 
     @Test func untilLogoutRoundTrips() throws {
-        let data = try JSONEncoder().encode(RuleLifetime.untilLogout)
-        #expect(String(decoding: data, as: UTF8.self) == #"{"kind":"untilLogout"}"#)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let data = try encoder.encode(RuleLifetime.untilLogout)
+        #expect(String(decoding: data, as: UTF8.self) == #"{"endsAtLogout":true,"kind":"untilRestart"}"#)
         #expect(try JSONDecoder().decode(RuleLifetime.self, from: data) == .untilLogout)
+        #expect(try JSONDecoder().decode(RuleLifetime.self, from: encoder.encode(RuleLifetime.untilRestart)) == .untilRestart)
     }
 
     @Test func olderAndNewerSettingsDecode() throws {
