@@ -154,10 +154,14 @@ final class MonitorViewModel {
         let grouping = model.settings.showLocations || model.monitorGrouping != .countries ? model.monitorGrouping : .apps
         let filters = model.monitorFilter
         let sortOrder = self.sortOrder + [KeyPathComparator(\MonitorRow.id)]
-        let term = model.searchText.trimmingCharacters(in: .whitespaces)
+        let query = model.currentConnectionQuery()
+        let term = query.text
+        let showLocations = model.settings.showLocations
         let hold = holdsRowOrder
         let inRange = model.connectionsSince(now.addingTimeInterval(-range.duration))
-        let searched = term.isEmpty ? inRange : inRange.filter(model.matchesSearch)[...]
+        let searched = query.isEmpty ? inRange : inRange.filter {
+            query.matches($0, showLocations: showLocations)
+        }[...]
         let visible = filters.isActive ? searched.filter(filters.accepts)[...] : searched
 
         let reason: MonitorEmptyReason?
