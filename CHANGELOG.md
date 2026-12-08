@@ -4,6 +4,45 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-08
+
+### Added
+
+- **More ways to remember an alert answer.** Besides Once, Until Quit and Forever, the alert, the rule editor and
+  Settings › Alerts offer 5, 15 and 30 minutes, 1 hour, 1 day, 1 week, Until Logout and Until Restart, in a menu
+  grouped by kind. Timed rules show the time left in the Rules table and inspector. Until Logout rules end when you log
+  out, restart or shut down, and are left out of exports
+  ([#78](https://github.com/Azzurriii/egron/pull/78)).
+
+### Changed
+
+- **The rule editor opens in its own window**, above the connection alert, so More Options no longer opens it behind
+  the alert where it could not be moved ([#75](https://github.com/Azzurriii/egron/pull/75)).
+- **Errors show where they happen.** A failure raised from the menu bar, a connection alert or the rule editor appears
+  as a sheet on the window in use, even when the main window is closed, instead of going unseen.
+- **The Lifetime column sorts by when each rule ends:** timed rules by expiry, then Until Quit, Until Logout and Until
+  Restart, then Forever.
+- **Rules, Blocklists and Trackers tables use checkboxes** instead of switches in their cells. Switches elsewhere stay.
+- **Tables keep their columns when the window is resized** and scroll sideways. You can still hide columns from the
+  header.
+
+### Fixed
+
+- Opening or closing the sidebar or inspector, or resizing the window, on Rules, Trackers or the Map's connections
+  could quit the app on macOS 27 ([#85](https://github.com/Azzurriii/egron/pull/85)).
+- TCP connections stay under their process after a QUIC row that Egron does not recognise, instead of being listed
+  under the wrong one ([#77](https://github.com/Azzurriii/egron/pull/77)).
+- The live dot pulses when the filter goes live, not only when it first appears.
+
+### Performance
+
+- The Rules screen no longer redoes its Tidy Up analysis for every matched connection. Match counters are written once
+  a second and do not count as a rule edit.
+- The Network Monitor sorts its rows much faster, up to 1.3 seconds less per refresh at 30,000 rows, and rebuilds the
+  bookkeeping for held connections only while some are held.
+- The Map no longer redraws on every mouse move, and dragging the handle between the map and the connections panel
+  is smoother.
+
 ## [1.6.0] - 2026-12-06
 
 ### Added
@@ -150,6 +189,7 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 - System DHCP is always allowed, so the filter cannot block IPv4 addressing.
 - UDP replies from recently contacted servers count as outgoing, not incoming.
 
+[1.6.1]: https://github.com/Azzurriii/egron/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/Azzurriii/egron/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/Azzurriii/egron/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/Azzurriii/egron/compare/v1.4.3...v1.5.0
