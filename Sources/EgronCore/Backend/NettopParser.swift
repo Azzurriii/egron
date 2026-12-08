@@ -58,6 +58,9 @@ public enum NettopParser {
                                         remoteAddress: remote.address, remotePort: remote.port,
                                         interface: interface, state: state, bytesIn: bytesIn, bytesOut: bytesOut))
         }
+        // Unrecognised socket families (for example quic6) still contain an endpoint arrow.
+        // Do not fall through to process parsing and turn the remote port into a PID.
+        if first.contains("<->") { return nil }
         // "name.pid": the name may contain dots, the pid follows the last one.
         guard let dot = first.lastIndex(of: "."), let pid = Int32(first[first.index(after: dot)...]) else { return nil }
         return .process(name: String(first[..<dot]), pid: pid)
