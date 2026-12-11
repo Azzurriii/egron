@@ -7,7 +7,8 @@ import Foundation
 /// A connection is first filtered down to the rules that *apply*:
 /// 1. disabled rules are skipped; rules in disabled groups are skipped;
 /// 2. rules in groups the **active profile** does not enable are skipped (no profile = every group applies);
-/// 3. expired temporary rules (`RuleLifetime.until(date)` in the past) are skipped;
+/// 3. expired temporary rules (`RuleLifetime.until(date)` in the past) are skipped, and so are scheduled rules
+///    outside their window (`Rule.schedule`, read in `timeZone`);
 /// 4. rules whose conditions do not match the connection are skipped.
 ///
 /// Among the remaining rules (and the matching blocklist entry, which acts as an any-app, any-port deny rule at
@@ -73,6 +74,8 @@ public struct RuleEngine: Sendable {
     /// The list versions `blocklistIndex` was built from, in order, so a later engine can reuse it.
     private let indexedLists: [BlocklistVersion]
     private let blocklistNames: [UUID: String]
+    /// The zone scheduled rules read their times in. Follows the Mac's setting as it changes; tests set a fixed one.
+    public var timeZone: TimeZone = .autoupdatingCurrent
 
     /// - Parameter previous: An engine whose blocklist index is reused when the active lists are the same versions,
     ///   so a rule change does not rebuild an index of hundreds of thousands of entries.
@@ -162,7 +165,7 @@ public struct RuleEngine: Sendable {
             ref.pinnedHash = nil
             var condition = rule.condition
             condition.app = .app(ref)
-            return matches(condition, request)
+            return matches(condition, request) && rule.isScheduled(at: now, in: timeZone)
         }
     }
 
@@ -175,11 +178,11 @@ public struct RuleEngine: Sendable {
             && r.transport == .udp && (r.port == 67 || r.port == 547)
     }
 
-    /// Rules that pass the enabled / group / profile / expiry filters and whose conditions match.
+    /// Rules that pass the enabled / group / profile / expiry / schedule filters and whose conditions match.
     public func applicableRules(for request: ConnectionRequest, now: Date) -> [Rule] {
         configuration.rules.filter { rule in
             rule.isEnabled && activeGroupIDs.contains(rule.groupID) && !rule.lifetime.isExpired(at: now)
-                && matches(rule.condition, request)
+                && matches(rule.condition, request) && rule.isScheduled(at: now, in: timeZone)
         }
     }
 

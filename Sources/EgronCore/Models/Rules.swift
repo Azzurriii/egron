@@ -341,23 +341,32 @@ public struct Rule: Sendable, Codable, Hashable, Identifiable {
     /// A priority rule beats every rule that is not one, and every blocklist entry, whatever its specificity.
     /// Between priority rules the usual precedence applies. Alerts never create them.
     public var isPriority: Bool
+    /// When set, the rule applies only inside this weekly window; nil means at all times.
+    public var schedule: RuleSchedule?
 
     public init(id: UUID = UUID(), name: String = "", notes: String = "", action: RuleAction, condition: RuleCondition,
                 isEnabled: Bool = true, createdAt: Date = Date(),
                 lastMatchedAt: Date? = nil, matchCount: Int = 0, lifetime: RuleLifetime = .forever, groupID: UUID,
-                sortOrder: Int = 0, exceptionForBlocklistID: UUID? = nil, isPriority: Bool = false) {
+                sortOrder: Int = 0, exceptionForBlocklistID: UUID? = nil, isPriority: Bool = false,
+                schedule: RuleSchedule? = nil) {
         self.id = id; self.name = name; self.notes = notes; self.action = action; self.condition = condition
         self.isEnabled = isEnabled; self.createdAt = createdAt
         self.lastMatchedAt = lastMatchedAt; self.matchCount = matchCount; self.lifetime = lifetime; self.groupID = groupID
         self.sortOrder = sortOrder; self.exceptionForBlocklistID = exceptionForBlocklistID; self.isPriority = isPriority
+        self.schedule = schedule
+    }
+
+    /// Whether the rule's schedule, if any, includes `date` in `timeZone`.
+    public func isScheduled(at date: Date, in timeZone: TimeZone) -> Bool {
+        schedule?.contains(date, in: timeZone) ?? true
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, notes, action, condition, isEnabled, createdAt, lastMatchedAt, matchCount, lifetime, groupID, sortOrder
-        case exceptionForBlocklistID, isPriority
+        case exceptionForBlocklistID, isPriority, schedule
     }
 
-    /// Tolerant decoding: rules saved before priority existed are not priority rules.
+    /// Tolerant decoding: rules saved before priority existed are not priority rules, and before schedules apply at all times.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(id: try c.decode(UUID.self, forKey: .id), name: try c.decode(String.self, forKey: .name),
@@ -367,7 +376,8 @@ public struct Rule: Sendable, Codable, Hashable, Identifiable {
                   matchCount: try c.decode(Int.self, forKey: .matchCount), lifetime: try c.decode(RuleLifetime.self, forKey: .lifetime),
                   groupID: try c.decode(UUID.self, forKey: .groupID), sortOrder: try c.decode(Int.self, forKey: .sortOrder),
                   exceptionForBlocklistID: try c.decodeIfPresent(UUID.self, forKey: .exceptionForBlocklistID),
-                  isPriority: try c.decodeIfPresent(Bool.self, forKey: .isPriority) ?? false)
+                  isPriority: try c.decodeIfPresent(Bool.self, forKey: .isPriority) ?? false,
+                  schedule: try c.decodeIfPresent(RuleSchedule.self, forKey: .schedule))
     }
 
     public func title(appGroups: [AppGroup] = []) -> String {

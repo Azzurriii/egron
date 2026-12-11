@@ -13,6 +13,8 @@ import os
 /// - In Alert mode, a connection no rule decides is allowed when no app is connected to ask. Holding it would
 ///   break networking for the whole Mac.
 /// - A held connection that is not answered within `FilterIPC.alertTimeout` is denied.
+/// - Held connections are judged again when a configuration arrives and, while a rule has a schedule, at every
+///   minute, so a scheduled rule that starts applying decides them. Connections already open are not cut.
 /// - A flow whose remote address is not known yet (an unconnected UDP socket) is decided when its first data
 ///   moves, never allowed unchecked.
 /// - The only payload read is plain DNS on UDP port 53, to learn which name a connection to a bare address is for.
@@ -52,6 +54,8 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private var lookups: [UUID: Lookups] = [:]
     private var names = HostNameCache()
     private var udpPeers = RecentUDPPeers()
+    /// Fires on each wall-clock minute, when scheduled rules start and stop applying.
+    private var minuteTimer: DispatchSourceTimer?
 
     private static let maxQueriesPerFlow = 64
     private static let systemResolverPath = "/usr/sbin/mDNSResponder"
@@ -75,6 +79,8 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
             return self.lock.withLock { self.held.values.map(\.alert) }.sorted { $0.createdAt < $1.createdAt }
         }
 
+        startMinuteTimer()
+
         let settings = NEFilterSettings(rules: [], defaultAction: .filterData)
         nonisolated(unsafe) let done = completionHandler
         apply(settings) { [log] error in
@@ -84,6 +90,8 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     }
 
     override func stopFilter(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
+        minuteTimer?.cancel()
+        minuteTimer = nil
         let pending = lock.withLock { () -> [Held] in
             let all = Array(held.values); held.removeAll(); return all
         }
@@ -98,7 +106,13 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         lock.withLock { engine = compiled }
         Self.saveConfiguration(configuration)
         // A new rule may decide connections that are waiting for an answer.
+        reevaluateHeld(with: compiled)
+    }
+
+    /// Answers held connections that a rule now decides.
+    private func reevaluateHeld(with compiled: RuleEngine) {
         let waiting = lock.withLock { held }
+        guard !waiting.isEmpty else { return }
         let now = Date()
         for (id, item) in waiting {
             let c = item.connection
@@ -111,6 +125,20 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
             }
             if verdict.action != .ask { finish(id, verdict: verdict) }
         }
+    }
+
+    /// A minute is the resolution of `RuleSchedule`, so checking at each one catches every window edge.
+    private func startMinuteTimer() {
+        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        let seconds = 60 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
+        timer.schedule(wallDeadline: .now() + seconds, repeating: 60, leeway: .milliseconds(500))
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            let current = self.lock.withLock { self.engine }
+            if current.configuration.rules.contains(where: { $0.schedule != nil }) { self.reevaluateHeld(with: current) }
+        }
+        timer.resume()
+        minuteTimer = timer
     }
 
     // MARK: - Flows

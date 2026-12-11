@@ -62,6 +62,7 @@ public enum RuleValidator {
         }
         if case .range(let lo, let hi) = rule.condition.port, lo > hi { issues.append("port range \(lo) to \(hi) is reversed") }
         if case .single(let p) = rule.condition.port, p == 0 { issues.append("port 0 is not valid") }
+        if let schedule = rule.schedule { issues += schedule.issues }
         return issues
     }
 }

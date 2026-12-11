@@ -49,10 +49,11 @@ public enum RuleAnalyzer {
 
     /// True when `broad` decides every connection `narrow` decides, the same way (same action, not narrower in any
     /// dimension). A priority rule is never covered by one that is not: it also beats blocklists and rules the broader
-    /// one loses to.
+    /// one loses to. A scheduled rule covers only rules with the same schedule.
     public static func covers(_ broad: Rule, _ narrow: Rule) -> Bool {
         guard broad.action == narrow.action, broad.condition != narrow.condition, broad.exceptionForBlocklistID == nil,
-              broad.isPriority || !narrow.isPriority else { return false }
+              broad.isPriority || !narrow.isPriority,
+              broad.schedule == nil || broad.schedule == narrow.schedule else { return false }
         let b = broad.condition, n = narrow.condition
         let appOK: Bool
         switch (b.app, n.app) {
@@ -111,6 +112,7 @@ public enum RuleAnalyzer {
                 : "Conflicts with “\(conflict.title(appGroups: appGroups))”, which wins because deny wins a tie.")
         }
         if parts.isEmpty { parts.append(spec.serverRank == 0 && spec.portRank == 0 ? "Applies when no more specific rule matches." : "No other rule decides the same connections.") }
+        if rule.schedule != nil { parts.append("Outside its scheduled times, connections fall through to the next rule or your mode.") }
         return parts.joined(separator: " ")
     }
 

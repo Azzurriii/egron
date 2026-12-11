@@ -13,7 +13,7 @@ public enum LicenseState: Hashable, Sendable {
 
 /// What Egron Pro adds. Protection is free; losing a license never changes what is enforced, only creating new items.
 public enum ProFeature: String, Identifiable, Hashable, Sendable, CaseIterable {
-    case profiles, networkSwitching, blocklists, trafficExport, appGroups, rulesTransfer
+    case profiles, networkSwitching, blocklists, trafficExport, appGroups, rulesTransfer, scheduledRules
 
     public var id: String { rawValue }
 
@@ -25,6 +25,7 @@ public enum ProFeature: String, Identifiable, Hashable, Sendable, CaseIterable {
         case .trafficExport: "Traffic Export"
         case .appGroups: "Application Groups"
         case .rulesTransfer: "Rules Import and Export"
+        case .scheduledRules: "Scheduled Rules"
         }
     }
 
@@ -36,6 +37,7 @@ public enum ProFeature: String, Identifiable, Hashable, Sendable, CaseIterable {
         case .trafficExport: "Export traffic reports as CSV."
         case .appGroups: "Write one rule for a whole set of applications."
         case .rulesTransfer: "Back up your rules or move them to another Mac."
+        case .scheduledRules: "Make a rule apply only on the days and hours you choose, like work hours or at night."
         }
     }
 }

@@ -51,6 +51,17 @@ import EgronCore
         (.locations, AnyView(LocationsSettings())), (.data, AnyView(DataSettings())),
     ]
 
+    @Test func renderRuleEditorWithSchedule() throws {
+        guard let dir = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DIR"] else { return }
+        let out = URL(fileURLWithPath: dir)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let m = AppModel.preview
+        let rule = Rule(action: .deny, condition: RuleCondition(server: .domain("example.com")), groupID: m.groups.first?.id ?? UUID(),
+                        schedule: RuleSchedule(weekdays: RuleSchedule.workdays, start: 9 * 60, end: 17 * 60))
+        let editor = RuleEditorForm(request: RuleEditorRequest(rule: rule, isNew: false)).environment(m)
+        try Self.render(editor, size: CGSize(width: 600, height: 1300), appearance: .aqua, to: out.appendingPathComponent("rule-editor-schedule.png"))
+    }
+
     @Test func renderScreens() throws {
         guard let dir = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DIR"] else { return }
         let out = URL(fileURLWithPath: dir)

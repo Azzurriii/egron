@@ -11,6 +11,7 @@ extension RuleEngine.Configuration {
         for rule in rules {
             h.combine(rule.id); h.combine(rule.name); h.combine(rule.action); h.combine(rule.condition); h.combine(rule.isEnabled)
             h.combine(rule.createdAt); h.combine(rule.lifetime); h.combine(rule.groupID); h.combine(rule.isPriority)
+            h.combine(rule.schedule)
         }
         h.combine(groups); h.combine(appGroups); h.combine(profile); h.combine(mode); h.combine(filterEnabled)
         h.combine(allowIncomingFromLocalNetwork); h.combine(pause)
@@ -46,8 +47,8 @@ public final class CachedRuleEvaluator: RuleEvaluating, @unchecked Sendable {
     }
 
     /// Looks the engine up once: the fingerprint hashes every rule, too much to repeat for each of thousands of flows.
-    public func evaluate(_ flows: [FlowDescriptor], configuration: FilterConfiguration, now: Date) -> [Verdict] {
+    public func evaluate(_ flows: [FlowDescriptor], configuration: FilterConfiguration, at times: [Date]) -> [Verdict] {
         let engine = engine(for: configuration)
-        return flows.map { engine.evaluate($0, now: now) }
+        return zip(flows, times).map { engine.evaluate($0, now: $1) }
     }
 }
