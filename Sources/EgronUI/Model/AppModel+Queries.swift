@@ -125,6 +125,18 @@ extension AppModel {
         return ps.count == profiles.count ? "All profiles" : (ps.isEmpty ? "No profiles" : ps.map(\.name).joined(separator: ", "))
     }
 
+    /// The processes whose recorded connections `ruleID` decided, most connections first.
+    public func processesMatched(by ruleID: UUID) -> [RuleProcessMatch] {
+        var byApp: [String: RuleProcessMatch] = [:]
+        for c in connections where c.verdict.matchedRuleID == ruleID {
+            var m = byApp[c.app.id] ?? RuleProcessMatch(app: c.app, connections: 0, lastSeen: c.lastSeen)
+            m.connections += c.connectionCount
+            m.lastSeen = max(m.lastSeen, c.lastSeen)
+            byApp[c.app.id] = m
+        }
+        return byApp.values.sorted { $0.connections != $1.connections ? $0.connections > $1.connections : $0.app.name < $1.app.name }
+    }
+
     public func matchedRule(for c: Connection) -> MatchedRuleInfo {
         let v = c.verdict
         if let id = v.matchedRuleID, let r = rule(id: id) {

@@ -4,6 +4,14 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+### Added
+
+- **See what Apple Services allows, and limit it to Apple domains.** The inspector of the Apple Services rule lists the
+  processes it matched, with their connection counts and last connection, and what the group leaves out on purpose
+  (such as `nsurlsessiond`, apps and command line tools). A new **Only Apple domains** switch, off by default, lets
+  those services reach only apple.com, icloud.com and Apple's other domains; anything else falls to your mode
+  ([#88](https://github.com/Azzurriii/egron/issues/88)).
+
 ## [1.6.1] - 2026-12-08
 
 ### Added

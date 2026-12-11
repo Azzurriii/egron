@@ -13,7 +13,7 @@ A rule is considered only if all of these hold:
    an `untilLogout` rule ends at logout, restart or shut down while the app runs, otherwise at the next launch in a new
    login session or after a reboot; an `untilRestart` rule ends at the next launch after a reboot. Until then the filter
    keeps enforcing the configuration it saved);
-4. all of its conditions match: app (signature or path, app group, or Apple services), server (host, domain, CIDR/IP), port, protocol (QUIC counts as UDP), direction, interface.
+4. all of its conditions match: app (signature or path, app group, or Apple services), server (host, domain, CIDR/IP, Apple domains), port, protocol (QUIC counts as UDP), direction, interface.
 
 App by signature: the bundle identifier must match **and** the running code's signature must validate and belong to the rule's
 team. A rule without a team is for Apple's own software (Apple platform code has no team identifier), so it needs Apple's signature;
@@ -40,7 +40,7 @@ CIDR works for IPv4 and IPv6 (IPv4-mapped IPv6 is normalised to IPv4; v4 never m
    rules the steps below apply. Alerts never create priority rules; **Allow** in What Was Blocked makes one only when an ordinary
    rule would still lose.
 1. **Specificity**, more specific beats broader. Compared lexicographically in this order:
-   server (host or single IP > domain, more labels first > CIDR, longer prefix first > any),
+   server (host or single IP > domain, more labels first > CIDR, longer prefix first > any or Apple domains),
    then port (single > range > any), then application (specific app > app group or Apple services > any app),
    then the number of non-wildcard protocol / direction / interface conditions.
 2. **User rule beats blocklist** at equal specificity (see below).
@@ -73,6 +73,14 @@ New installs get a built-in group **Apple Services** (fixed id `AppleServices.gr
 `Allow Apple services → any server`, outgoing only, enabled in every profile. It is an ordinary group and rule: it can be turned off,
 deleted, or edited to narrow it. Existing users are asked once (`StoreKey.appleServicesOffered`); a load that failed never counts as a new install.
 Because the rule names no server, any blocklist entry and any user rule naming a server or a specific app is more specific and wins.
+
+**Only Apple domains** (inspector toggle on an Apple services rule, also in the group's context menu, off by default) switches
+the rule's server from any server to `ServerMatcher.appleDomains`: `AppleServices.domains` (`apple`, `apple.com`,
+`apple-cloudkit.com`, `apple-mapkit.com`, `cdn-apple.com`, `mzstatic.com`, `apple.news`, `icloud.com`, `icloud-content.com`)
+and their subdomains. It ranks like any server, so it only narrows what the rule matches: everything that beat the broad rule
+still beats it. It needs a host name like a domain rule, so a connection by address alone falls to the next rule or the mode.
+It is stored as `{"kind":"any","only":"appleDomains"}`, so a filter extension older than the app keeps the broad rule
+instead of rejecting the configuration.
 
 ## 5. Pause
 While protection is paused (`FilterPause` in the configuration), every connection is allowed with `Verdict.Source.paused` and still

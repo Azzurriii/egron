@@ -32,6 +32,15 @@ public enum AppleServices {
                                                    "httpd-wrapper", "apachectl", "sendmail", "postfix", "ftp-proxy", "tftpd",
                                                    "slapd", "qlmanage", "nsurlsessiond"]
 
+    /// The domains "Only Apple domains" allows (`ServerMatcher.appleDomains`), each with its subdomains.
+    public static let domains = ["apple", "apple.com", "apple-cloudkit.com", "apple-mapkit.com", "cdn-apple.com", "mzstatic.com",
+                                 "apple.news", "icloud.com", "icloud-content.com"]
+
+    /// `host` is one of `domains` or a subdomain of one.
+    public static func isAppleDomain(_ host: String) -> Bool {
+        domains.contains { DomainName.matches(host: host, domain: $0) }
+    }
+
     public static func contains(_ app: AppIdentity) -> Bool {
         guard app.signing.kind == .appleSystem else { return false }
         var path = app.path
