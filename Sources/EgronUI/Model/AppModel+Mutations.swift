@@ -217,6 +217,18 @@ extension AppModel {
         persist(.setting(StoreKey.appleServicesOffered, "1"))
     }
 
+    /// An Apple services rule whose server can be switched between any server and Apple domains.
+    public func canLimitToAppleDomains(_ rule: Rule) -> Bool {
+        rule.condition.app == .appleServices && (rule.condition.server == .any || rule.condition.server == .appleDomains)
+    }
+
+    /// "Only Apple domains": narrows an Apple services rule to `AppleServices.domains`, or widens it back to any server.
+    public func setOnlyAppleDomains(_ ruleID: UUID, _ on: Bool) {
+        guard var r = rule(id: ruleID), canLimitToAppleDomains(r) else { return }
+        r.condition.server = on ? .appleDomains : .any
+        updateRule(r)
+    }
+
     public func setGroupEnabled(_ id: UUID, _ enabled: Bool) {
         guard var g = group(id: id) else { return }
         g.isEnabled = enabled

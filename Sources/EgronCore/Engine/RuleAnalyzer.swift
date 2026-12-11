@@ -70,6 +70,8 @@ public enum RuleAnalyzer {
         case (.domain(let d), .host(let h)): serverOK = DomainName.matches(host: h, domain: d)
         case (.cidr(let x), .cidr(let y)): serverOK = x.covers(y)
         case (.host(let x), .host(let y)): serverOK = x == y
+        case (.appleDomains, .appleDomains): serverOK = true
+        case (.appleDomains, .domain(let h)), (.appleDomains, .host(let h)): serverOK = AppleServices.isAppleDomain(h)
         default: serverOK = false
         }
         let transportOK = b.transport == .any || b.transport == n.transport

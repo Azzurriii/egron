@@ -84,6 +84,10 @@ struct RuleGroupList: View {
                 .pickerStyle(.inline)
             }
             Button(group.isEnabled ? "Turn Off" : "Turn On", systemImage: "poweroff") { model.setGroupEnabled(group.id, !group.isEnabled) }
+            if group.id == AppleServices.groupID, let rule = model.rule(id: AppleServices.ruleID), model.canLimitToAppleDomains(rule) {
+                Toggle("Only Apple Domains", isOn: Binding(get: { rule.condition.server == .appleDomains },
+                                                           set: { model.setOnlyAppleDomains(rule.id, $0) }))
+            }
             Divider()
             Button("Delete Group…", systemImage: "trash", role: .destructive) { onDelete(group) }
         }

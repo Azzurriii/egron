@@ -197,6 +197,7 @@ public struct RuleEngine: Sendable {
         case .domain(let d): guard let host = r.host, DomainName.matches(host: host, domain: d) else { return false }
         case .cidr(let range):
             guard let ip = r.ip.flatMap(IPAddress.init), range.contains(ip) else { return false }
+        case .appleDomains: guard let host = r.host, AppleServices.isAppleDomain(host) else { return false }
         }
         return c.port.matches(r.port) && c.transport.matches(r.transport) && c.direction.matches(r.direction) && c.interface.matches(r.interface)
     }

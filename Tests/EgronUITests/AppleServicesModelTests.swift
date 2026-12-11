@@ -102,4 +102,46 @@ import EgronCore
         #expect(!again.appleServicesOfferPending && !again.hasAppleServices)
         await again.stop()
     }
+
+    @Test func onlyAppleDomainsIsOffByDefaultAndSurvivesTheEditorAndAReload() async throws {
+        let store = try Store(location: .memory)
+        let m = model(store)
+        await m.start()
+        let original = try #require(m.rule(id: AppleServices.ruleID))
+        #expect(original.condition.server == .any && m.canLimitToAppleDomains(original))
+
+        m.setOnlyAppleDomains(AppleServices.ruleID, true)
+        let narrowed = try #require(m.rule(id: AppleServices.ruleID))
+        #expect(narrowed.condition.server == .appleDomains && m.lastError == nil)
+        // Saving from the editor (a notes change) keeps the restriction.
+        var draft = RuleDraft(rule: narrowed)
+        #expect(draft.serverKind == .appleDomains)
+        draft.notes = "Edited"
+        guard case .success(let edited) = draft.build() else { Issue.record("draft did not build"); return }
+        m.updateRule(edited)
+        #expect(m.rule(id: AppleServices.ruleID)?.condition.server == .appleDomains)
+        let request = ConnectionRequest(app: AppIdentity(name: "apsd", path: "/System/Library/PrivateFrameworks/ApplePushService.framework/apsd",
+                                                         signing: .apple), host: "example.com", ip: "203.0.113.5", port: 443)
+        #expect(RuleEngine(m.engineConfiguration).evaluate(request).source != .rule(AppleServices.ruleID))
+        await m.flushPersistence(); await m.stop()
+
+        let again = model(store)
+        await again.start()
+        #expect(again.rule(id: AppleServices.ruleID)?.condition.server == .appleDomains)
+        again.setOnlyAppleDomains(AppleServices.ruleID, false)
+        #expect(again.rule(id: AppleServices.ruleID)?.condition.server == .any)
+        await again.stop()
+    }
+
+    @Test func aRuleNarrowedToAnotherServerCannotBeSwitched() async throws {
+        let m = model(try Store(location: .memory))
+        await m.start()
+        var r = try #require(m.rule(id: AppleServices.ruleID))
+        r.condition.server = .domain("icloud.com")
+        m.updateRule(r)
+        #expect(!m.canLimitToAppleDomains(r))
+        m.setOnlyAppleDomains(r.id, true)
+        #expect(m.rule(id: r.id)?.condition.server == .domain("icloud.com"))
+        await m.stop()
+    }
 }

@@ -160,10 +160,13 @@ struct RuleEditorForm: View {
                 Text("Domain").tag(RuleDraft.ServerKind.domain)
                 Text("Host").tag(RuleDraft.ServerKind.host)
                 Text("IP / Range").tag(RuleDraft.ServerKind.address)
+                if draft.appKind == .appleServices || draft.serverKind == .appleDomains {
+                    Text("Apple Domains").tag(RuleDraft.ServerKind.appleDomains)
+                }
             }
             .pickerStyle(.segmented)
             
-            if draft.serverKind != .any {
+            if draft.serverKind != .any && draft.serverKind != .appleDomains {
                 TextField("Server value", text: $draft.serverText, prompt: Text(serverPrompt))
                     .font(.egMono)
                     .autocorrectionDisabled()
@@ -227,7 +230,7 @@ struct RuleEditorForm: View {
 
     private var serverPrompt: String {
         switch draft.serverKind {
-        case .any: ""
+        case .any, .appleDomains: ""
         case .domain: "slack.com"
         case .host: "wss-primary.slack.com"
         case .address: "203.0.113.0/24"
@@ -236,7 +239,7 @@ struct RuleEditorForm: View {
 
     private var serverHint: String {
         switch draft.serverKind {
-        case .any: ""
+        case .any, .appleDomains: ""
         case .domain: "Matches the domain and every subdomain, for example slack.com and files.slack.com."
         case .host: "Matches this exact host name only."
         case .address: "An IPv4 or IPv6 address, or a range in CIDR form such as 10.0.0.0/8."

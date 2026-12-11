@@ -138,4 +138,68 @@ import Testing
         #expect(s.isEmpty)
         #expect(RuleAnalyzer.covers(F.rule(.allow), Self.rule))
     }
+
+    // MARK: - Only Apple domains
+
+    static var appleDomainsOnly: Rule { var r = rule; r.condition.server = .appleDomains; return r }
+
+    @Test(arguments: ["apple.com", "icloud.com", "apple", "mzstatic.com", "icloud-content.com"])
+    func aListedDomainIsAllowed(host: String) {
+        let v = engine().evaluate(F.req(Self.apsd, host: host))
+        #expect(v.action == .allow) // the broad rule
+        let narrowed = F.engine([Self.appleDomainsOnly], groups: [F.group, Self.group], mode: .alert).evaluate(F.req(Self.apsd, host: host))
+        #expect(narrowed.action == .allow && narrowed.source == .rule(AppleServices.ruleID))
+        #expect(narrowed.reason == "Allow Apple services → Apple domains")
+    }
+
+    @Test(arguments: ["courier.push.apple.com", "p42-content.icloud.com", "gs.apple.com", "news.apple.news", "foo.apple", "TIME.Apple.COM."])
+    func aSubdomainIsAllowed(host: String) {
+        let e = F.engine([Self.appleDomainsOnly], groups: [F.group, Self.group], mode: .alert)
+        #expect(e.evaluate(F.req(Self.apsd, host: host)).source == .rule(AppleServices.ruleID))
+    }
+
+    @Test(arguments: ["example.com", "notapple.com", "apple.com.evil.net", "icloud.com.example", "myicloud.com", "apple-news.com"])
+    func aNonAppleHostFallsToTheMode(host: String) {
+        let e = F.engine([Self.appleDomainsOnly], groups: [F.group, Self.group], mode: .silentDeny)
+        let v = e.evaluate(F.req(Self.apsd, host: host))
+        #expect(v.action == .deny && v.source == .modeDefault(.silentDeny))
+    }
+
+    @Test func aConnectionWithNoHostNameFallsToTheMode() {
+        let e = F.engine([Self.appleDomainsOnly], groups: [F.group, Self.group], mode: .alert)
+        #expect(e.evaluate(F.req(Self.apsd, host: nil, ip: "17.253.144.10")).source == .modeDefault(.alert))
+    }
+
+    @Test func onlyAppleDomainsNeverOutranksWhatBeatTheBroadRule() {
+        // Same rank as any server: a blocklist entry of any depth still wins.
+        let list = F.blocklist(["*.icloud.com"])
+        let blocked = F.engine([Self.appleDomainsOnly], groups: [F.group, Self.group], blocklists: [list], mode: .alert)
+            .evaluate(F.req(Self.apsd, host: "p1.icloud.com"))
+        #expect(blocked.action == .deny && blocked.matchedBlocklistID == list.id)
+        // A specific app denied everywhere still loses nothing to the Apple domains rule.
+        let denyApp = F.rule(.deny, app: .app(AppRef(name: "apsd", path: Self.apsd.path, identifyBy: .path)))
+        let e = F.engine([Self.appleDomainsOnly, denyApp], groups: [F.group, Self.group], mode: .alert)
+        #expect(e.evaluate(F.req(Self.apsd, host: "courier.push.apple.com")).source == .rule(denyApp.id))
+        #expect(Self.appleDomainsOnly.condition.specificity == Self.rule.condition.specificity)
+    }
+
+    @Test func appleDomainsRoundTripsAndReadsAsAnyServerToAnOlderBuild() throws {
+        let data = try JSONEncoder().encode(ServerMatcher.appleDomains)
+        #expect(try JSONDecoder().decode(ServerMatcher.self, from: data) == .appleDomains)
+        // An older build reads only `kind`, so it keeps the broader rule rather than rejecting the configuration.
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: String])
+        #expect(object["kind"] == "any")
+        #expect(try JSONDecoder().decode(ServerMatcher.self, from: Data(#"{"kind":"any"}"#.utf8)) == .any)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(ServerMatcher.self, from: Data(#"{"kind":"any","only":"x"}"#.utf8)) }
+        #expect(RuleValidator.validate(Self.appleDomainsOnly).isEmpty)
+    }
+
+    @Test func theAnalyzerSeesTheBroadRuleCoveringTheNarrowOne() {
+        #expect(RuleAnalyzer.covers(Self.rule, Self.appleDomainsOnly))
+        #expect(!RuleAnalyzer.covers(Self.appleDomainsOnly, Self.rule))
+        var icloud = Self.rule; icloud.id = UUID(); icloud.condition.server = .domain("icloud.com")
+        #expect(RuleAnalyzer.covers(Self.appleDomainsOnly, icloud))
+        var other = icloud; other.condition.server = .domain("example.com")
+        #expect(!RuleAnalyzer.covers(Self.appleDomainsOnly, other))
+    }
 }

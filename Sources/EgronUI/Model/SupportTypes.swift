@@ -31,6 +31,14 @@ public struct MatchedRuleInfo: Hashable, Sendable {
     public var action: RuleAction
 }
 
+/// One process a rule decided connections for, from the recorded connections.
+public struct RuleProcessMatch: Identifiable, Hashable, Sendable {
+    public var id: String { app.id }
+    public var app: AppIdentity
+    public var connections: Int
+    public var lastSeen: Date
+}
+
 public struct ApplicationSummary: Identifiable, Hashable, Sendable {
     public var id: String { app.id }
     public var app: AppIdentity

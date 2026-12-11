@@ -47,12 +47,23 @@ public enum ServerMatcher: Sendable, Hashable, Codable {
     case domain(String)
     /// A single address (/32, /128) or a range.
     case cidr(CIDR)
+    /// Any server in `AppleServices.domains`. Ranks like `any` (it narrows a rule without making it beat more rules).
+    case appleDomains
 
-    enum CodingKeys: String, CodingKey { case kind, value }
+    /// `appleDomains` is stored as `any` with `only`, so a build that predates it, such as a filter extension not yet
+    /// replaced after an update, reads the broader rule it replaced instead of rejecting the whole configuration.
+    enum CodingKeys: String, CodingKey { case kind, value, only }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let kind = try c.decode(String.self, forKey: .kind)
-        if kind == "any" { self = .any; return }
+        if kind == "any" {
+            switch try c.decodeIfPresent(String.self, forKey: .only) {
+            case nil: self = .any
+            case "appleDomains": self = .appleDomains
+            case let other?: throw DecodingError.dataCorruptedError(forKey: .only, in: c, debugDescription: "Unknown server set \(other)")
+            }
+            return
+        }
         let value = try c.decode(String.self, forKey: .value)
         switch kind {
         case "host": self = .host(DomainName.normalize(value))
@@ -72,21 +83,24 @@ public enum ServerMatcher: Sendable, Hashable, Codable {
         case .host(let h): try c.encode("host", forKey: .kind); try c.encode(h, forKey: .value)
         case .domain(let d): try c.encode("domain", forKey: .kind); try c.encode(d, forKey: .value)
         case .cidr(let r): try c.encode("cidr", forKey: .kind); try c.encode(r.description, forKey: .value)
+        case .appleDomains: try c.encode("any", forKey: .kind); try c.encode("appleDomains", forKey: .only)
         }
     }
 
-    /// "any server", "wss-primary.slack.com", "any server in slack.com", "10.0.0.0/8"
+    /// "any server", "wss-primary.slack.com", "any server in slack.com", "10.0.0.0/8", "Apple domains"
     public var phrase: String {
         switch self {
         case .any: "any server"
         case .host(let h): h
         case .domain(let d): "any server in \(d)"
         case .cidr(let r): r.description
+        case .appleDomains: "Apple domains"
         }
     }
     public var kindTitle: String {
         switch self {
         case .any: "Any"
+        case .appleDomains: "Apple"
         case .host: "Host"
         case .domain: "Domain"
         case .cidr(let r): r.isSingleAddress ? "IP" : "IP range"
@@ -190,7 +204,7 @@ public struct RuleCondition: Sendable, Hashable, Codable {
 /// How narrowly a condition targets a connection. Compared lexicographically in the order the fields are declared:
 /// server first, then port, then application, then the remaining conditions. See docs/RULES.md.
 public struct Specificity: Sendable, Hashable, Comparable {
-    /// host / single IP = 4, domain = 3, CIDR = 2, any = 0.
+    /// host / single IP = 4, domain = 3, CIDR = 2, any or Apple domains = 0.
     public var serverRank: Int
     /// Tie-break inside a rank: more domain labels / longer prefix is narrower.
     public var serverDetail: Int
@@ -209,7 +223,7 @@ extension RuleCondition {
     public var specificity: Specificity {
         let serverRank: Int, detail: Int
         switch server {
-        case .any: (serverRank, detail) = (0, 0)
+        case .any, .appleDomains: (serverRank, detail) = (0, 0)
         case .host: (serverRank, detail) = (4, 0)
         case .cidr(let c): (serverRank, detail) = c.isSingleAddress ? (4, 0) : (2, c.prefixLength)
         case .domain(let d): (serverRank, detail) = (3, DomainName.labelCount(d))
