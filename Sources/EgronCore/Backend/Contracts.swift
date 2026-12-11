@@ -8,14 +8,14 @@ public typealias FilterConfiguration = RuleEngine.Configuration
 /// Decides a flow. Implementations must be deterministic and free of side effects (see docs/RULES.md).
 public protocol RuleEvaluating: Sendable {
     func evaluate(_ flow: FlowDescriptor, configuration: FilterConfiguration, now: Date) -> Verdict
-    /// Decides many flows against one configuration, in order. Implementations that prepare the configuration
-    /// (`CachedRuleEvaluator`) do it once here instead of once per flow.
-    func evaluate(_ flows: [FlowDescriptor], configuration: FilterConfiguration, now: Date) -> [Verdict]
+    /// Decides many flows against one configuration, in order, each at its own time. Implementations that prepare
+    /// the configuration (`CachedRuleEvaluator`) do it once here instead of once per flow.
+    func evaluate(_ flows: [FlowDescriptor], configuration: FilterConfiguration, at times: [Date]) -> [Verdict]
 }
 
 extension RuleEvaluating {
-    public func evaluate(_ flows: [FlowDescriptor], configuration: FilterConfiguration, now: Date) -> [Verdict] {
-        flows.map { evaluate($0, configuration: configuration, now: now) }
+    public func evaluate(_ flows: [FlowDescriptor], configuration: FilterConfiguration, at times: [Date]) -> [Verdict] {
+        zip(flows, times).map { evaluate($0, configuration: configuration, now: $1) }
     }
 }
 

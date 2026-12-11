@@ -13,7 +13,8 @@ A rule is considered only if all of these hold:
    an `untilLogout` rule ends at logout, restart or shut down while the app runs, otherwise at the next launch in a new
    login session or after a reboot; an `untilRestart` rule ends at the next launch after a reboot. Until then the filter
    keeps enforcing the configuration it saved);
-4. all of its conditions match: app (signature or path, app group, or Apple services), server (host, domain, CIDR/IP, Apple domains), port, protocol (QUIC counts as UDP), direction, interface.
+4. it has no schedule, or the time is inside its schedule (see below);
+5. all of its conditions match: app (signature or path, app group, or Apple services), server (host, domain, CIDR/IP, Apple domains), port, protocol (QUIC counts as UDP), direction, interface.
 
 App by signature: the bundle identifier must match **and** the running code's signature must validate and belong to the rule's
 team. A rule without a team is for Apple's own software (Apple platform code has no team identifier), so it needs Apple's signature;
@@ -34,6 +35,20 @@ contradicts is used as is, so host rules keep working with encrypted system DNS.
 
 Domain matching: `slack.com` matches `slack.com` and `a.b.slack.com`, never `notslack.com`. Names are lowercased, trailing dot ignored.
 CIDR works for IPv4 and IPv6 (IPv4-mapped IPv6 is normalised to IPv4; v4 never matches a v6 range). Hostname-only requests cannot match address rules.
+
+Schedules: `Rule.schedule` (`RuleSchedule`, EgronCore/Models/RuleSchedule.swift) holds days of the week and a start and end
+time, in minutes after midnight. Times are wall-clock times in the Mac's time zone (`RuleEngine.timeZone`, which follows the
+system setting as it changes), compared by hour and minute: a window keeps its clock times across daylight saving changes and
+when the Mac moves to another zone. A window whose end is not after its start crosses midnight and belongs to the day it starts
+on (Friday 22:00 to 6:00 runs until Saturday 6:00); equal times mean 24 hours from the start, so 0:00 to 0:00 is the whole day.
+Outside its window a rule does not apply at all, so the connection falls to the next rule, a blocklist or the mode. A schedule
+never changes specificity or precedence. It decides only connections that start inside it: a connection already open when a
+window begins or ends is not cut. The filter judges connections waiting at an alert again on every minute while any rule has
+a schedule, so a window that begins can answer them. A schedule is validated when it is decoded (at least one day, days 1 to 7,
+times inside the day), so the filter rejects a configuration with a malformed one. A filter extension older than the app
+ignores the schedule and applies the rule at all times until the update replaces it. Tidy Up treats a scheduled rule as
+covering only rules with the same schedule. Choosing a schedule in the editor needs Egron Pro; existing scheduled rules keep
+applying without it.
 
 ## 2. Which applicable rule wins (first difference decides)
 0. **Priority.** A priority rule (`Rule.isPriority`) beats every rule that is not one, and every blocklist entry. Between priority

@@ -123,10 +123,11 @@ Everything that protects your Mac is free. Pro is for organizing and moving rule
 | Blocklists, subscribed or imported | | Yes |
 | Application groups | | Yes |
 | Rules import and export, traffic export as CSV | | Yes |
+| Scheduled rules, applying on chosen days and hours | | Yes |
 
 Egron Pro is a one-time purchase for up to 5 Macs, with no subscription and no account. The license key is sent by email and entered in Settings.
 
-Removing or losing a license does not change what Egron enforces: existing profiles, blocklists and application groups keep working.
+Removing or losing a license does not change what Egron enforces: existing profiles, blocklists, application groups and scheduled rules keep working.
 
 Building from source unlocks all features. A license provides the signed, notarized app with updates, and keeps Egron maintained.
 

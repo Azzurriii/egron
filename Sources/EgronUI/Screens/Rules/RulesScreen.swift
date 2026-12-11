@@ -63,6 +63,7 @@ struct RulesScreen: View {
         case .suggestions: rows = rows.filter { $0.suggestion != nil }
         case .disabled: rows = rows.filter { $0.isInert }
         case .temporary: rows = rows.filter { $0.rule.lifetime != .forever }
+        case .scheduled: rows = rows.filter { $0.rule.schedule != nil }
         case .priority: rows = rows.filter { $0.rule.isPriority }
         }
         let query = searchQuery

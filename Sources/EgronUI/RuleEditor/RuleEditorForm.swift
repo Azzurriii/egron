@@ -6,6 +6,7 @@ struct RuleEditorForm: View {
     @Environment(AppModel.self) private var model
     @State private var draft: RuleDraft
     @State private var showAppPicker = false
+    @State private var upgrade: ProFeature?
     private let request: RuleEditorRequest
 
     init(request: RuleEditorRequest) {
@@ -23,6 +24,7 @@ struct RuleEditorForm: View {
                 actionSection
                 applicationSection
                 connectionSection
+                scheduleSection
                 lifetimeSection
                 organisationSection
                 if !errors.isEmpty { problemsSection(errors) }
@@ -33,6 +35,7 @@ struct RuleEditorForm: View {
             buttons(built: built, hasProblems: !errors.isEmpty)
         }
         .frame(minWidth: 560, minHeight: 560)
+        .sheet(item: $upgrade) { ProUpgradeSheet(feature: $0) }
     }
 
     private var actionSection: some View {
@@ -243,6 +246,45 @@ struct RuleEditorForm: View {
         case .domain: "Matches the domain and every subdomain, for example slack.com and files.slack.com."
         case .host: "Matches this exact host name only."
         case .address: "An IPv4 or IPv6 address, or a range in CIDR form such as 10.0.0.0/8."
+        }
+    }
+
+    /// Choosing Selected Times needs Egron Pro; a rule that already has a schedule keeps it either way. The Pro sheet
+    /// opens on this window, since `RootView`'s (`requirePro`) belongs to the main window.
+    private var scheduled: Binding<Bool> {
+        Binding(get: { draft.isScheduled }, set: { on in
+            if on && !draft.isScheduled && !model.isPro { upgrade = .scheduledRules; return }
+            draft.isScheduled = on
+        })
+    }
+
+    private var scheduleSection: some View {
+        Section {
+            Picker(selection: scheduled) {
+                Text("Always").tag(false)
+                Text("Selected Times").tag(true)
+            } label: {
+                HStack(spacing: Theme.Spacing.s) {
+                    Text("When")
+                    ProBadge()
+                }
+            }
+            .pickerStyle(.segmented)
+            if draft.isScheduled {
+                LabeledContent("Days") {
+                    HStack(spacing: Theme.Spacing.xs) {
+                        ForEach(RuleText.orderedWeekdays(), id: \.self) { day in
+                            Toggle(Calendar.current.veryShortWeekdaySymbols[day - 1], isOn: Binding(
+                                get: { draft.weekdays.contains(day) },
+                                set: { on in if on { draft.weekdays.insert(day) } else { draft.weekdays.remove(day) } }))
+                                .toggleStyle(.button)
+                                .accessibilityLabel(Calendar.current.weekdaySymbols[day - 1])
+                        }
+                    }
+                }
+                DatePicker("From", selection: $draft.startTime, displayedComponents: .hourAndMinute)
+                DatePicker("To", selection: $draft.endTime, displayedComponents: .hourAndMinute)
+            }
         }
     }
 

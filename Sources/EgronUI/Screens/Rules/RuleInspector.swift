@@ -87,6 +87,12 @@ struct RuleInspector: View {
             }
 
             Section("Scope") {
+                LabeledContent("When", value: rule.schedule.map { RuleText.schedule($0) } ?? "Always")
+                if let schedule = rule.schedule {
+                    LabeledContent("Now") {
+                        ScheduleStatus(rule: rule, schedule: schedule, isInert: !rule.isEnabled || !(group?.isEnabled ?? false))
+                    }
+                }
                 LabeledContent("Expires", value: rule.lifetime == .forever ? "Never" : rule.lifetime.title)
                 if case .until = rule.lifetime { LabeledContent("Time left") { LifetimeText(lifetime: rule.lifetime) } }
                 if let group { LabeledContent("Profiles", value: model.profileSummary(for: group)) }

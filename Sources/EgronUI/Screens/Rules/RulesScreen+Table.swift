@@ -43,6 +43,7 @@ extension RulesScreen {
                     Text(row.serverText).lineLimit(1).truncationMode(.middle)
                         .help(row.rule.displayName(appGroups: model.appGroups))
                     if row.rule.isPriority { TagLabel("Priority", tone: .info) }
+                    if let schedule = row.rule.schedule { ScheduleStatus(rule: row.rule, schedule: schedule, isInert: row.isInert) }
                     if let kind = row.suggestion { TagLabel(kind.tag, tone: kind.tone) }
                 }
                 .opacity(row.isInert ? 0.5 : 1)

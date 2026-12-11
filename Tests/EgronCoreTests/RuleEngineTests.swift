@@ -260,3 +260,44 @@ import Testing
         #expect(e.evaluate(F.req(host: "a.x.example", direction: .incoming)).source == .incomingDefault)
     }
 }
+
+@Suite("RuleEngine schedules") struct RuleEngineScheduleTests {
+    typealias F = Fx
+    static let workHours = RuleSchedule(weekdays: RuleSchedule.workdays, start: 9 * 60, end: 17 * 60)
+
+    static func engine(_ rules: [Rule], mode: OperatingMode = .alert) -> RuleEngine {
+        var e = F.engine(rules, mode: mode)
+        e.timeZone = RuleScheduleTests.berlin
+        return e
+    }
+
+    @Test func ruleOutsideItsWindowFallsThroughToTheNextRule() {
+        var deny = F.rule(.deny, server: .domain("slack.com"))
+        deny.schedule = Self.workHours
+        let allow = F.rule(.allow)
+        let e = Self.engine([deny, allow])
+        let monday10 = RuleScheduleTests.at(23, 10), monday20 = RuleScheduleTests.at(23, 20)
+        #expect(e.evaluate(F.req(), now: monday10).matchedRuleID == deny.id)
+        #expect(e.evaluate(F.req(), now: monday20).matchedRuleID == allow.id)
+        // With nothing else, the mode decides outside the window.
+        #expect(Self.engine([deny]).evaluate(F.req(), now: monday20).source == .modeDefault(.alert))
+    }
+
+    @Test func scheduleDoesNotChangePrecedence() {
+        // Inside its window a scheduled broad rule still loses to a more specific one.
+        var broad = F.rule(.deny)
+        broad.schedule = Self.workHours
+        let specific = F.rule(.allow, server: .domain("slack.com"))
+        #expect(Self.engine([broad, specific]).evaluate(F.req(), now: RuleScheduleTests.at(23, 10)).matchedRuleID == specific.id)
+    }
+
+    @Test func timeZoneChangeAppliesToTheEngine() {
+        var deny = F.rule(.deny)
+        deny.schedule = Self.workHours
+        var e = Self.engine([deny])
+        let instant = RuleScheduleTests.at(23, 10)
+        #expect(e.evaluate(F.req(), now: instant).action == .deny)
+        e.timeZone = RuleScheduleTests.tokyo
+        #expect(e.evaluate(F.req(), now: instant).action == .ask)
+    }
+}

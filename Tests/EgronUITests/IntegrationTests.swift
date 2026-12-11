@@ -370,6 +370,24 @@ private final class Counter: @unchecked Sendable {
         #expect(RuleDraft(rule: Rule(action: .allow, condition: RuleCondition(), lifetime: .untilLogout, groupID: UUID())).lifetime == .untilLogout)
     }
 
+    @Test func ruleEditorBuildsASchedule() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var draft = RuleDraft(rule: Rule(action: .deny, condition: RuleCondition(server: .host("a.example")), groupID: UUID()), now: now)
+        #expect(!draft.isScheduled && draft.weekdays == RuleSchedule.workdays)
+        guard case .success(let always) = draft.build(now: now) else { Issue.record("draft did not build"); return }
+        #expect(always.schedule == nil)
+        draft.isScheduled = true
+        draft.startTime = RuleDraft.time(minutes: 22 * 60)
+        draft.endTime = RuleDraft.time(minutes: 6 * 60 + 30)
+        guard case .success(let rule) = draft.build(now: now) else { Issue.record("draft did not build"); return }
+        #expect(rule.schedule == RuleSchedule(weekdays: RuleSchedule.workdays, start: 22 * 60, end: 6 * 60 + 30))
+        #expect(RuleDraft(rule: rule, now: now).isScheduled)
+        #expect(RuleSentence.make(rule, appGroups: []).contains("on weekdays from "))
+        #expect(RuleText.schedule(rule.schedule!).hasPrefix("Weekdays, ") && RuleText.schedule(rule.schedule!).hasSuffix(" the next day"))
+        draft.weekdays = []
+        #expect(draft.build(now: now) == .failure(DraftErrors(messages: ["Choose at least one day."])))
+    }
+
     @Test func lifetimeColumnSortsSoonestToEndFirst() throws {
         let m = try evaluatingModel()
         let g = try #require(m.groups.first)
