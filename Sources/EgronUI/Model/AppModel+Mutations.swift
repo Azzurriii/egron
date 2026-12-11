@@ -9,6 +9,7 @@ extension AppModel {
         let config = engineConfiguration
         scheduleVerdictReevaluation()
         watchUntilQuitApps()
+        pushEncryptedDNS()
         guard let backend else { return }
         Task { await backend.apply(configuration: config) }
     }
@@ -611,6 +612,7 @@ extension AppModel {
         }
         persist(.appSettings(settings))
         onSettingsChanged?(settings)
+        pushEncryptedDNS()
     }
 
     /// Returns whether the login item is now on; a failure goes to `lastError` and leaves the system's state.

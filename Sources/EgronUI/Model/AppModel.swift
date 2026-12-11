@@ -27,6 +27,10 @@ public final class AppModel {
     public internal(set) var filterEnabled = true
     /// Set while protection is paused; cleared when it ends (`pauseProtection(for:)`).
     public internal(set) var pause: FilterPause?
+    /// Lookups go to the network's DNS server until then (Use Network DNS for 5 Minutes); `nil` when they are encrypted.
+    public internal(set) var networkDNSUntil: Date?
+    /// What the backend last reported about encrypted DNS (see `encryptedDNSStatus` for what to show).
+    public internal(set) var reportedEncryptedDNS: EncryptedDNSStatus = .starting
     public internal(set) var mode: OperatingMode = .alert
     public internal(set) var activeProfileID: UUID?
     public internal(set) var network = NetworkContext()
@@ -157,6 +161,10 @@ public final class AppModel {
     @ObservationIgnored var exitWatcher: ProcessExitWatcher?
     /// Clears `pause` when a timed pause runs out.
     @ObservationIgnored var pauseExpiry: Task<Void, Never>?
+    /// Ends `networkDNSUntil` on time.
+    @ObservationIgnored var networkDNSExpiry: Task<Void, Never>?
+    /// The encrypted DNS configuration last sent to the backend; `.none` before the first push.
+    @ObservationIgnored var pushedEncryptedDNS: EncryptedDNSConfiguration??
     @ObservationIgnored var networkReported = false
     @ObservationIgnored var blockedTodayStart: Int?
     @ObservationIgnored var clock: () -> Date = { Date() }

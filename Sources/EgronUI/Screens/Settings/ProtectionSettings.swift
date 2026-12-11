@@ -29,6 +29,7 @@ struct ProtectionSettings: View {
             Section("Incoming Connections") {
                 Toggle("Allow incoming connections from the local network", isOn: model.setting(\.allowIncomingFromLocalNetwork))
             }
+            EncryptedDNSSection()
         }
         .formStyle(.grouped)
     }

@@ -33,6 +33,22 @@ answers are evidence (`HostAttribution`). When evidence contradicts a claim (the
 address differently, the connection is judged both ways and the stricter verdict (deny, then ask, then allow) wins. A claim nothing
 contradicts is used as is, so host rules keep working with encrypted system DNS.
 
+What counts as evidence depends on how lookups travel:
+* Plain DNS (encrypted DNS off): the filter reads the system resolver's lookups on UDP port 53. Answers another process gets
+  from its own server only vouch for that process's connections. DNS over TCP and lookups a process encrypts itself are not seen.
+* Egron's encrypted DNS on: the filter extension's DNS proxy (`DNSProxyProvider`, `DNSRelay`) receives every lookup to port 53,
+  UDP and TCP, from any process. An answer from the encrypted server the user chose is evidence for every process, whichever
+  process asked. A lookup sent to the network's server (an exception, a local name, the five minutes of network DNS, or the
+  fallback when the encrypted server fails) is treated as without the proxy: the system resolver's answers are evidence for
+  everyone, another process's only for itself, and a process that cannot be identified adds nothing. The proxy answers lookups
+  of the encrypted server's own name itself, from the addresses in the configuration, and those answers are not recorded.
+* Encrypted DNS of macOS (a DNS settings profile) or of another app: no answer is visible, so claims nothing contradicts are
+  used as is.
+
+Egron's own lookups: connections of the filter extension's own process are always allowed, whatever rules, blocklists and the
+mode say (`Verdict.Source.systemEssential`, "DNS lookups relayed by Egron"), and shown in the Network Monitor. The
+process connects only for the DNS proxy, and holding or dropping those connections would stop every lookup on the Mac.
+
 Domain matching: `slack.com` matches `slack.com` and `a.b.slack.com`, never `notslack.com`. Names are lowercased, trailing dot ignored.
 CIDR works for IPv4 and IPv6 (IPv4-mapped IPv6 is normalised to IPv4; v4 never matches a v6 range). Hostname-only requests cannot match address rules.
 

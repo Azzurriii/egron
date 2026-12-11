@@ -60,6 +60,18 @@ public protocol FilterBackend: Sendable {
     func setEnabled(_ enabled: Bool) async
     /// Answers a pending alert. The model has already created and applied any rule the decision implies.
     func resolve(alert: PendingAlert, decision: AlertDecision) async
+    /// Turns the encrypted DNS proxy on with this configuration, or off with `nil`. Called after every change.
+    func apply(encryptedDNS: EncryptedDNSConfiguration?) async
+    /// What the backend knows about encrypted DNS: problems turning it on, and how lookups through the server go.
+    var encryptedDNSStatus: AsyncStream<EncryptedDNSStatus> { get }
+}
+
+extension FilterBackend {
+    /// Backends without a DNS proxy cannot encrypt DNS.
+    public func apply(encryptedDNS: EncryptedDNSConfiguration?) async {}
+    public var encryptedDNSStatus: AsyncStream<EncryptedDNSStatus> {
+        AsyncStream { $0.yield(.unavailable("Encrypted DNS needs the filter extension")) }
+    }
 }
 
 /// Connections waiting for an answer. Implementations must be `@Observable` and main-actor isolated.

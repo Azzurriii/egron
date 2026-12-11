@@ -8,7 +8,7 @@ If you use Egron Pro and want to reuse the license on this Mac or on another one
 
 ## 2. Quit Egron
 
-Choose **Quit Egron** from the menu bar icon or the Egron menu. Rules keep applying while Egron is closed, until the filter extension is removed in the next step.
+If you turned on encrypted DNS, first turn it off in **Egron › Settings › Protection**, so DNS lookups go back to your network's server at once. Then choose **Quit Egron** from the menu bar icon or the Egron menu. Rules keep applying while Egron is closed, until the filter extension is removed in the next step.
 
 ## 3. Remove the app and its filter extension
 
@@ -17,11 +17,11 @@ Choose **Quit Egron** from the menu bar icon or the Egron menu. Rules keep apply
 
 The filter extension is now removed, and Egron no longer filters or monitors anything.
 
-## 4. Remove the network filter and login item
+## 4. Remove the network filter, DNS proxy and login item
 
 macOS usually removes these with the extension. Check that they are gone:
 
-- **System Settings › Network › Filters**: if Egron is still listed, select it and remove it.
+- **System Settings › Network › Filters**: if Egron is still listed, select it and remove it. Do the same for Egron's DNS proxy if it is listed there.
 - **System Settings › General › Login Items & Extensions**: if Egron is listed under **Open at Login**, select it and click **−**.
 
 ## 5. Delete your rules and history (optional)
@@ -39,7 +39,7 @@ In Finder, choose **Go › Go to Folder…** and move each of these to the Trash
 | `~/Library/HTTPStorages/io.egron.app` | Network cache |
 | `~/Library/HTTPStorages/io.egron.app.binarycookies` | Network cookies |
 
-The filter extension saved its own copy of your rules in `/Library/Application Support/io.egron.app.filter`. Only an administrator can delete it. Go to `/Library/Application Support`, drag the `io.egron.app.filter` folder to the Trash and enter your password.
+The filter extension saved its own copy of your rules (and your encrypted DNS server) in `/Library/Application Support/io.egron.app.filter`. Only an administrator can delete it. Go to `/Library/Application Support`, drag the `io.egron.app.filter` folder to the Trash and enter your password.
 
 Or remove everything from Terminal:
 

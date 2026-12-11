@@ -115,6 +115,7 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
         // duplicates. Reading on this queue orders any later "closed" event behind its alert.
         queue.async { [self] in
             buffer.append(contentsOf: (waitingAlerts?() ?? []).map { .alert($0) })
+            if let status = DNSRelay.shared.status { buffer.append(.encryptedDNS(status)) }
             flush()
         }
     }
@@ -132,6 +133,12 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
 
     func setEnabled(_ enabled: Bool, reply: @escaping @Sendable (Bool) -> Void) {
         control.receive(enabled: enabled)
+        reply(true)
+    }
+
+    func applyEncryptedDNS(configuration: Data, reply: @escaping @Sendable (Bool) -> Void) {
+        guard let config = FilterIPC.decode(EncryptedDNSConfiguration.self, from: configuration) else { reply(false); return }
+        DNSRelay.shared.apply(config)
         reply(true)
     }
 

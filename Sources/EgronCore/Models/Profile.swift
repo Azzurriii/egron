@@ -52,15 +52,42 @@ public struct Profile: Sendable, Codable, Hashable, Identifiable {
     public var enabledGroupIDs: Set<UUID>
     public var enabledBlocklistIDs: Set<UUID>
     public var sortOrder: Int
+    /// Domains whose lookups keep going to the network's DNS server while encrypted DNS is on (local and company names).
+    public var dnsExceptions: [String]
 
     public init(id: UUID = UUID(), name: String, symbolName: String = "person.crop.circle", mode: OperatingMode = .alert,
                 incomingDefault: IncomingDefault = .allow, wifiNetworks: [String] = [],
                 activatesOnEthernet: Bool = false, isFallback: Bool = false, autoSwitch: Bool = true,
-                enabledGroupIDs: Set<UUID> = [], enabledBlocklistIDs: Set<UUID> = [], sortOrder: Int = 0) {
+                enabledGroupIDs: Set<UUID> = [], enabledBlocklistIDs: Set<UUID> = [], sortOrder: Int = 0,
+                dnsExceptions: [String] = []) {
         self.id = id; self.name = name; self.symbolName = symbolName; self.mode = mode
         self.incomingDefault = incomingDefault; self.wifiNetworks = wifiNetworks
         self.activatesOnEthernet = activatesOnEthernet; self.isFallback = isFallback; self.autoSwitch = autoSwitch
         self.enabledGroupIDs = enabledGroupIDs; self.enabledBlocklistIDs = enabledBlocklistIDs; self.sortOrder = sortOrder
+        self.dnsExceptions = dnsExceptions
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, symbolName, mode, incomingDefault, wifiNetworks, activatesOnEthernet, isFallback, autoSwitch
+        case enabledGroupIDs, enabledBlocklistIDs, sortOrder, dnsExceptions
+    }
+
+    /// Profiles saved before a key existed decode with its default.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        symbolName = try c.decode(String.self, forKey: .symbolName)
+        mode = try c.decode(OperatingMode.self, forKey: .mode)
+        incomingDefault = try c.decode(IncomingDefault.self, forKey: .incomingDefault)
+        wifiNetworks = try c.decode([String].self, forKey: .wifiNetworks)
+        activatesOnEthernet = try c.decode(Bool.self, forKey: .activatesOnEthernet)
+        isFallback = try c.decode(Bool.self, forKey: .isFallback)
+        autoSwitch = try c.decode(Bool.self, forKey: .autoSwitch)
+        enabledGroupIDs = try c.decode(Set<UUID>.self, forKey: .enabledGroupIDs)
+        enabledBlocklistIDs = try c.decode(Set<UUID>.self, forKey: .enabledBlocklistIDs)
+        sortOrder = try c.decode(Int.self, forKey: .sortOrder)
+        dnsExceptions = try c.decodeIfPresent([String].self, forKey: .dnsExceptions) ?? []
     }
 
     public var subtitle: String {

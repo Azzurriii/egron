@@ -27,6 +27,8 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var pinnedHomeLocation: GeoPoint?
     /// ⌘Q and Quit in the menu bar panel ask before quitting.
     public var askBeforeQuitting: Bool = true
+    /// Lookups go to an encrypted DNS server through the filter extension's DNS proxy. Off by default.
+    public var encryptedDNS = EncryptedDNSSettings()
 
     public init() {}
 
@@ -34,7 +36,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         case showMenuBarIcon, showNetworkSpeed, showDockIcon, launchAtLogin, showAlerts, playAlertSound, historyRetentionDays
         case switchProfilesAutomatically, showLocations, defaultAlertScope, defaultAlertRemember, resolveHostNames
         case allowIncomingFromLocalNetwork, updateCityDatabaseMonthly, homeLocationSource, pinnedHomeLocation
-        case askBeforeQuitting
+        case askBeforeQuitting, encryptedDNS
     }
 
     /// Tolerant decoding: keys added in later versions fall back to their defaults.
@@ -59,5 +61,6 @@ public struct AppSettings: Sendable, Codable, Hashable {
         homeLocationSource = (try? c.decodeIfPresent(HomeLocationSource.self, forKey: .homeLocationSource)) ?? homeLocationSource
         pinnedHomeLocation = try c.decodeIfPresent(GeoPoint.self, forKey: .pinnedHomeLocation)
         askBeforeQuitting = try c.decodeIfPresent(Bool.self, forKey: .askBeforeQuitting) ?? askBeforeQuitting
+        encryptedDNS = (try? c.decodeIfPresent(EncryptedDNSSettings.self, forKey: .encryptedDNS)) ?? encryptedDNS
     }
 }

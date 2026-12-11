@@ -8,6 +8,7 @@ struct ProfileDetailView: View {
 
     @Environment(AppModel.self) private var model
     @State private var showsIconPicker = false
+    @State private var newDNSException = ""
     @State private var newNetwork = ""
     @State private var showsImporter = false
 
@@ -19,6 +20,7 @@ struct ProfileDetailView: View {
                 identitySection(profile)
                 behaviourSection(profile)
                 automaticSection(profile)
+                dnsExceptionsSection(profile)
                 fallbackSection(profile)
                 groupsSection(profile)
                 blocklistsSection(profile)
@@ -206,6 +208,43 @@ struct ProfileDetailView: View {
         newNetwork = ""
         guard !p.wifiNetworks.contains(name) else { return }
         edit { $0.wifiNetworks.append(name) }
+    }
+
+    // MARK: - Encrypted DNS exceptions
+
+    private func dnsExceptionsSection(_ p: Profile) -> some View {
+        Section {
+            ForEach(p.dnsExceptions, id: \.self) { domain in
+                HStack(spacing: Theme.Spacing.s) {
+                    Text(domain).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Button {
+                        edit { $0.dnsExceptions.removeAll { $0 == domain } }
+                    } label: {
+                        Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove exception \(domain)")
+                    .help("Remove “\(domain)”")
+                }
+            }
+            HStack {
+                TextField("Domain", text: $newDNSException, prompt: Text("Add a domain, such as corp.example.com"))
+                    .onSubmit { addDNSException(to: p) }
+                Button("Add") { addDNSException(to: p) }
+                    .disabled(!DomainName.isValid(newDNSException))
+            }
+        } header: {
+            Text("Encrypted DNS Exceptions")
+        }
+    }
+
+    private func addDNSException(to p: Profile) {
+        let domain = DomainName.normalize(newDNSException)
+        guard DomainName.isValid(domain) else { return }
+        newDNSException = ""
+        guard !p.dnsExceptions.contains(domain) else { return }
+        edit { $0.dnsExceptions.append(domain) }
     }
 
     // MARK: - Fallback
