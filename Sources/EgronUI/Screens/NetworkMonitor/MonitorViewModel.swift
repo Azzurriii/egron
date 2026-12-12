@@ -217,6 +217,7 @@ final class MonitorViewModel {
                 id: "\(grouping.rawValue):\(k)", kind: .group, grouping: grouping, title: title, subtitle: nil,
                 app: grouping == .apps ? first.app : nil, countryCode: grouping == .countries ? k : nil,
                 verdict: denied == 0 ? .allowed : (denied == cs.count ? .denied : .mixed), location: location,
+                interface: Set(cs.map(\.interface.displayName)).count == 1 ? cs[0].interface.displayName : "",
                 port: 0, portText: "", sent: cs.reduce(0) { $0 + $1.bytesSent }, received: cs.reduce(0) { $0 + $1.bytesReceived },
                 lastSeen: cs.map(\.lastSeen).max() ?? .distantPast, isLive: cs.contains { $0.isLive }, isIncoming: false,
                 childCount: cs.count, servers: servers, connection: nil)
@@ -231,6 +232,7 @@ final class MonitorViewModel {
             subtitle: grouping == .apps ? nil : c.app.name, app: c.app, countryCode: geo?.countryCode,
             verdict: c.isDenied ? .denied : .allowed,
             location: geo.map { $0.isLocal ? "Local network" : $0.shortName } ?? "Unknown",
+            interface: c.interface.displayName,
             port: Int(c.endpoint.port), portText: c.endpoint.portAndProtocol, sent: c.bytesSent, received: c.bytesReceived,
             lastSeen: c.lastSeen, isLive: c.isLive, isIncoming: c.direction == .incoming, childCount: 0, connection: c)
     }
@@ -288,6 +290,7 @@ nonisolated enum MonitorRowOrder {
         if keyPath == \MonitorRow.ruleRank { return by { $0.ruleRank } }
         if keyPath == \MonitorRow.title { return text { $0.title } }
         if keyPath == \MonitorRow.location { return text { $0.location } }
+        if keyPath == \MonitorRow.interface { return text { $0.interface } }
         return nil
     }
 }

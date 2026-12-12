@@ -24,6 +24,12 @@ struct MonitorTable: View {
                 }
                 .width(min: 80, ideal: 140)
             }
+            if model.settings.showInterfaceColumn {
+                TableColumn("Interface", value: \.interface) { row in
+                    Text(row.interface).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .width(min: 80, ideal: 140)
+            }
             TableColumn("Port", value: \.port) { row in
                 if row.isGroup { Text("") } else {
                     Text(row.portText).foregroundStyle(.secondary).tabularNumbers().lineLimit(1)

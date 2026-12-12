@@ -227,6 +227,24 @@ private final class Flag: @unchecked Sendable {
         #expect(servers() == ["b.chat.example", "a10.chat.example", "a9.chat.example"])
     }
 
+    @Test func serverRowsCarryTheirInterfaceAndSortByIt() {
+        let m = AppModel.preview
+        m.handle(.opened(T.flow(T.slack, host: "a.chat.example", ip: "203.0.113.1", ago: 30)))
+        m.handle(.opened(T.flow(T.slack, host: "b.chat.example", ip: "203.0.113.2",
+                                interface: NetworkInterface(name: "utun3", kind: .vpn), ago: 20)))
+        m.refreshConnections()
+        let vm = MonitorViewModel()
+        vm.start(model: m)
+        defer { vm.stop() }
+        let servers = vm.groups[0].servers
+        #expect(servers.first { $0.title == "a.chat.example" }?.interface == "Wi-Fi (en0)")
+        #expect(servers.first { $0.title == "b.chat.example" }?.interface == "VPN (utun3)")
+        #expect(vm.groups[0].interface == "")
+        vm.sortOrder = [KeyPathComparator(\MonitorRow.interface, order: .reverse)]
+        vm.refresh()
+        #expect(vm.groups[0].servers.map(\.title) == ["a.chat.example", "b.chat.example"])
+    }
+
     @Test func hidingTheInspectorLetsGoOfTheRows() async throws {
         let vm = MonitorViewModel()
         vm.holdReleaseDelay = .milliseconds(10)
