@@ -4,8 +4,24 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-12
+
 ### Added
 
+- **Encrypted DNS.** Settings › Protection can send every DNS lookup on the Mac to Quad9, Cloudflare, Google Public
+  DNS, NextDNS or your own server, over HTTPS, TLS or QUIC. If the server can't be reached, lookups fail by default, or
+  fall back to the network's DNS if you choose. **Use Network DNS for 5 Minutes** gets you through hotel and airport
+  sign-in pages, and each profile can list names that always use the network's DNS. Local names always do. The filter
+  still sees which host each connection is for ([#18](https://github.com/Azzurriii/egron/issues/18)).
+- **Rules on a schedule.** A rule can apply only on chosen days between two times, for example a deny during work
+  hours. Outside its window the rule steps aside and the next rule, a blocklist or your mode decides. Open connections
+  are not cut. The Rules list and inspector show whether a scheduled rule is in force now. Setting a schedule needs
+  Egron Pro; scheduled rules keep working without a license ([#25](https://github.com/Azzurriii/egron/issues/25)).
+- **A setup assistant for new installs.** It moves Egron to Applications, explains and turns on the filter, and asks
+  for a starting mode and whether to use Known Trackers, then gives a short tour. It picks up where you left off after
+  a relaunch, and can be skipped and reopened with **Open Setup Assistant…** in Settings › General. Existing installs
+  don't see it. If the filter is later removed or refused, it comes back to fix that
+  ([#7](https://github.com/Azzurriii/egron/issues/7)).
 - **See what Apple Services allows, and limit it to Apple domains.** The inspector of the Apple Services rule lists the
   processes it matched, with their connection counts and last connection, and what the group leaves out on purpose
   (such as `nsurlsessiond`, apps and command line tools). A new **Only Apple domains** switch, off by default, lets
@@ -201,6 +217,7 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 - System DHCP is always allowed, so the filter cannot block IPv4 addressing.
 - UDP replies from recently contacted servers count as outgoing, not incoming.
 
+[1.7.0]: https://github.com/Azzurriii/egron/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/Azzurriii/egron/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/Azzurriii/egron/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/Azzurriii/egron/compare/v1.5.0...v1.5.1
