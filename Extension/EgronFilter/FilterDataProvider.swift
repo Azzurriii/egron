@@ -18,6 +18,8 @@ import os
 /// - A flow whose remote address is not known yet (an unconnected UDP socket) is decided when its first data
 ///   moves, never allowed unchecked.
 /// - The only payload read is plain DNS on UDP port 53, to learn which name a connection to a bare address is for.
+///   The DNS proxy (`DNSProxyProvider`) adds the answers it relays to the same names.
+/// - Connections of this process (the DNS proxy relaying lookups) are always allowed.
 /// - A UDP flow macOS reports as inbound is judged as outgoing when it comes from a server the same process sent UDP
 ///   to recently (`RecentUDPPeers`): it is a reply, such as QUIC, not a new incoming connection.
 final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
@@ -52,13 +54,12 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     /// Flows waiting for their remote address before they can be evaluated.
     private var undecided: Set<UUID> = []
     private var lookups: [UUID: Lookups] = [:]
-    private var names = HostNameCache()
+    private let names = SharedHostNames.shared
     private var udpPeers = RecentUDPPeers()
     /// Fires on each wall-clock minute, when scheduled rules start and stop applying.
     private var minuteTimer: DispatchSourceTimer?
 
     private static let maxQueriesPerFlow = 64
-    private static let systemResolverPath = "/usr/sbin/mDNSResponder"
 
     // MARK: - Lifecycle
 
@@ -188,13 +189,14 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     override func handleInboundData(from flow: NEFilterFlow, readBytesStartOffset offset: Int, readBytes: Data) -> NEFilterDataVerdict {
         if let verdict = decideDeferred(flow) { return verdict }
         if let answer = DNSMessage.answers(in: readBytes) {
-            lock.withLock {
-                // Only an answer to a query sent on this flow counts; anything else may be forged.
-                guard var entry = lookups[flow.identifier], entry.queries[answer.id] == answer.name else { return }
+            // Only an answer to a query sent on this flow counts; anything else may be forged.
+            let scope = lock.withLock { () -> String?? in
+                guard var entry = lookups[flow.identifier], entry.queries[answer.id] == answer.name else { return nil }
                 entry.queries[answer.id] = nil
                 lookups[flow.identifier] = entry
-                names.record(name: answer.name, addresses: answer.addresses, at: Date(), scope: entry.scope)
+                return .some(entry.scope)
             }
+            if case .some(let scope) = scope { names.record(name: answer.name, addresses: answer.addresses, at: Date(), scope: scope) }
         }
         return NEFilterDataVerdict(passBytes: readBytes.count, peekBytes: Int.max)
     }
@@ -246,13 +248,22 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         }
         let claimed = flow.remoteHostname.flatMap { $0.isEmpty || IPAddress($0) != nil ? nil : $0 }
         let attribution = direction == .outgoing
-            ? lock.withLock { HostAttribution.resolve(claimed: claimed, address: remote.ip, names: names, scope: app.id, at: now) }
+            ? names.attribution(claimed: claimed, address: remote.ip, scope: app.id, at: now)
             : HostAttribution(primary: claimed)
         let onLocalSubnet = direction == .incoming ? interfaces.isOnLocalSubnet(remote.ip) : nil
         // New outgoing flows are usually not bound to a local address yet; the route says where they will go.
         let interface = Self.localAddress(of: flow).flatMap { interfaces.interface(forLocalAddress: $0) }
             ?? interfaces.interface(routingTo: remote.ip)
             ?? NetworkInterface(name: "unknown", kind: .other)
+        // This process connects only for the DNS proxy, which relays every lookup on the Mac. Holding or dropping its
+        // connections would stop all lookups, so they are allowed and shown, like the system's DHCP client.
+        if pid == getpid() {
+            let endpoint = Endpoint(host: flow.remoteHostname.flatMap { $0.isEmpty ? nil : $0 }, ip: remote.ip, port: remote.port, transport: transport)
+            return .allow(Connection(app: app, endpoint: endpoint, direction: direction, interface: interface,
+                                     state: transport == .tcp ? .established : .datagram, firstSeen: now,
+                                     establishedAt: transport == .tcp ? now : nil, isLive: true, pid: pid,
+                                     verdict: Verdict(action: .allow, source: .systemEssential, reason: "DNS lookups relayed by Egron, always allowed")))
+        }
         func judge(_ host: String?) -> (Endpoint, Verdict) {
             let endpoint = Endpoint(host: host, ip: remote.ip, port: remote.port, transport: transport, onLocalSubnet: onLocalSubnet)
             return (endpoint, currentEngine.evaluate(ConnectionRequest(app: app, endpoint: endpoint, direction: direction, interface: interface), now: now))
@@ -316,17 +327,12 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     }
 
     private func startInspectingLookups(of flow: NEFilterFlow, by app: AppIdentity) {
-        let scope = Self.isSystemResolver(app) ? nil : app.id
+        let scope = app.isSystemResolver ? nil : app.id
         lock.withLock { lookups[flow.identifier] = Lookups(scope: scope) }
     }
 
     private static func isDNSLookup(_ flow: NEFilterSocketFlow, _ connection: Connection) -> Bool {
         flow.socketProtocol == IPPROTO_UDP && connection.endpoint.port == 53 && connection.direction == .outgoing
-    }
-
-    /// Answers obtained by the system resolver are trusted for every process.
-    private static func isSystemResolver(_ app: AppIdentity) -> Bool {
-        app.path == systemResolverPath && app.signing.kind == .appleSystem
     }
 
     private static func reporting(_ verdict: NEFilterNewFlowVerdict) -> NEFilterNewFlowVerdict {

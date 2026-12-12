@@ -37,9 +37,11 @@ extension AppModel {
         tasks.append(Task { [weak self] in for await e in backend.connectionEvents { self?.handle(e) } })
         tasks.append(Task { [weak self] in for await t in backend.trafficSamples { self?.handle(t) } })
         tasks.append(Task { [weak self] in for await a in backend.pendingAlerts { self?.enqueueAlert(a) } })
+        tasks.append(Task { [weak self] in for await d in backend.encryptedDNSStatus { self?.reportedEncryptedDNS = d } })
         await backend.start()
         await backend.setEnabled(filterEnabled)
         await backend.apply(configuration: engineConfiguration)
+        pushEncryptedDNS()
     }
 
     public func stop() async {
@@ -50,6 +52,7 @@ extension AppModel {
         exitWatcher?.stopAll()
         exitWatcher = nil
         pauseExpiry?.cancel()
+        networkDNSExpiry?.cancel()
         await backend?.stop()
         await flushPersistence()
         started = false

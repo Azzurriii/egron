@@ -81,7 +81,7 @@ spctl --assess -vv /Applications/Egron.app
 | Map of destinations | Yes | Yes | |
 | 12 months of traffic history | Yes | Yes | |
 | Trackers report by app and company | Yes | | |
-| Encrypted DNS | Planned ([#18](https://github.com/Azzurriii/egron/issues/18)) | Yes | |
+| Encrypted DNS | Yes | Yes | |
 
 Based on each project's own website and documentation in December 2026, not on testing. [#26](https://github.com/Azzurriii/egron/issues/26) tracks where Egron is still behind. If something here is wrong, please [open an issue](https://github.com/Azzurriii/egron/issues/new/choose).
 
@@ -94,12 +94,13 @@ Based on each project's own website and documentation in December 2026, not on t
   - GitHub (`github.com`, and `release-assets.githubusercontent.com` for the download), to check for and download updates in the official app. Egron asks before checking automatically, and Settings can turn it off. Builds from source never make it.
   - DB-IP (`download.db-ip.com`), only if you download the city database for the Map, and once a month if you turn on its monthly update. All lookups stay on your Mac.
   - The address of each blocklist you subscribe to, once when you add it and then once a week. Egron never subscribes on its own.
+  - The encrypted DNS server you choose (Quad9, Cloudflare, Google Public DNS, NextDNS or your own), only after you turn on encrypted DNS. Every DNS lookup on the Mac then goes to that server instead of the network's, except names you list as exceptions, local names, and lookups while you use the network's DNS for a sign-in page. The server sees the names you look up.
 - "You" on the Map is the country set in Language & Region, found offline. You can pin your own spot instead (right-click the map), or choose Location Services in Settings: macOS then works out the Mac's position, which Egron rounds to about a kilometer, uses only for the Map and never stores.
 - The Map uses Apple Maps by default, which loads map imagery from Apple for the area on screen. Choose the Outlines style to keep the Map fully offline: Egron then draws it from bundled data.
 
 ## How it works
 
-Egron has two parts: the app you interact with, and a content filter that runs as a system extension using Apple's [Network Extension](https://developer.apple.com/documentation/networkextension) framework. The filter sees each new connection, checks it against your rules and either allows it, blocks it, or holds it while the app asks you. Rule evaluation is deterministic, so the same connection always gets the same answer.
+Egron has two parts: the app you interact with, and a content filter that runs as a system extension using Apple's [Network Extension](https://developer.apple.com/documentation/networkextension) framework. The filter sees each new connection, checks it against your rules and either allows it, blocks it, or holds it while the app asks you. When you turn on encrypted DNS, the same extension also runs a DNS proxy: macOS hands it every DNS lookup, and it sends them to the server you chose over HTTPS, TLS or QUIC. Rule evaluation is deterministic, so the same connection always gets the same answer.
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the components and how they talk to each other. [docs/RULES.md](docs/RULES.md) covers rule matching and precedence in detail.
 
@@ -119,6 +120,7 @@ Everything that protects your Mac is free. Pro is for organizing and moving rule
 | Map by country, or by city with the free DB-IP database | Yes | Yes |
 | Traffic per app with 12 months of history | Yes | Yes |
 | Menu bar with live traffic, mode and pause controls | Yes | Yes |
+| Encrypted DNS over HTTPS, TLS or QUIC, with exceptions per profile | Yes | Yes |
 | Profiles | 1 | Unlimited, switching by Wi-Fi network |
 | Blocklists, subscribed or imported | | Yes |
 | Application groups | | Yes |

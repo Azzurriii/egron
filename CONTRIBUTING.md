@@ -11,7 +11,7 @@ DEVELOPMENT_TEAM = ABCDE12345
 EGRON_BUNDLE_PREFIX = com.example.egron
 ```
 
-Use a prefix you can register. The app becomes `<prefix>.app` and the filter extension `<prefix>.app.filter`; the code reads both from Info.plist, so nothing else needs editing. Your team needs the Network Extension (content filter) and System Extension capabilities.
+Use a prefix you can register. The app becomes `<prefix>.app` and the filter extension `<prefix>.app.filter`; the code reads both from Info.plist, so nothing else needs editing. Your team needs the Network Extension (content filter and DNS proxy) and System Extension capabilities.
 
 Builds signed by a team other than the official one have every Egron Pro feature unlocked, and have no software updater: Sparkle (fetched by Xcode as a Swift package) only runs in official builds.
 
@@ -32,7 +32,7 @@ Without the extension, Egron observes connections through the system's `nettop` 
 | `Sources/EgronCore` | Models, rule engine, SQLite store, GeoIP (MMDB reader), offline world map, shared backend code |
 | `Sources/EgronUI` | SwiftUI app model, screens, menu bar panel, connection alert, rule editor |
 | `Sources/Egron` | App entry point, composition, Network Extension backend with failover |
-| `Extension/EgronFilter` | Content filter system extension (`NEFilterDataProvider`) |
+| `Extension/EgronFilter` | System extension: the content filter (`NEFilterDataProvider`) and the encrypted DNS proxy (`NEDNSProxyProvider`) |
 | `Resources/` | App icon, DB-IP Country Lite (CC BY 4.0), Natural Earth 110m country outlines (public domain), Public Suffix List (MPL 2.0, unmodified), known trackers derived from Exodus Privacy (ODbL 1.0) |
 | `Tests/` | Unit and integration tests |
 | `docs/` | `ARCHITECTURE.md`, `RULES.md` (rule precedence), `RELEASING.md` (signing, notarizing and publishing updates) |

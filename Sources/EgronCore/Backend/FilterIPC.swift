@@ -36,6 +36,8 @@ public enum FilterIPC {
         case alert(PendingAlert)
         /// The held connection of this alert was released.
         case alertClosed(id: UUID)
+        /// How the DNS proxy's last lookup through the encrypted DNS server went (`.encrypted` or `.failing`).
+        case encryptedDNS(EncryptedDNSStatus)
     }
 
     public static func encode<T: Encodable>(_ value: T) -> Data? { try? JSONEncoder().encode(value) }
@@ -57,6 +59,9 @@ public enum FilterIPC {
     ///   - alertID: `PendingAlert.id.uuidString`.
     ///   - origin: The raw value of `AlertDecision.Origin`.
     func resolve(alertID: String, allow: Bool, origin: String)
+    /// Replaces the DNS proxy's configuration (JSON `EncryptedDNSConfiguration`). The extension persists it, so the
+    /// proxy applies it from its start, also while the app is not running. Replies `false` when it was malformed.
+    func applyEncryptedDNS(configuration: Data, reply: @escaping @Sendable (Bool) -> Void)
 }
 
 /// Implemented by the app, called by the extension.
