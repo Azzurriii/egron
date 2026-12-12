@@ -78,6 +78,11 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
     }()
 
+    /// What the extension at the other end of an XPC connection must be signed as: this build's, by this app's team.
+    static var extensionCodeRequirement: String? {
+        teamID.map { "anchor apple generic and identifier \"\(FilterIPC.extensionBundleID)\" and certificate leaf[subject.OU] = \"\($0)\"" }
+    }
+
     // MARK: - FilterBackend
 
     func start() async {
@@ -270,7 +275,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     // MARK: - XPC
 
     private func connect() {
-        guard started, let teamID = Self.teamID else { return }
+        guard started, let requirement = Self.extensionCodeRequirement else { return }
         guard let name = Self.machServiceName else {
             status.yield(.unavailable(reason: "The filter extension in this build has no service name"))
             return
@@ -280,7 +285,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         c.remoteObjectInterface = NSXPCInterface(with: FilterProviderXPC.self)
         c.exportedInterface = NSXPCInterface(with: FilterAppXPC.self)
         c.exportedObject = self
-        c.setCodeSigningRequirement("anchor apple generic and identifier \"\(FilterIPC.extensionBundleID)\" and certificate leaf[subject.OU] = \"\(teamID)\"")
+        c.setCodeSigningRequirement(requirement)
         let token = ObjectIdentifier(c)
         let lost: @Sendable () -> Void = { [weak self] in
             guard let backend = self else { return }

@@ -27,6 +27,8 @@ enum Composition {
             model.softwareUpdater = SparkleUpdater()
             #endif
         }
+        // `swift run` has no app bundle to remove.
+        if Bundle.main.bundleURL.pathExtension == "app" { model.uninstaller = Uninstaller(model: model) }
         model.worldMap = worldMap
         model.trackerCatalog = loadTrackerCatalog()
         model.countryFlags = CountryFlagLibrary(url: files(in: "Flags", withExtension: "json", roots: resourceRoots).first { $0.lastPathComponent == "flags.json" })
