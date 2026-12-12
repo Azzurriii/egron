@@ -38,7 +38,11 @@ extension AppModel {
         tasks.append(Task { [weak self] in for await t in backend.trafficSamples { self?.handle(t) } })
         tasks.append(Task { [weak self] in for await a in backend.pendingAlerts { self?.enqueueAlert(a) } })
         tasks.append(Task { [weak self] in for await d in backend.encryptedDNSStatus { self?.reportedEncryptedDNS = d } })
+        tasks.append(Task { [weak self] in for await i in backend.setupIssues { self?.filterSetupIssueChanged(i) } })
         await backend.start()
+        backendStarted = true
+        // A new install waits for the setup step that explains macOS's prompts.
+        if filterActivationWanted || !holdsFilterActivation { activateFilter() }
         await backend.setEnabled(filterEnabled)
         await backend.apply(configuration: engineConfiguration)
         pushEncryptedDNS()
@@ -54,6 +58,8 @@ extension AppModel {
         pauseExpiry?.cancel()
         networkDNSExpiry?.cancel()
         await backend?.stop()
+        backendStarted = false
+        filterActivationRequested = false
         await flushPersistence()
         started = false
     }
@@ -91,6 +97,7 @@ extension AppModel {
             if !hasTrackerList, !trackerCatalog.isEmpty,
                try await store.setting(StoreKey.trackerListOffered) == nil { trackerListOfferPending = true }
             refreshTrackerList()
+            try await loadOnboarding(freshInstall: freshInstall)
             resetDailyCounters(now: clock())
             refreshConnections()
             await purgeSessionRules()

@@ -27,3 +27,22 @@ public enum FilterStatus: Sendable, Codable, Hashable {
         switch self { case .active: "Active"; case .off: "Off"; case .monitoringOnly: "Monitoring"; case .unavailable: "Unavailable" }
     }
 }
+
+/// Something only the user can fix before the filter extension can filter. Reported by backends that install the
+/// extension; `nil` on `FilterBackend.setupIssues` means none is known any more (the filter became active).
+public enum FilterSetupIssue: String, Sendable, Codable, Hashable {
+    /// macOS blocked the extension until it is allowed in System Settings.
+    case needsApproval
+    /// The content filter was refused at its prompt, or turned off in System Settings.
+    case filterNotAllowed
+    /// macOS loads the extension only from an app in /Applications.
+    case notInApplications
+
+    public var text: String {
+        switch self {
+        case .needsApproval: "Waiting for Egron to be allowed in System Settings"
+        case .filterNotAllowed: "The content filter was not allowed"
+        case .notInApplications: "Egron has to run from the Applications folder"
+        }
+    }
+}
