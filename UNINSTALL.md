@@ -1,30 +1,44 @@
 # Uninstall Egron
 
-Egron has no Uninstall command yet. Follow these steps to remove it, or to start again from a clean install.
+Choose **Egron › Uninstall Egron…**, or click **Uninstall Egron…** in **Egron › Settings › General**, and confirm. Egron then:
 
-## 1. Free your Pro license (optional)
+1. Deletes the filter extension's saved copy of your rules in `/Library/Application Support/io.egron.app.filter`.
+2. Removes the filter extension. macOS asks for your password.
+3. Removes Egron's network filter and DNS proxy from **System Settings › Network**, and its login item.
+4. Moves your rules, history and downloaded databases to the Trash and resets its preferences, unless you check **Keep rules and history**. Caches are always deleted.
+5. Moves itself to the Trash and quits.
+
+Your Pro license stays in your Keychain, so reinstalling on this Mac does not use another activation. If you want to use the license on another Mac, first click **Deactivate** in **Egron › Settings › Pro**.
+
+If the filter extension cannot be removed (for example because you cancelled the password prompt), Egron removes nothing else, tells you why and opens again, so you can try later. Run Uninstall from the copy of Egron in your Applications folder. Restart your Mac if Egron asks you to.
+
+## Uninstall by hand
+
+Use these steps if Egron does not open, or to start again from a clean install.
+
+### 1. Free your Pro license (optional)
 
 If you use Egron Pro and want to reuse the license on this Mac or on another one, open **Egron › Settings › Pro** and click **Deactivate**. If you plan to reinstall on this Mac, you can skip this step: the license stays in your Keychain.
 
-## 2. Quit Egron
+### 2. Quit Egron
 
 If you turned on encrypted DNS, first turn it off in **Egron › Settings › Protection**, so DNS lookups go back to your network's server at once. Then choose **Quit Egron** from the menu bar icon or the Egron menu. Rules keep applying while Egron is closed, until the filter extension is removed in the next step.
 
-## 3. Remove the app and its filter extension
+### 3. Remove the app and its filter extension
 
 1. Open **Applications** in Finder and drag **Egron** to the Trash.
 2. macOS says Egron has a system extension and asks for your password to remove it. Confirm.
 
 The filter extension is now removed, and Egron no longer filters or monitors anything.
 
-## 4. Remove the network filter, DNS proxy and login item
+### 4. Remove the network filter, DNS proxy and login item
 
 macOS usually removes these with the extension. Check that they are gone:
 
 - **System Settings › Network › Filters**: if Egron is still listed, select it and remove it. Do the same for Egron's DNS proxy if it is listed there.
 - **System Settings › General › Login Items & Extensions**: if Egron is listed under **Open at Login**, select it and click **−**.
 
-## 5. Delete your rules and history (optional)
+### 5. Delete your rules and history (optional)
 
 Skip this step if you want to keep your rules for a later reinstall.
 
@@ -51,6 +65,6 @@ sudo rm -rf "/Library/Application Support/io.egron.app.filter"
 
 To remove the Pro license as well, open **Keychain Access**, search for `Egron Pro license` and delete it.
 
-## 6. Restart
+### 6. Restart
 
 Restart your Mac to make sure the old extension is no longer running. You can now install Egron again from the [latest release](https://github.com/Azzurriii/egron/releases/latest).
