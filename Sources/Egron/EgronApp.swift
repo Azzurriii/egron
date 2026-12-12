@@ -121,6 +121,10 @@ struct EgronCommands: Commands {
             if let updater = model.softwareUpdater { CheckForUpdatesButton(updater: updater) }
         }
         CommandGroup(replacing: .appTermination) {
+            if model.uninstaller != nil {
+                Button("Uninstall Egron…") { model.uninstall() }
+                Divider()
+            }
             Button("Quit Egron") { model.quit() }.keyboardShortcut("q", modifiers: .command)
         }
         CommandGroup(replacing: .newItem) {

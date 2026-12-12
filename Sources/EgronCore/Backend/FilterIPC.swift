@@ -62,6 +62,9 @@ public enum FilterIPC {
     /// Replaces the DNS proxy's configuration (JSON `EncryptedDNSConfiguration`). The extension persists it, so the
     /// proxy applies it from its start, also while the app is not running. Replies `false` when it was malformed.
     func applyEncryptedDNS(configuration: Data, reply: @escaping @Sendable (Bool) -> Void)
+    /// Deletes the extension's folder (saved configuration, blocklists, encrypted DNS server) before an uninstall,
+    /// and saves nothing more until the app sends a configuration again. Replies whether the folder is gone.
+    func removeSavedState(reply: @escaping @Sendable (Bool) -> Void)
 }
 
 /// Implemented by the app, called by the extension.

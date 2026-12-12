@@ -124,6 +124,8 @@ public final class AppModel {
     @ObservationIgnored public var ruleEditorOpener: (@MainActor () -> Void)?
     /// Set once at launch, before any view reads it; nil when this build has no updater.
     @ObservationIgnored public var softwareUpdater: (any SoftwareUpdater)?
+    /// Set once at launch, before any view reads it; nil where Egron cannot uninstall itself.
+    @ObservationIgnored public var uninstaller: (any AppUninstaller)?
 
     // MARK: - Internals
 

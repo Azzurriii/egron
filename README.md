@@ -58,7 +58,7 @@ The firewall is free: monitoring, alerts, rules, blocking and tracker protection
 
 Until the extension is approved, Egron runs in monitor only mode: it shows connections but cannot block them. The status indicator shows the current mode.
 
-To remove Egron, or to start again from a clean install, see [UNINSTALL.md](UNINSTALL.md).
+To remove Egron, choose **Egron › Uninstall Egron…**. [UNINSTALL.md](UNINSTALL.md) says what it removes, and how to remove Egron by hand or start again from a clean install.
 
 ### Verify your download
 

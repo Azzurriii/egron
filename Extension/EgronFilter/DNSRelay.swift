@@ -129,15 +129,17 @@ final class DNSRelay: @unchecked Sendable {
 
     // MARK: - Persisted configuration
 
-    private static var configurationURL: URL? { FilterDataProvider.storageDirectory?.appendingPathComponent("encrypted-dns.json") }
+    private static let configurationName = "encrypted-dns.json"
 
     private static func loadConfiguration() -> EncryptedDNSConfiguration? {
-        guard let url = configurationURL, let data = try? Data(contentsOf: url) else { return nil }
+        guard let url = FilterDataProvider.storageURL?.appendingPathComponent(configurationName),
+              let data = try? Data(contentsOf: url) else { return nil }
         return FilterIPC.decode(EncryptedDNSConfiguration.self, from: data)
     }
 
     private static func saveConfiguration(_ configuration: EncryptedDNSConfiguration) {
-        guard let url = configurationURL, let data = FilterIPC.encode(configuration) else { return }
+        guard let url = FilterDataProvider.storageDirectory?.appendingPathComponent(configurationName),
+              let data = FilterIPC.encode(configuration) else { return }
         try? data.write(to: url, options: [.atomic])
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }

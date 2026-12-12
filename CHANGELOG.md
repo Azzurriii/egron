@@ -11,6 +11,10 @@ All notable changes to Egron. Each version links to its GitHub release, where th
   (such as `nsurlsessiond`, apps and command line tools). A new **Only Apple domains** switch, off by default, lets
   those services reach only apple.com, icloud.com and Apple's other domains; anything else falls to your mode
   ([#88](https://github.com/Azzurriii/egron/issues/88)).
+- **Uninstall Egron from the app.** **Egron › Uninstall Egron…** (also in **Settings › General**) removes the filter
+  extension and its saved rules, Egron's network filter, DNS proxy and login item, and moves Egron to the Trash. Your
+  rules and history go to the Trash too, unless you keep them for a reinstall; your Pro license stays in your Keychain
+  ([#38](https://github.com/Azzurriii/egron/issues/38)).
 
 ## [1.6.1] - 2026-12-08
 

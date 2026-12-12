@@ -24,7 +24,7 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
     /// Configuration and on/off state from the app, held until `startFilter` attaches to it.
     let control = FilterControlInbox()
     /// Blocklist entries by list, which configuration updates refer to instead of carrying them every time.
-    let blocklists = BlocklistContentStore(directory: FilterDataProvider.storageDirectory?.appendingPathComponent("blocklists", isDirectory: true))
+    let blocklists = BlocklistContentStore(directory: FilterDataProvider.storageURL?.appendingPathComponent("blocklists", isDirectory: true))
     var onResolve: (@Sendable (UUID, Bool, AlertDecision.Origin) -> Void)?
     var isEnabled: (@Sendable () -> Bool)?
     /// The alerts whose connections are still held, oldest first.
@@ -122,6 +122,8 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
 
     func apply(configuration: Data, reply: @escaping @Sendable (Bool) -> Void) {
         guard let update = FilterIPC.decode(ConfigurationUpdate.self, from: configuration) else { reply(false); return }
+        // An app that sends its configuration again (after a failed uninstall) wants it kept.
+        FilterDataProvider.savesState = true
         guard let config = blocklists.merge(update) else {
             log.error("configuration refers to a blocklist this extension does not have; asking for every list")
             reply(false)
@@ -138,8 +140,19 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
 
     func applyEncryptedDNS(configuration: Data, reply: @escaping @Sendable (Bool) -> Void) {
         guard let config = FilterIPC.decode(EncryptedDNSConfiguration.self, from: configuration) else { reply(false); return }
+        FilterDataProvider.savesState = true
         DNSRelay.shared.apply(config)
         reply(true)
+    }
+
+    func removeSavedState(reply: @escaping @Sendable (Bool) -> Void) {
+        FilterDataProvider.savesState = false
+        blocklists.forgetAll()
+        guard let dir = FilterDataProvider.storageURL else { reply(false); return }
+        try? FileManager.default.removeItem(at: dir)
+        let removed = !FileManager.default.fileExists(atPath: dir.path)
+        if removed { log.notice("saved state removed for an uninstall") } else { log.error("the saved state could not be removed") }
+        reply(removed)
     }
 
     func resolve(alertID: String, allow: Bool, origin: String) {

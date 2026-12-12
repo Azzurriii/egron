@@ -455,18 +455,29 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     // MARK: - Persisted configuration
 
     /// The extension's own folder in /Library/Application Support (readable by root only).
+    static let storageURL: URL? = try? FileManager.default
+        .url(for: .applicationSupportDirectory, in: .localDomainMask, appropriateFor: nil, create: false)
+        .appendingPathComponent(FilterIPC.extensionBundleID, isDirectory: true)
+
+    private static let saving = OSAllocatedUnfairLock(initialState: true)
+    /// False after the app asked to remove the saved state for an uninstall, until it sends a configuration again.
+    static var savesState: Bool {
+        get { saving.withLock { $0 } }
+        set { saving.withLock { $0 = newValue } }
+    }
+
+    /// `storageURL`, created when missing, to write to; `nil` while `savesState` is false.
     static var storageDirectory: URL? {
-        guard let dir = try? FileManager.default.url(for: .applicationSupportDirectory, in: .localDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent(FilterIPC.extensionBundleID, isDirectory: true) else { return nil }
+        guard savesState, let dir = storageURL else { return nil }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
                                                  attributes: [.posixPermissions: 0o700])
         return dir
     }
 
-    private static var configurationURL: URL? { storageDirectory?.appendingPathComponent("configuration.json") }
+    private static let configurationName = "configuration.json"
 
     private static func loadConfiguration() -> FilterConfiguration? {
-        guard let url = configurationURL, let data = try? Data(contentsOf: url) else { return nil }
+        guard let url = storageURL?.appendingPathComponent(configurationName), let data = try? Data(contentsOf: url) else { return nil }
         return FilterIPC.decode(FilterConfiguration.self, from: data)
     }
 
@@ -475,7 +486,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private static func saveConfiguration(_ configuration: FilterConfiguration) {
         var slim = configuration
         for i in slim.blocklists.indices { slim.blocklists[i].entries = [] }
-        guard let url = configurationURL, let data = FilterIPC.encode(slim) else { return }
+        guard let url = storageDirectory?.appendingPathComponent(configurationName), let data = FilterIPC.encode(slim) else { return }
         try? data.write(to: url, options: [.atomic])
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
