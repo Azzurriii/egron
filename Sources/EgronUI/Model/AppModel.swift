@@ -22,7 +22,11 @@ public final class AppModel {
 
     // MARK: - Filter state
 
-    public internal(set) var status: FilterStatus = .unavailable(reason: "Filter extension not installed")
+    public internal(set) var status: FilterStatus = .unavailable(reason: "Filter extension not installed") {
+        didSet { if status == .active && oldValue != .active { filterBecameActive() } }
+    }
+    /// What the user still has to do before the filter extension can filter, as the backend last reported it.
+    public internal(set) var filterSetupIssue: FilterSetupIssue?
     /// What the user wants; `status` reports whether it happened.
     public internal(set) var filterEnabled = true
     /// Set while protection is paused; cleared when it ends (`pauseProtection(for:)`).
@@ -80,6 +84,12 @@ public final class AppModel {
     /// An existing user has not yet been asked whether to turn on the built-in Known Trackers list.
     public internal(set) var trackerListOfferPending = false
     public internal(set) var refreshingBlocklistIDs: Set<UUID> = []
+    /// The setup assistant is open with these steps; `nil` when it is closed.
+    public internal(set) var onboardingPlan: OnboardingPlan?
+    /// The step the setup assistant shows.
+    public internal(set) var onboardingStep: OnboardingStep = .welcome
+    /// Egron is being copied to /Applications before it opens from there.
+    public internal(set) var movingToApplications = false
     /// The known trackers bundled with the app. Set once at launch, before `start()`; empty in previews and tests
     /// that do not load the bundled file.
     @ObservationIgnored public var trackerCatalog: TrackerCatalog = .empty
@@ -147,6 +157,16 @@ public final class AppModel {
     @ObservationIgnored var lastAlertSoundAt: Date = .distantPast
     static let alertSoundInterval: TimeInterval = 2
     @ObservationIgnored var loginItem: any LoginItemControlling = SystemLoginItem()
+    @ObservationIgnored var appLocation: any AppLocating = SystemAppLocation()
+    /// Setup was finished or skipped, or this install predates it.
+    @ObservationIgnored var onboardingFinished = false
+    /// The filter was active since setup was last shown for a removed or refused filter (`StoreKey.filterWasActive`).
+    @ObservationIgnored var filterWasActive = false
+    /// `backend.start()` has returned, so the backend can be activated.
+    @ObservationIgnored var backendStarted = false
+    /// Something asked to install the filter; `start()` does it if the backend was not started yet.
+    @ObservationIgnored var filterActivationWanted = false
+    @ObservationIgnored var filterActivationRequested = false
     @ObservationIgnored var licenseService: (any LicenseService)?
     @ObservationIgnored var licenseVault: (any LicenseVault)?
     @ObservationIgnored var monitorExpansionSeeded = false

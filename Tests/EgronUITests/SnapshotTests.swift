@@ -62,6 +62,18 @@ import EgronCore
         try Self.render(editor, size: CGSize(width: 600, height: 1300), appearance: .aqua, to: out.appendingPathComponent("rule-editor-schedule.png"))
     }
 
+    @Test func renderOnboarding() throws {
+        guard let dir = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DIR"] else { return }
+        let out = URL(fileURLWithPath: dir)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        for (scheme, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+            for step in OnboardingStep.allCases {
+                try Self.render(OnboardingView.preview(.firstRun, step), size: OnboardingView.size, appearance: scheme, to: out.appendingPathComponent("onboarding-\(step.rawValue)-\(name).png"))
+            }
+            try Self.render(OnboardingView.preview(.repair, .filter), size: OnboardingView.size, appearance: scheme, to: out.appendingPathComponent("onboarding-repair-filter-\(name).png"))
+        }
+    }
+
     @Test func renderScreens() throws {
         guard let dir = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DIR"] else { return }
         let out = URL(fileURLWithPath: dir)

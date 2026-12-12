@@ -15,12 +15,14 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     let trafficSamples: AsyncStream<TrafficSampleEvent>
     let pendingAlerts: AsyncStream<PendingAlert>
     let encryptedDNSStatus: AsyncStream<EncryptedDNSStatus>
+    let setupIssues: AsyncStream<FilterSetupIssue?>
 
     private let status: AsyncStream<FilterStatus>.Continuation
     private let dnsStatus: AsyncStream<EncryptedDNSStatus>.Continuation
     private let events: AsyncStream<ConnectionEvent>.Continuation
     private let traffic: AsyncStream<TrafficSampleEvent>.Continuation
     private let alerts: AsyncStream<PendingAlert>.Continuation
+    private let issues: AsyncStream<FilterSetupIssue?>.Continuation
     private let log = Logger(subsystem: FilterIPC.appBundleID, category: "extension")
     private let queue = DispatchQueue(label: FilterIPC.appBundleID + ".extension")
 
@@ -51,6 +53,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         (trafficSamples, traffic) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(20_000))
         (pendingAlerts, alerts) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1_000))
         (encryptedDNSStatus, dnsStatus) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(8))
+        (setupIssues, issues) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(8))
         super.init()
     }
 
@@ -87,6 +90,20 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
             }
             guard Self.teamID != nil else {
                 self.status.yield(.unavailable(reason: "This build is not signed by a developer team"))
+                return
+            }
+            self.status.yield(.unavailable(reason: "The filter extension has not been set up yet"))
+        }
+    }
+
+    /// Submits the activation request, which shows macOS's prompts on a new install. The model holds it back while
+    /// first-run setup explains them, and calls it again when the user asks to enable the filter: once the extension
+    /// is activated, that saves the filter configuration again, which asks again if it was refused.
+    func activate() async {
+        queue.async {
+            guard self.started, Self.extensionIsEmbedded, Self.teamID != nil else { return }
+            if self.activated {
+                if !(self.filterEnabledInSystem && self.connection != nil) { self.setFilterConfiguration(enabled: self.wantsEnabled) }
                 return
             }
             self.status.yield(.unavailable(reason: "Installing the filter extension…"))
@@ -178,6 +195,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     }
 
     func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
+        issues.yield(.needsApproval)
         status.yield(.unavailable(reason: "Allow “Egron” in System Settings › General › Login Items & Extensions › Network Extensions"))
     }
 
@@ -194,6 +212,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
 
     func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
         log.error("activation failed: \(error.localizedDescription, privacy: .public)")
+        if (error as? OSSystemExtensionError)?.code == .unsupportedParentBundleLocation { issues.yield(.notInApplications) }
         status.yield(.unavailable(reason: "The filter extension could not be installed (\(error.localizedDescription))"))
     }
 
@@ -215,6 +234,10 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
             manager.saveToPreferences { error in
                 if let error {
                     self.queue.async { self.filterEnabledInSystem = false }
+                    if (error as NSError).domain == NEFilterErrorDomain,
+                       (error as NSError).code == NEFilterManagerError.configurationPermissionDenied.rawValue {
+                        self.issues.yield(.filterNotAllowed)
+                    }
                     self.fail("The filter was not allowed in System Settings", error)
                     return
                 }
@@ -298,6 +321,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         if !wantsEnabled {
             status.yield(.off)
         } else if filterEnabledInSystem {
+            issues.yield(nil)
             status.yield(.active)
         }
     }
@@ -315,8 +339,10 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
                     guard self.wantsEnabled, enabled != self.filterEnabledInSystem else { return }
                     self.filterEnabledInSystem = enabled
                     if !enabled {
+                        self.issues.yield(.filterNotAllowed)
                         self.status.yield(.unavailable(reason: "The filter was turned off in System Settings"))
                     } else if self.connection != nil {
+                        self.issues.yield(nil)
                         self.status.yield(.active)
                     }
                 }
@@ -497,6 +523,9 @@ actor FailoverBackend: FilterBackend {
     func resolve(alert: PendingAlert, decision: AlertDecision) async { await primary.resolve(alert: alert, decision: decision) }
 
     nonisolated var encryptedDNSStatus: AsyncStream<EncryptedDNSStatus> { primary.encryptedDNSStatus }
+    nonisolated var setupIssues: AsyncStream<FilterSetupIssue?> { primary.setupIssues }
+
+    func activate() async { await primary.activate() }
 
     func apply(encryptedDNS: EncryptedDNSConfiguration?) async { await primary.apply(encryptedDNS: encryptedDNS) }
 

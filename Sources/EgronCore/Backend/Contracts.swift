@@ -51,8 +51,12 @@ public protocol FilterBackend: Sendable {
     var trafficSamples: AsyncStream<TrafficSampleEvent> { get }
     var pendingAlerts: AsyncStream<PendingAlert> { get }
 
-    /// Begins producing events. Idempotent.
+    /// Begins producing events. Idempotent. Does not ask macOS for anything: see `activate()`.
     func start() async
+    /// Asks macOS to install and run the filter, which shows its prompts. Asking again retries what was refused.
+    func activate() async
+    /// Problems only the user can fix (`nil` once none is known), for backends that install the filter extension.
+    var setupIssues: AsyncStream<FilterSetupIssue?> { get }
     func stop() async
     /// Pushes the current configuration. Called after every change; swap the evaluator atomically.
     func apply(configuration: FilterConfiguration) async
@@ -67,6 +71,9 @@ public protocol FilterBackend: Sendable {
 }
 
 extension FilterBackend {
+    /// Backends that install nothing have nothing to ask for.
+    public func activate() async {}
+    public var setupIssues: AsyncStream<FilterSetupIssue?> { AsyncStream { $0.finish() } }
     /// Backends without a DNS proxy cannot encrypt DNS.
     public func apply(encryptedDNS: EncryptedDNSConfiguration?) async {}
     public var encryptedDNSStatus: AsyncStream<EncryptedDNSStatus> {

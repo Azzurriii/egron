@@ -28,6 +28,10 @@ public enum StoreKey {
     public static let pause = "pause"
     /// Set once the built-in Known Trackers list was created or offered, so an existing user is asked only once.
     public static let trackerListOffered = "trackerListOffered"
+    /// First-run setup: the step to resume at (`OnboardingStep.rawValue`), or `finished`. Absent before setup existed.
+    public static let onboarding = "onboarding"
+    /// "1" once the filter was active; cleared when setup is shown again because it was removed or refused.
+    public static let filterWasActive = "filterWasActive"
 }
 
 /// SQLite persistence (WAL) under `~/Library/Application Support/Egron/`. All SQL is constant text with bound

@@ -24,14 +24,18 @@ public struct RootView: View {
         }
         .frame(minWidth: 1100, minHeight: 700)
         .sheet(item: $model.proPrompt) { feature in ProUpgradeSheet(feature: feature) }
-        .alert("Allow Apple services?", isPresented: Binding(get: { model.isLoaded && model.lastError == nil && model.appleServicesOfferPending },
+        .sheet(isPresented: Binding(get: { model.isLoaded && model.onboardingPlan != nil },
+                                    set: { if !$0 && model.onboardingPlan != nil { model.closeOnboarding() } })) {
+            OnboardingView().interactiveDismissDisabled()
+        }
+        .alert("Allow Apple services?", isPresented: Binding(get: { model.isLoaded && model.onboardingPlan == nil && model.lastError == nil && model.appleServicesOfferPending },
                                                              set: { if !$0 && model.appleServicesOfferPending { model.declineAppleServicesOffer() } })) {
             Button("Allow Apple Services") { model.acceptAppleServicesOffer() }
             Button("Don’t Allow", role: .cancel) { model.declineAppleServicesOffer() }
         } message: {
             Text("macOS connects in the background for iCloud, push notifications, time and software update. Egron can allow these with a built-in rule group that you can turn off in Rules. Apps you open, such as Safari and Mail, still follow your mode. You can also add it later in the rule editor.")
         }
-        .alert("Block known trackers?", isPresented: Binding(get: { model.isLoaded && model.lastError == nil && !model.appleServicesOfferPending && model.trackerListOfferPending },
+        .alert("Block known trackers?", isPresented: Binding(get: { model.isLoaded && model.onboardingPlan == nil && model.lastError == nil && !model.appleServicesOfferPending && model.trackerListOfferPending },
                                                              set: { if !$0 && model.trackerListOfferPending { model.declineTrackerListOffer() } })) {
             Button("Block Trackers") { model.acceptTrackerListOffer() }
             Button("Not Now", role: .cancel) { model.declineTrackerListOffer() }
