@@ -187,6 +187,7 @@ import Testing
 
 @Suite("Process exit watcher") struct ProcessExitWatcherTests {
     @Test func reportsTheAppOnceItsLastProcessExits() async throws {
+        let started = ContinuousClock.now
         let first = Process(), second = Process()
         for (p, delay) in [(first, "0.1"), (second, "0.4")] {
             p.executableURL = URL(fileURLWithPath: "/bin/sleep")
@@ -200,7 +201,10 @@ import Testing
         var iterator = exited.stream.makeAsyncIterator()
         let key = await iterator.next()
         #expect(key == "/bin/sleep")
-        #expect(!second.isRunning && watcher.watchedCount == 0)
+        // Reported after the second process (0.4 s), not the first (0.1 s). `Process.isRunning` is not checked: Foundation
+        // reaps the process on its own queue, which can still be running when the kernel's exit event arrives.
+        #expect(ContinuousClock.now - started >= .milliseconds(300))
+        #expect(watcher.watchedCount == 0)
     }
 
     @Test func aProcessThatAlreadyExitedCountsAtOnce() async throws {
