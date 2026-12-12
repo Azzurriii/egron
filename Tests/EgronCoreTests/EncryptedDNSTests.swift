@@ -71,10 +71,19 @@ import Testing
         let custom = try upstream(s)
         #expect(custom.host == "dns.example.com" && custom.path == "/dns-query" && custom.addresses == ["192.0.2.1", "2001:db8::1"])
         for bad in ["http://dns.example.com/dns-query", "https://192.0.2.1/dns-query", "https://dns.example.com/q?dns=x",
-                    "https://user@dns.example.com/", "https://dns.example.com:8443/", "dns.example.com"] {
+                    "https://user@dns.example.com/", "https://dns.example.com:8443/", "dns.example.com",
+                    "https://dns.example.com/" + String(repeating: "a", count: 300)] {
             s.customURL = bad
             #expect(s.upstream() == .failure(.invalidURL), "\(bad)")
         }
+        // Every URL the settings accept, the extension accepts too.
+        for good in ["https://dns.example.com/q;a", "https://dns.example.com/a b", "https://dns.example.com"] {
+            s.customURL = good
+            let accepted = try upstream(s)
+            #expect(accepted.url != nil, "\(good)")
+            #expect(try JSONDecoder().decode(DNSUpstream.self, from: JSONEncoder().encode(accepted)) == accepted, "\(good)")
+        }
+        s.customURL = "https://dns.example.com/dns-query"
         s.transport = .tls
         #expect(s.upstream() == .failure(.invalidServerName))
         s.customServerName = "Dns.Example.com."
@@ -114,6 +123,10 @@ import Testing
             #"{"upstream":{"transport":"https","host":"9.9.9.9","path":"/q","addresses":["9.9.9.9"]}}"#,
             #"{"upstream":{"transport":"https","host":"dns.quad9.net","addresses":["9.9.9.9"]}}"#,
             #"{"upstream":{"transport":"https","host":"dns.quad9.net","path":"/q?x=1","addresses":["9.9.9.9"]}}"#,
+            #"{"upstream":{"transport":"https","host":"dns.quad9.net","path":"/a b","addresses":["9.9.9.9"]}}"#,
+            #"{"upstream":{"transport":"https","host":"dns.quad9.net","path":"/%zz","addresses":["9.9.9.9"]}}"#,
+            #"{"upstream":{"transport":"https","host":"dns.quad9.net","path":"/%","addresses":["9.9.9.9"]}}"#,
+            #"{"upstream":{"transport":"https","host":"dns.quad9.net","path":"/é","addresses":["9.9.9.9"]}}"#,
             #"{"upstream":{"transport":"tls","host":"dns.quad9.net","path":"/q","addresses":["9.9.9.9"]}}"#,
             #"{"upstream":{"transport":"tls","host":"dns quad9","addresses":["9.9.9.9"]}}"#,
             #"{"exceptions":["bad name/"]}"#,

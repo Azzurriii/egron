@@ -35,6 +35,9 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     private var lastConfiguration: FilterConfiguration?
     /// What encrypted DNS should do; `nil` is off. Applied once the extension is activated.
     private var wantedDNS: EncryptedDNSConfiguration?
+    /// The model has said what encrypted DNS should do. Until then `wantedDNS == nil` does not mean off, and a proxy
+    /// left running must not be turned off.
+    private var dnsWantKnown = false
     private var dnsObserver: NSObjectProtocol?
     /// The system's DNS proxy setting is on for Egron, as far as this process knows.
     private var dnsProxyOn = false
@@ -151,6 +154,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     func apply(encryptedDNS: EncryptedDNSConfiguration?) async {
         queue.async {
             self.wantedDNS = encryptedDNS
+            self.dnsWantKnown = true
             if encryptedDNS != nil {
                 guard Self.extensionIsEmbedded, Self.teamID != nil else {
                     self.dnsStatus.yield(.unavailable("Needs the filter extension, which this build does not have"))
@@ -184,7 +188,8 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         }
         activated = true
         setFilterConfiguration(enabled: wantsEnabled)
-        setDNSProxy()
+        // Otherwise `apply(encryptedDNS:)` sets the DNS proxy once it is called.
+        if dnsWantKnown { setDNSProxy() }
     }
 
     func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
@@ -218,7 +223,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
                     self.observeFilterChanges()
                     if enabled {
                         self.connect()
-                    } else if self.wantedDNS != nil {
+                    } else if self.wantedDNS != nil, self.dnsProxyOn {
                         // The DNS proxy keeps the extension running: stay connected to it.
                         self.proxy()?.setEnabled(false) { _ in }
                         if self.connection == nil { self.connect() }
@@ -272,7 +277,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     private func connectionLost(_ token: ObjectIdentifier) {
         guard let current = connection, ObjectIdentifier(current) == token else { return }
         connection = nil
-        guard started, wantsEnabled || wantedDNS != nil else { return }
+        guard started, wantsEnabled || (wantedDNS != nil && dnsProxyOn) else { return }
         // With the filter off the connection only serves the DNS proxy: the filter's status stays off.
         if wantsEnabled { status.yield(.unavailable(reason: "Lost contact with the filter extension; reconnecting")) }
         let delay = reconnectDelay
@@ -361,8 +366,10 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     private func dnsProxyStarted() {
         if !dnsProxyOn {
             dnsProxyOn = true
-            // Replaces an earlier problem until the proxy reports its first lookup.
+            // Replaces an earlier problem until the proxy reports its first lookup. Sending the configuration again
+            // after it makes the proxy report its next result, even one it reported before.
             dnsStatus.yield(.starting)
+            sendDNSConfiguration()
         }
         // The proxy runs in the extension, which may only now have started.
         if connection == nil { connect() }
@@ -386,7 +393,11 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
                 guard let self, error == nil else { return }
                 let enabled = manager.isEnabled
                 self.queue.async {
-                    if self.wantedDNS != nil, !enabled {
+                    guard self.wantedDNS != nil else { return }
+                    if enabled {
+                        // Turned back on in System Settings.
+                        self.dnsProxyStarted()
+                    } else {
                         self.dnsProxyOn = false
                         self.dnsStatus.yield(.unavailable("The DNS proxy was turned off in System Settings or by another app"))
                     }

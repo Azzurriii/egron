@@ -165,6 +165,8 @@ public final class AppModel {
     @ObservationIgnored var networkDNSExpiry: Task<Void, Never>?
     /// The encrypted DNS configuration last sent to the backend; `.none` before the first push.
     @ObservationIgnored var pushedEncryptedDNS: EncryptedDNSConfiguration??
+    /// The last send of an encrypted DNS configuration to the backend; the next one waits for it.
+    @ObservationIgnored var encryptedDNSPush: Task<Void, Never>?
     @ObservationIgnored var networkReported = false
     @ObservationIgnored var blockedTodayStart: Int?
     @ObservationIgnored var clock: () -> Date = { Date() }

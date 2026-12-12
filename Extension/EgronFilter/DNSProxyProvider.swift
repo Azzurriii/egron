@@ -64,22 +64,43 @@ final class DNSProxyProvider: NEDNSProxyProvider, @unchecked Sendable {
         }
     }
 
-    private func readStream(_ flow: NEAppProxyTCPFlow, app: AppIdentity?, framer: DNSStreamFramer) {
+    private func readStream(_ flow: NEAppProxyTCPFlow, app: AppIdentity?, framer: DNSStreamFramer, answers: PendingAnswers = PendingAnswers()) {
         flow.readData { [weak self] data, error in
-            guard let self, error == nil, let data, !data.isEmpty else {
+            guard let self, error == nil, let data else {
                 flow.closeReadWithError(nil)
                 flow.closeWriteWithError(nil)
                 return
             }
+            // The client finished sending; it may still wait for answers to what it sent.
+            if data.isEmpty {
+                flow.closeReadWithError(nil)
+                if answers.finishReading() { flow.closeWriteWithError(nil) }
+                return
+            }
             var framer = framer
             for query in framer.append(data) {
+                answers.begin()
                 DNSRelay.shared.answer(query, from: DNSRelay.Source(server: flow.remoteFlowEndpoint, app: app, overTCP: true)) { response in
-                    guard let response else { return }
-                    flow.write(DNSWire.framed(response)) { _ in }
+                    let done: @Sendable () -> Void = { if answers.end() { flow.closeWriteWithError(nil) } }
+                    guard let response else { done(); return }
+                    flow.write(DNSWire.framed(response)) { _ in done() }
                 }
             }
-            self.readStream(flow, app: app, framer: framer)
+            self.readStream(flow, app: app, framer: framer, answers: answers)
         }
+    }
+
+    /// The answers a TCP flow still has to write, so its write side closes only after the last one.
+    final class PendingAnswers: @unchecked Sendable {
+        private let lock = NSLock()
+        private var outstanding = 0
+        private var readingFinished = false
+
+        func begin() { lock.withLock { outstanding += 1 } }
+        /// Returns whether the write side can close now.
+        func end() -> Bool { lock.withLock { outstanding -= 1; return readingFinished && outstanding == 0 } }
+        /// Returns whether the write side can close now.
+        func finishReading() -> Bool { lock.withLock { readingFinished = true; return outstanding == 0 } }
     }
 
     private static func auditToken(of flow: NEAppProxyFlow) -> audit_token_t? {

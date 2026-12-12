@@ -28,8 +28,9 @@ final class DNSRelay: @unchecked Sendable {
             if new.upstream != configuration?.upstream {
                 client?.close()
                 client = nil
-                lastStatus = nil
             }
+            // The app may have shown "Waiting for the first lookup" since: report the next result again.
+            lastStatus = nil
             configuration = new
         }
         Self.saveConfiguration(new)
@@ -155,6 +156,8 @@ protocol EncryptedDNSClient: AnyObject, Sendable {
 final class DoHClient: EncryptedDNSClient, @unchecked Sendable {
     let upstream: DNSUpstream
     private let session: URLSession
+    private let lock = NSLock()
+    private var closed = false
 
     init(_ upstream: DNSUpstream) {
         self.upstream = upstream
@@ -170,16 +173,27 @@ final class DoHClient: EncryptedDNSClient, @unchecked Sendable {
 
     func send(_ query: Data, completion: @escaping @Sendable (Result<Data, DNSUpstreamError>) -> Void) {
         guard let url = upstream.url, let id = DNSWire.id(of: query) else { completion(.failure(.badResponse)); return }
-        session.dataTask(with: DNSOverHTTPS.request(query, to: url, timeout: DNSRelay.timeout)) { body, response, error in
-            if let error = error as? URLError {
-                completion(.failure(error.code == .timedOut ? .timedOut : .unreachable(error.localizedDescription)))
-                return
+        // A task made on an invalidated session raises, and `DNSRelay` may close this client while a lookup is sent.
+        let task = lock.withLock { () -> URLSessionDataTask? in
+            guard !closed else { return nil }
+            return session.dataTask(with: DNSOverHTTPS.request(query, to: url, timeout: DNSRelay.timeout)) { body, response, error in
+                if let error = error as? URLError {
+                    completion(.failure(error.code == .timedOut ? .timedOut : .unreachable(error.localizedDescription)))
+                    return
+                }
+                completion(DNSOverHTTPS.response(body ?? Data(), response, id: id))
             }
-            completion(DNSOverHTTPS.response(body ?? Data(), response, id: id))
-        }.resume()
+        }
+        guard let task else { completion(.failure(.unreachable("Stopped"))); return }
+        task.resume()
     }
 
-    func close() { session.invalidateAndCancel() }
+    func close() {
+        lock.withLock {
+            closed = true
+            session.invalidateAndCancel()
+        }
+    }
 }
 
 /// DNS over TLS: one connection to the server's address, lookups pipelined on it with IDs of its own.
@@ -187,6 +201,8 @@ final class DoTClient: EncryptedDNSClient, @unchecked Sendable {
     let upstream: DNSUpstream
     private let queue: DispatchQueue
     private var connection: NWConnection?
+    /// The current connection got through to the server.
+    private var ready = false
     private var framer = DNSStreamFramer()
     private var addressIndex = 0
     private var nextID: UInt16 = 1
@@ -241,14 +257,20 @@ final class DoTClient: EncryptedDNSClient, @unchecked Sendable {
         let tls = NWProtocolTLS.Options()
         sec_protocol_options_set_tls_server_name(tls.securityProtocolOptions, upstream.host)
         sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
-        let parameters = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
+        // An address that drops packets fails in the time a lookup waits, so the next connection tries another.
+        let tcp = NWProtocolTCP.Options()
+        tcp.connectionTimeout = Int(DNSRelay.timeout)
+        let parameters = NWParameters(tls: tls, tcp: tcp)
         let address = upstream.addresses[addressIndex % upstream.addresses.count]
         let c = NWConnection(host: NWEndpoint.Host(address), port: NWEndpoint.Port(rawValue: upstream.port)!, using: parameters)
         framer = DNSStreamFramer()
         connection = c
+        ready = false
         c.stateUpdateHandler = { [weak self, weak c] state in
             guard let self, let c else { return }
             switch state {
+            case .ready:
+                if c === self.connection { self.ready = true }
             case .failed(let error), .waiting(let error):
                 self.fail(c, .unreachable(error.localizedDescription))
             case .cancelled:
@@ -286,8 +308,9 @@ final class DoTClient: EncryptedDNSClient, @unchecked Sendable {
         connection = nil
         c.stateUpdateHandler = nil
         c.cancel()
-        // Try the server's next address on the next connection.
-        addressIndex += 1
+        // An address that never connected is skipped next time; a connection that closed after working is not.
+        if !ready { addressIndex += 1 }
+        ready = false
         failAll(error)
     }
 
@@ -427,12 +450,12 @@ final class DoQClient: EncryptedDNSClient, @unchecked Sendable {
     /// Drops a broken connection and fails what was waiting on it. Call on `queue`.
     private func fail(_ g: NWConnectionGroup, _ error: DNSUpstreamError) {
         guard g === group else { return }
+        // An address that never connected is skipped next time; a connection that closed after working is not.
+        if !ready { addressIndex += 1 }
         group = nil
         ready = false
         g.stateUpdateHandler = nil
         g.cancel()
-        // Try the server's next address on the next connection.
-        addressIndex += 1
         failAll(error)
     }
 

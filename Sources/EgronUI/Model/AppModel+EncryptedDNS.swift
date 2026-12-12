@@ -7,7 +7,8 @@ extension AppModel {
     public var encryptedDNSConfiguration: EncryptedDNSConfiguration? {
         let chosen = settings.encryptedDNS
         guard chosen.enabled, case .success(let upstream) = chosen.upstream() else { return nil }
-        let exceptions = (activeProfile?.dnsExceptions ?? []).map(DomainName.normalize).filter(DomainName.isValid)
+        let exceptions = Array((activeProfile?.dnsExceptions ?? []).map(DomainName.normalize).filter(DomainName.isValid)
+            .prefix(EncryptedDNSConfiguration.maxExceptions))
         return EncryptedDNSConfiguration(upstream: upstream, fallback: chosen.fallback, exceptions: exceptions,
                                          networkDNSUntil: networkDNSUntil)
     }
@@ -52,6 +53,11 @@ extension AppModel {
         // A new server has not answered yet.
         if pushedEncryptedDNS??.upstream != config?.upstream { reportedEncryptedDNS = .starting }
         pushedEncryptedDNS = .some(config)
-        Task { await backend.apply(encryptedDNS: config) }
+        // In order: separate tasks could reach the backend out of order and leave it with an older configuration.
+        let previous = encryptedDNSPush
+        encryptedDNSPush = Task.detached {
+            await previous?.value
+            await backend.apply(encryptedDNS: config)
+        }
     }
 }

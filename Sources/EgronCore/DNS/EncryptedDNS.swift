@@ -125,6 +125,8 @@ public struct EncryptedDNSSettings: Sendable, Codable, Hashable {
                 else { return .failure(.invalidURL) }
                 host = DomainName.normalize(urlHost)
                 path = url.path(percentEncoded: true).isEmpty ? "/" : url.path(percentEncoded: true)
+                // What the extension accepts (`DNSUpstream.init(from:)`).
+                guard path.count <= 256, DNSUpstream.isPercentEncodedPath(path) else { return .failure(.invalidURL) }
             case .tls, .quic:
                 let name = DomainName.normalize(customServerName)
                 guard DomainName.isValid(name), IPAddress(name) == nil else { return .failure(.invalidServerName) }
@@ -169,10 +171,27 @@ public struct DNSUpstream: Sendable, Codable, Hashable {
 
     /// The DNS over HTTPS endpoint.
     public var url: URL? {
-        guard transport == .https, let path else { return nil }
+        guard transport == .https, let path, Self.isPercentEncodedPath(path) else { return nil }
         var parts = URLComponents()
         parts.scheme = "https"; parts.host = host; parts.percentEncodedPath = path
         return parts.url
+    }
+
+    /// Whether `path` holds only URL path characters and `%HH` escapes. `URLComponents` traps on anything else.
+    static func isPercentEncodedPath(_ path: String) -> Bool {
+        let scalars = Array(path.unicodeScalars)
+        var i = 0
+        while i < scalars.count {
+            if scalars[i] == "%" {
+                guard i + 2 < scalars.count, scalars[i + 1].properties.isASCIIHexDigit, scalars[i + 2].properties.isASCIIHexDigit
+                else { return false }
+                i += 3
+            } else {
+                guard scalars[i].isASCII, CharacterSet.urlPathAllowed.contains(scalars[i]) else { return false }
+                i += 1
+            }
+        }
+        return true
     }
 
     private enum CodingKeys: String, CodingKey { case transport, host, path, addresses }
@@ -208,6 +227,9 @@ public struct EncryptedDNSConfiguration: Sendable, Codable, Hashable {
         self.upstream = upstream; self.fallback = fallback; self.exceptions = exceptions; self.networkDNSUntil = networkDNSUntil
     }
 
+    /// The most exceptions the extension accepts.
+    public static let maxExceptions = 1_000
+
     private enum CodingKeys: String, CodingKey { case upstream, fallback, exceptions, networkDNSUntil }
 
     public init(from decoder: Decoder) throws {
@@ -216,7 +238,7 @@ public struct EncryptedDNSConfiguration: Sendable, Codable, Hashable {
         fallback = (try? c.decodeIfPresent(EncryptedDNSFallback.self, forKey: .fallback)) ?? .failLookups
         exceptions = try c.decodeIfPresent([String].self, forKey: .exceptions) ?? []
         networkDNSUntil = try c.decodeIfPresent(Date.self, forKey: .networkDNSUntil)
-        guard exceptions.count <= 1_000, exceptions.allSatisfy(DomainName.isValid) else {
+        guard exceptions.count <= Self.maxExceptions, exceptions.allSatisfy(DomainName.isValid) else {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Invalid DNS exception"))
         }
         exceptions = exceptions.map(DomainName.normalize)
