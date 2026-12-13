@@ -13,8 +13,6 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var historyRetentionDays: Int = 90
     public var switchProfilesAutomatically: Bool = true
     public var showLocations: Bool = true
-    /// Show the Interface column in the Network Monitor table. Off by default.
-    public var showInterfaceColumn: Bool = false
     public var defaultAlertScope: AlertDecision.ServerScope = .domain
     public var defaultAlertRemember: AlertDecision.Remember = .forever
     /// Monitoring-only mode sees addresses, not names. When on, Egron resolves the host name of each new remote address with a reverse DNS query to the configured DNS server. Off by default.
@@ -36,7 +34,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
 
     private enum CodingKeys: String, CodingKey {
         case showMenuBarIcon, showNetworkSpeed, showDockIcon, launchAtLogin, showAlerts, playAlertSound, historyRetentionDays
-        case switchProfilesAutomatically, showLocations, showInterfaceColumn, defaultAlertScope, defaultAlertRemember, resolveHostNames
+        case switchProfilesAutomatically, showLocations, defaultAlertScope, defaultAlertRemember, resolveHostNames
         case allowIncomingFromLocalNetwork, updateCityDatabaseMonthly, homeLocationSource, pinnedHomeLocation
         case askBeforeQuitting, encryptedDNS
     }
@@ -54,7 +52,6 @@ public struct AppSettings: Sendable, Codable, Hashable {
         historyRetentionDays = try c.decodeIfPresent(Int.self, forKey: .historyRetentionDays) ?? historyRetentionDays
         switchProfilesAutomatically = try c.decodeIfPresent(Bool.self, forKey: .switchProfilesAutomatically) ?? switchProfilesAutomatically
         showLocations = try c.decodeIfPresent(Bool.self, forKey: .showLocations) ?? showLocations
-        showInterfaceColumn = try c.decodeIfPresent(Bool.self, forKey: .showInterfaceColumn) ?? showInterfaceColumn
         defaultAlertScope = try c.decodeIfPresent(AlertDecision.ServerScope.self, forKey: .defaultAlertScope) ?? defaultAlertScope
         defaultAlertRemember = (try? c.decodeIfPresent(AlertDecision.Remember.self, forKey: .defaultAlertRemember)) ?? defaultAlertRemember
         resolveHostNames = try c.decodeIfPresent(Bool.self, forKey: .resolveHostNames) ?? resolveHostNames

@@ -39,8 +39,10 @@ final class MonitorViewModel {
     @ObservationIgnored private var baseDomains: [String: String] = [:]
 
     init() {
-        sortOrder = [KeyPathComparator(\MonitorRow.lastSeen, order: .reverse)]
+        sortOrder = Self.defaultSortOrder
     }
+
+    static let defaultSortOrder = [KeyPathComparator(\MonitorRow.lastSeen, order: .reverse)]
 
     var firstColumnTitle: String {
         switch model?.monitorGrouping ?? .apps {
@@ -125,6 +127,13 @@ final class MonitorViewModel {
     }
 
     // MARK: - Actions
+
+    /// A hidden column must not keep ordering the rows.
+    func stopSorting(by keyPath: PartialKeyPath<MonitorRow>) {
+        guard sortOrder.contains(where: { $0.keyPath == keyPath }) else { return }
+        sortOrder.removeAll { $0.keyPath == keyPath }
+        if sortOrder.isEmpty { sortOrder = Self.defaultSortOrder }
+    }
 
     func isExpanded(_ id: String) -> Bool { model?.monitorExpanded.contains(id) ?? false }
 
@@ -217,7 +226,7 @@ final class MonitorViewModel {
                 id: "\(grouping.rawValue):\(k)", kind: .group, grouping: grouping, title: title, subtitle: nil,
                 app: grouping == .apps ? first.app : nil, countryCode: grouping == .countries ? k : nil,
                 verdict: denied == 0 ? .allowed : (denied == cs.count ? .denied : .mixed), location: location,
-                interface: Set(cs.map(\.interface.displayName)).count == 1 ? cs[0].interface.displayName : "",
+                interface: Set(cs.map(\.interface.displayName)).count == 1 ? first.interface.displayName : "Multiple",
                 port: 0, portText: "", sent: cs.reduce(0) { $0 + $1.bytesSent }, received: cs.reduce(0) { $0 + $1.bytesReceived },
                 lastSeen: cs.map(\.lastSeen).max() ?? .distantPast, isLive: cs.contains { $0.isLive }, isIncoming: false,
                 childCount: cs.count, servers: servers, connection: nil)

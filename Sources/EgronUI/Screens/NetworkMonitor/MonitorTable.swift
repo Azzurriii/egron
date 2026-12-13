@@ -8,28 +8,32 @@ struct MonitorTable: View {
     @Binding var showInspector: Bool
 
     var body: some View {
-        Table(of: MonitorRow.self, selection: selection, sortOrder: $vm.sortOrder) {
+        @Bindable var model = model
+        Table(of: MonitorRow.self, selection: selection, sortOrder: $vm.sortOrder, columnCustomization: $model.monitorColumns) {
             TableColumn(vm.firstColumnTitle, value: \.title) { row in
                 // Cells made while scrolling or expanding lose the environment, and the flag needs the model.
                 MonitorNameCell(row: row).environment(model)
             }
             .width(min: 160, ideal: 340)
+            .customizationID("name")
             TableColumn("Rule", value: \.ruleRank) { row in
                 RuleBadge(row.verdict)
             }
             .width(min: 40, ideal: 48, max: 56)
+            .customizationID("rule")
             if model.settings.showLocations {
                 TableColumn("Location", value: \.location) { row in
                     Text(row.location).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .width(min: 80, ideal: 140)
+                .customizationID("location")
             }
-            if model.settings.showInterfaceColumn {
-                TableColumn("Interface", value: \.interface) { row in
-                    Text(row.interface).foregroundStyle(.secondary).lineLimit(1)
-                }
-                .width(min: 80, ideal: 140)
+            TableColumn("Interface", value: \.interface) { row in
+                Text(row.interface).foregroundStyle(.secondary).lineLimit(1)
             }
+            .width(min: 80, ideal: 140)
+            .customizationID("interface")
+            .defaultVisibility(.hidden)
             TableColumn("Port", value: \.port) { row in
                 if row.isGroup { Text("") } else {
                     Text(row.portText).foregroundStyle(.secondary).tabularNumbers().lineLimit(1)
@@ -37,21 +41,25 @@ struct MonitorTable: View {
                 }
             }
             .width(min: 56, ideal: 90)
+            .customizationID("port")
             TableColumn("Sent", value: \.sent) { row in
                 Text(Formatting.bytes(row.sent)).fontWeight(row.isGroup ? .semibold : .regular).tabularNumbers()
             }
             .width(min: 56, ideal: 78)
             .alignment(.numeric)
+            .customizationID("sent")
             TableColumn("Received", value: \.received) { row in
                 Text(Formatting.bytes(row.received)).fontWeight(row.isGroup ? .semibold : .regular).tabularNumbers()
             }
             .width(min: 64, ideal: 84)
             .alignment(.numeric)
+            .customizationID("received")
             TableColumn("Last", value: \.lastSeen) { row in
                 MonitorLastCell(row: row, now: vm.now)
             }
             .width(min: 56, ideal: 84)
             .alignment(.trailing)
+            .customizationID("last")
         } rows: {
             ForEach(vm.groups) { group in
                 DisclosureTableRow(group, isExpanded: expansion(group.id)) {
@@ -64,6 +72,9 @@ struct MonitorTable: View {
         } primaryAction: { ids in
             guard let id = ids.first, let row = vm.rowsByID[id] else { return }
             if row.isGroup { vm.setExpanded(id, !vm.isExpanded(id)) } else { showInspector = true }
+        }
+        .onChange(of: model.monitorColumns[visibility: "interface"]) { _, visibility in
+            if visibility != .visible { vm.stopSorting(by: \MonitorRow.interface) }
         }
         .overlay { if let reason = vm.emptyReason { MonitorEmptyView(reason: reason, vm: vm) } }
         // Rows stay where they are while the pointer is over the list (see `MonitorViewModel.holdsRowOrder`).

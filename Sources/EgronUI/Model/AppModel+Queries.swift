@@ -25,8 +25,9 @@ extension AppModel {
         let q = searchText.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return true }
         var hay = [c.app.name, c.endpoint.host ?? "", c.endpoint.ip, String(c.endpoint.port), c.endpoint.transport.title,
-                   PortServices.name(for: c.endpoint.port) ?? "", c.interface.name, c.interface.displayName]
+                   PortServices.name(for: c.endpoint.port) ?? ""]
         if settings.showLocations { hay += [c.endpoint.geo?.city ?? "", c.endpoint.geo?.country ?? "", c.endpoint.geo?.countryCode ?? ""] }
+        if monitorColumns[visibility: "interface"] == .visible { hay += [c.interface.name, c.interface.displayName] }
         return hay.contains { $0.lowercased().contains(q) }
     }
 

@@ -80,21 +80,25 @@ struct NoLoginItem: LoginItemControlling {
         #expect(m.filteredConnections.isEmpty)
     }
 
-    @Test func searchMatchesInterfaceNameAndDisplayName() {
+    @Test func searchMatchesInterfaceOnlyWhileItsColumnIsShown() {
         let m = T.model()
         m.monitorRange = .h24
-        m.handle(.opened(T.flow(T.browser, host: "vpn.site.example", ip: "203.0.113.9",
+        m.handle(.opened(T.flow(T.browser, host: "remote.site.example", ip: "203.0.113.9",
                                 interface: NetworkInterface(name: "utun3", kind: .vpn))))
         m.refreshConnections()
+        for term in ["utun", "vpn", "en0", "wi-fi"] {
+            m.searchText = term
+            #expect(m.filteredConnections.isEmpty)
+        }
+        m.monitorColumns[visibility: "interface"] = .visible
         m.searchText = "utun"
-        #expect(m.filteredConnections.compactMap(\.endpoint.host) == ["vpn.site.example"])
+        #expect(m.filteredConnections.compactMap(\.endpoint.host) == ["remote.site.example"])
         m.searchText = "vpn"
-        #expect(m.filteredConnections.compactMap(\.endpoint.host) == ["vpn.site.example"])
+        #expect(m.filteredConnections.compactMap(\.endpoint.host) == ["remote.site.example"])
         m.searchText = "en0"
         #expect(m.filteredConnections.count == 4)
         m.searchText = "wi-fi"
         #expect(m.filteredConnections.count == 4)
-        #expect(AppSettings().showInterfaceColumn == false)
     }
 
     @Test func trafficSamplesFeedLedgerAndRates() {

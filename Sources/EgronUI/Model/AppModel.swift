@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import SwiftUI
 import Observation
 import EgronCore
 import os
@@ -112,6 +113,8 @@ public final class AppModel {
     public var monitorRange: TrafficRange = .h1
     public var monitorFilter = MonitorFilter()
     public var monitorGrouping: ConnectionGrouping = .apps
+    /// Shown and hidden Network Monitor columns. Search looks at the interface only while its column is shown.
+    var monitorColumns = TableColumnCustomization<MonitorRow>()
     public var monitorExpanded: Set<String> = []
     public var ruleEditorRequest: RuleEditorRequest?
     public var lastError: ModelError?

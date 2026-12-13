@@ -239,10 +239,14 @@ private final class Flag: @unchecked Sendable {
         let servers = vm.groups[0].servers
         #expect(servers.first { $0.title == "a.chat.example" }?.interface == "Wi-Fi (en0)")
         #expect(servers.first { $0.title == "b.chat.example" }?.interface == "VPN (utun3)")
-        #expect(vm.groups[0].interface == "")
+        #expect(vm.groups[0].interface == "Multiple")
         vm.sortOrder = [KeyPathComparator(\MonitorRow.interface, order: .reverse)]
         vm.refresh()
         #expect(vm.groups[0].servers.map(\.title) == ["a.chat.example", "b.chat.example"])
+        vm.stopSorting(by: \MonitorRow.interface)
+        #expect(vm.sortOrder == MonitorViewModel.defaultSortOrder)
+        vm.refresh()
+        #expect(vm.groups[0].servers.map(\.title) == ["b.chat.example", "a.chat.example"])
     }
 
     @Test func hidingTheInspectorLetsGoOfTheRows() async throws {
