@@ -4,6 +4,20 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-13
+
+### Added
+
+- **Search by interface, and an Interface column in Network Monitor.** Right-click a column header to show it; it is
+  hidden by default. While it is shown, searching for `utun` or `Wi-Fi` finds the connections on that interface. Groups
+  that span several interfaces show Multiple ([#89](https://github.com/Azzurriii/egron/issues/89)).
+
+### Changed
+
+- **The setup assistant is shorter.** Each step says less, the filter step shows the filter's status and offers Open
+  System Settings only when macOS is waiting for approval, and Known Trackers starts off.
+- **Shorter mode descriptions** in the menu bar, profiles and setup assistant.
+
 ## [1.7.0] - 2026-12-12
 
 ### Added
@@ -217,6 +231,7 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 - System DHCP is always allowed, so the filter cannot block IPv4 addressing.
 - UDP replies from recently contacted servers count as outgoing, not incoming.
 
+[1.7.1]: https://github.com/Azzurriii/egron/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/Azzurriii/egron/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/Azzurriii/egron/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/Azzurriii/egron/compare/v1.5.1...v1.6.0
