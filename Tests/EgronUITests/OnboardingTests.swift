@@ -340,12 +340,12 @@ private final class FakeAppLocation: AppLocating, @unchecked Sendable {
         #expect(m.mode == .alert)
         await m.stop()
 
-        // On a first run the preselection is the answer.
+        // On a first run the preselection is the answer: Silent Allow, and Known Trackers off.
         let fresh = model(try Store(location: .memory))
         await fresh.start()
         fresh.answerModeStep(nil)
         fresh.answerTrackerStep(nil)
-        #expect(fresh.mode == .silentAllow && fresh.isTrackerListBlocking)
+        #expect(fresh.mode == .silentAllow && !fresh.hasTrackerList && !fresh.trackerListOfferPending)
         await fresh.stop()
     }
 

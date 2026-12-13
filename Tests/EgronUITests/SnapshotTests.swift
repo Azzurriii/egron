@@ -70,7 +70,7 @@ import EgronCore
             for step in OnboardingStep.allCases {
                 try Self.render(OnboardingView.preview(.firstRun, step), size: OnboardingView.size, appearance: scheme, to: out.appendingPathComponent("onboarding-\(step.rawValue)-\(name).png"))
             }
-            try Self.render(OnboardingView.preview(.repair, .filter), size: OnboardingView.size, appearance: scheme, to: out.appendingPathComponent("onboarding-repair-filter-\(name).png"))
+            try Self.render(OnboardingView.preview(.repair, .filter, issue: .needsApproval), size: OnboardingView.size, appearance: scheme, to: out.appendingPathComponent("onboarding-repair-filter-\(name).png"))
         }
     }
 

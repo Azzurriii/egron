@@ -11,9 +11,9 @@ public enum OperatingMode: String, Sendable, Codable, CaseIterable, Hashable, Id
     public var longTitle: String { self == .alert ? "Alert Mode" : title }
     public var summary: String {
         switch self {
-        case .alert: "Ask me about connections that don’t match a rule. Existing rules always apply first."
-        case .silentAllow: "Allow unknown connections silently and log them. Review them later in Network Monitor."
-        case .silentDeny: "Deny unknown connections silently and log them. Only connections with an Allow rule go through."
+        case .alert: "Ask about connections no rule covers."
+        case .silentAllow: "Allow and log connections no rule covers."
+        case .silentDeny: "Deny and log connections no rule covers."
         }
     }
     public var defaultAction: RuleAction {

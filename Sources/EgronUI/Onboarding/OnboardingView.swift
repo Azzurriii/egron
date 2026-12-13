@@ -6,6 +6,9 @@ import EgronCore
 /// and `AppModel.onboardingStep` which one is showing.
 struct OnboardingView: View {
     static let size = CGSize(width: 600, height: 520)
+    private static let iconSize: CGFloat = 64
+    private static let textWidth: CGFloat = 460
+    private static let cardWidth: CGFloat = 480
 
     @Environment(AppModel.self) private var model
     /// `nil` until the user picks, so the preselection follows the model until then.
@@ -23,7 +26,7 @@ struct OnboardingView: View {
     }
 
     private var blockTrackers: Binding<Bool> {
-        Binding(get: { trackerChoice ?? (model.trackerListOfferPending ? true : model.isTrackerListBlocking) }, set: { trackerChoice = $0 })
+        Binding(get: { trackerChoice ?? model.isTrackerListBlocking }, set: { trackerChoice = $0 })
     }
 
     var body: some View {
@@ -53,154 +56,146 @@ struct OnboardingView: View {
         }
     }
 
-    private func header(_ title: String, body: String? = nil, @ViewBuilder icon: () -> some View) -> some View {
-        VStack(spacing: Theme.Spacing.m) {
-            icon()
-            Text(title).font(.title.weight(.semibold)).multilineTextAlignment(.center)
-            if let body {
-                Text(body).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+    /// Every step shares this scaffold, so the icon, title and content sit at the same place on each one.
+    private func page(_ title: String, _ message: String? = nil, @ViewBuilder icon: () -> some View,
+                      @ViewBuilder content: () -> some View = { EmptyView() }) -> some View {
+        VStack(spacing: Theme.Spacing.l) {
+            icon().frame(width: Self.iconSize, height: Self.iconSize)
+            VStack(spacing: Theme.Spacing.s) {
+                Text(title).font(.title.weight(.semibold))
+                if let message { Text(message).foregroundStyle(.secondary) }
             }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: Self.textWidth)
+            content()
         }
+    }
+
+    /// The step's controls or rows, in one native grouped form of the same width on every step.
+    private func card(@ViewBuilder _ rows: () -> some View) -> some View {
+        Form { Section { rows() } }
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .scrollDisabled(true)
+            .frame(width: Self.cardWidth)
     }
 
     private func symbol(_ name: String) -> some View {
-        Image(systemName: name).font(.system(size: 44)).symbolRenderingMode(.hierarchical).foregroundStyle(.tint).frame(height: 56)
+        Image(systemName: name).font(.system(size: 44)).symbolRenderingMode(.hierarchical).foregroundStyle(.tint)
     }
 
-    private var welcome: some View {
-        VStack(spacing: Theme.Spacing.xl) {
-            header("Welcome to Egron",
-                   body: "Egron is an application firewall for your Mac. It shows which apps connect to which servers, and lets you allow or deny each connection.") {
-                EgronAppIcon(size: 72)
+    private func row(_ symbolName: String, _ title: String, _ detail: String? = nil) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                Text(title)
+                if let detail { Text(detail).foregroundStyle(.secondary) }
             }
-            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                privacyRow("hand.raised", "No account, no analytics and no Egron server.")
-                privacyRow("internaldrive", "Connection history and rules are stored only on this Mac.")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func privacyRow(_ symbolName: String, _ text: String) -> some View {
-        HStack(spacing: Theme.Spacing.m) {
-            Image(systemName: symbolName).foregroundStyle(.secondary).frame(width: 20)
-            Text(text)
+            .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: symbolName).foregroundStyle(.tint)
         }
         .accessibilityElement(children: .combine)
     }
 
-    private var location: some View {
-        VStack(spacing: Theme.Spacing.xl) {
-            header(isRepair ? "Move Egron to Applications again" : "Move Egron to Applications",
-                   body: "macOS loads the Egron filter only from the Applications folder, and Egron is running from somewhere else. Egron moves itself there and opens again from the new location.") {
-                symbol("folder.badge.gearshape")
+    private var welcome: some View {
+        page("Welcome to Egron",
+             "See which apps connect where, and decide what gets through.") {
+            EgronAppIcon(size: Self.iconSize)
+        } content: {
+            card {
+                row("hand.raised", "No account, no analytics")
+                row("internaldrive", "Your history and rules stay on this Mac")
             }
+        }
+    }
+
+    private var location: some View {
+        page(isRepair ? "Move Egron to Applications again" : "Move Egron to Applications",
+             "The filter only runs from the Applications folder. Egron moves itself there and reopens.") {
+            symbol("folder.badge.gearshape")
+        } content: {
             if model.movingToApplications { ProgressView().controlSize(.small) }
         }
     }
 
     private var filter: some View {
-        VStack(spacing: Theme.Spacing.xl) {
-            header(isRepair ? "Allow the Egron filter again" : "Turn on the Egron filter",
-                   body: "When you choose Enable Filter, macOS shows two prompts.") {
-                symbol("shield.lefthalf.filled")
-            }
-            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                numbered(1, "macOS says a system extension was blocked. Open System Settings, go to Login Items & Extensions, and turn on Egron under Network Extensions.")
-                numbered(2, "macOS asks whether Egron may filter network content. Choose Allow.")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(spacing: Theme.Spacing.xs) {
-                HStack(spacing: Theme.Spacing.s) {
-                    LiveDot(isLive: model.status.isLive, color: model.status.isFiltering ? Theme.allowed : Theme.attention)
-                    Text(model.status.text)
+        page(isRepair ? "Allow the Egron filter again" : "Turn on the Egron filter",
+             "macOS will ask you twice.") {
+            symbol("shield.lefthalf.filled")
+        } content: {
+            card {
+                row("1.circle", "Turn on the extension", "In System Settings, under Login Items & Extensions")
+                row("2.circle", "Allow filtering", "Choose Allow when macOS asks")
+                LabeledContent("Status") {
+                    HStack(spacing: Theme.Spacing.s) {
+                        LiveDot(isLive: model.status.isLive, color: model.status.isFiltering ? Theme.allowed : Theme.attention)
+                        Text(model.status.text)
+                    }
                 }
+                .accessibilityElement(children: .combine)
                 if let issue = model.filterSetupIssue {
-                    Text(issue.text).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                }
-                if model.filterSetupIssue == .needsApproval {
-                    Button("Open System Settings") { openLoginItemsSettings() }
-                        .padding(.top, Theme.Spacing.xs)
+                    LabeledContent {
+                        if issue == .needsApproval { Button("Open System Settings") { openLoginItemsSettings() } }
+                    } label: {
+                        Text(issue.text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
-            .accessibilityElement(children: .contain)
-        }
-    }
-
-    private func numbered(_ number: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
-            Text("\(number).").monospacedDigit().foregroundStyle(.secondary).frame(width: 20, alignment: .trailing)
-            Text(text).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var modeStep: some View {
-        VStack(spacing: Theme.Spacing.xl) {
-            header("Choose a starting mode",
-                   body: "This decides what happens to a connection that no rule covers. You can change it later.") {
-                symbol("switch.2")
-            }
-            Picker("Starting mode", selection: selectedMode) {
-                ForEach(OperatingMode.allCases) { mode in
-                    VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                        Text(mode == .silentAllow ? "\(mode.title) (recommended)" : mode.title)
-                        Text(mode.summary).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        page("Choose a starting mode", "For connections no rule covers. You can change it later.") {
+            symbol("switch.2")
+        } content: {
+            card {
+                Picker("Starting mode", selection: selectedMode) {
+                    ForEach(OperatingMode.allCases) { mode in
+                        VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                            Text(mode == .silentAllow ? "\(mode.title) (recommended)" : mode.title)
+                            Text(mode.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.vertical, Theme.Spacing.xs)
+                        .tag(mode)
                     }
-                    .padding(.vertical, Theme.Spacing.xxs)
-                    .tag(mode)
                 }
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
             }
-            .pickerStyle(.radioGroup)
-            .labelsHidden()
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private var trackers: some View {
-        VStack(spacing: Theme.Spacing.xl) {
-            header("Block known trackers",
-                   body: "Egron includes a list of known analytics, advertising and crash reporting servers. Sign-in, update, payment and AI services are never on it. You can turn it off later in Blocklists.") {
-                symbol("eye.slash")
-            }
-            Toggle("Block known trackers", isOn: blockTrackers)
+        page("Known trackers", "Ad, analytics and crash reporting servers. Sign-in, updates, payments and AI services are never on the list.") {
+            symbol("eye.slash")
+        } content: {
+            card { Toggle("Block known trackers", isOn: blockTrackers) }
         }
     }
 
     private var basics: some View {
-        VStack(spacing: Theme.Spacing.l) {
-            header("A few basics") { symbol("gearshape") }
-            Form {
+        page("A few basics") {
+            symbol("gearshape")
+        } content: {
+            card {
                 Toggle("Open Egron at login", isOn: model.setting(\.launchAtLogin))
                 Toggle("Show menu bar icon", isOn: model.setting(\.showMenuBarIcon))
                 Toggle("Play a sound for new alerts", isOn: model.setting(\.playAlertSound))
             }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .frame(maxHeight: 170)
         }
     }
 
     private var done: some View {
-        VStack(spacing: Theme.Spacing.xl) {
-            header("You’re all set") { symbol("checkmark.seal") }
-            VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                tourRow("list.bullet.rectangle", "Network Monitor", "Every connection your apps make, and whether it was allowed or denied.")
-                tourRow("menubar.rectangle", "Menu bar", "See the filter status and recent denials, and switch mode.")
-                tourRow("switch.2", "Mode", "Change it from the menu bar, or in Settings under Protection.")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func tourRow(_ symbolName: String, _ title: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: Theme.Spacing.m) {
-            Image(systemName: symbolName).font(.title2).foregroundStyle(.tint).frame(width: 32)
-            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                Text(title).font(.headline)
-                Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        page("You’re all set") {
+            symbol("checkmark.seal")
+        } content: {
+            card {
+                row("list.bullet.rectangle", "Network Monitor", "Every connection, allowed or denied")
+                row("menubar.rectangle", "Menu bar", "Status, recent denials and mode")
+                row("switch.2", "Mode", "Change it from the menu bar or Settings")
             }
         }
-        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var stepIndicator: some View {
@@ -263,12 +258,14 @@ struct OnboardingView: View {
 #Preview("Filter") { OnboardingView.preview(.firstRun, .filter) }
 #Preview("Mode") { OnboardingView.preview(.firstRun, .mode) }
 #Preview("Basics") { OnboardingView.preview(.firstRun, .basics) }
-#Preview("Repair") { OnboardingView.preview(.repair, .filter) }
+#Preview("Repair") { OnboardingView.preview(.repair, .filter, issue: .needsApproval) }
 
 extension OnboardingView {
     /// A view of one step against the empty preview model, for previews and snapshots.
-    static func preview(_ kind: OnboardingPlan.Kind, _ step: OnboardingStep, needsMove: Bool = true, offersTrackers: Bool = true) -> some View {
+    static func preview(_ kind: OnboardingPlan.Kind, _ step: OnboardingStep, needsMove: Bool = true, offersTrackers: Bool = true,
+                        issue: FilterSetupIssue? = nil) -> some View {
         let model = AppModel.preview
+        model.filterSetupIssue = issue
         model.onboardingPlan = OnboardingPlan(kind: kind, needsMove: needsMove, offersTrackers: offersTrackers)
         model.onboardingStep = step
         return OnboardingView().environment(model)

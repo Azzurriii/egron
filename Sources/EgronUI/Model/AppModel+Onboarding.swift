@@ -80,10 +80,10 @@ extension AppModel {
         if let newMode = choice ?? (onboardingPlan?.kind == .firstRun ? .silentAllow : nil) { chooseStartingMode(newMode) }
     }
 
-    /// The trackers step's Continue. `choice` is `nil` when the user kept the preselection: an unanswered offer is
-    /// then accepted, and an answered one is left as it is.
+    /// The trackers step's Continue. `choice` is `nil` when the user kept the preselection (off until answered): an
+    /// unanswered offer is then declined, and an answered one is left as it is.
     public func answerTrackerStep(_ choice: Bool?) {
-        if let block = choice ?? (trackerListOfferPending ? true : nil) { chooseTrackerBlocking(block) }
+        if let block = choice ?? (trackerListOfferPending ? false : nil) { chooseTrackerBlocking(block) }
     }
 
     /// Answers the Known Trackers question, or changes the answer when it was given before.
