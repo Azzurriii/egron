@@ -104,7 +104,7 @@ struct OnboardingView: View {
             EgronAppIcon(size: Self.iconSize)
         } content: {
             card {
-                row("hand.raised", "No account, no analytics")
+                row("hand.raised", "No account and analytics")
                 row("internaldrive", "Your history and rules stay on this Mac")
             }
         }
@@ -112,7 +112,7 @@ struct OnboardingView: View {
 
     private var location: some View {
         page(isRepair ? "Move Egron to Applications again" : "Move Egron to Applications",
-             "The filter only runs from the Applications folder. Egron moves itself there and reopens.") {
+             "The filter only runs from the Applications folder") {
             symbol("folder.badge.gearshape")
         } content: {
             if model.movingToApplications { ProgressView().controlSize(.small) }
@@ -167,7 +167,7 @@ struct OnboardingView: View {
     }
 
     private var trackers: some View {
-        page("Known trackers", "Ad, analytics and crash reporting servers. Sign-in, updates, payments and AI services are never on the list.") {
+        page("Known trackers", "Ad, analytics and crash reporting servers.") {
             symbol("eye.slash")
         } content: {
             card { Toggle("Block known trackers", isOn: blockTrackers) }
@@ -191,9 +191,9 @@ struct OnboardingView: View {
             symbol("checkmark.seal")
         } content: {
             card {
-                row("list.bullet.rectangle", "Network Monitor", "Every connection, allowed or denied")
-                row("menubar.rectangle", "Menu bar", "Status, recent denials and mode")
-                row("switch.2", "Mode", "Change it from the menu bar or Settings")
+                row("list.bullet.rectangle", "Network Monitor", "See which apps connect where")
+                row("menubar.rectangle", "Menu bar", "Check the filter and what it blocked")
+                row("switch.2", "Mode", "Switch anytime from the menu bar or Settings")
             }
         }
     }

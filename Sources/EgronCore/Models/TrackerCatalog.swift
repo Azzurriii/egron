@@ -53,7 +53,7 @@ public struct TrackerCatalog: Sendable {
     /// The built-in blocklist's id, the same on every Mac.
     public static let listID = UUID(uuidString: "7AC4E125-0000-4000-8000-00000000B10C")!
     public static let listName = "Known Trackers"
-    public static let listSummary = "Analytics, advertising, crash reporting and location trackers known to the Exodus Privacy database, built into Egron and updated with it. Sign-in, update, payment and AI services are never on it, and trackers apps need to work for you (such as push notifications) are left out."
+    public static let listSummary = "Analytics, advertising, crash reporting and location trackers known to the Exodus Privacy database, built into Egron and updated with it. Trackers that apps need to work (such as push notifications) are left out."
 
     /// The bundled file's version, recorded in the installed list's source.
     public let version: Int

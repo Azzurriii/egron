@@ -94,7 +94,7 @@ struct SystemAppLocation: AppLocating {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
         _ = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
-        NSApp.terminate(nil)
+        NSApp.terminateFromTask()
     }
 
     /// The developer team the running app is signed by; `nil` for ad-hoc and unsigned builds.

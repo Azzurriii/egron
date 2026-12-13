@@ -53,7 +53,7 @@ final class Uninstaller: AppUninstaller {
         }
         if !keepingData { UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? FilterIPC.appBundleID) }
         if !notes.isEmpty { Self.show("Egron was uninstalled", notes.joined(separator: "\n\n")) }
-        NSApp.terminate(nil)
+        NSApp.terminateFromTask()
     }
 
     /// Nothing else was removed: Egron opens again, which sends the extension its saved state back.
@@ -70,7 +70,7 @@ final class Uninstaller: AppUninstaller {
         } catch {
             log.error("reopening failed: \(error.localizedDescription, privacy: .public)")
         }
-        NSApp.terminate(nil)
+        NSApp.terminateFromTask()
     }
 
     private static func show(_ title: String, _ message: String) {
