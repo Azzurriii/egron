@@ -4,6 +4,17 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-13
+
+### Changed
+
+- **Plainer wording in the setup assistant** and the Known Trackers offer.
+
+### Fixed
+
+- **Uninstall Egron…** quits once it is done, instead of leaving Egron open and unresponsive. Moving Egron to
+  Applications from the setup assistant no longer leaves the old copy open next to the new one.
+
 ## [1.7.1] - 2026-12-13
 
 ### Added
@@ -231,6 +242,7 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 - System DHCP is always allowed, so the filter cannot block IPv4 addressing.
 - UDP replies from recently contacted servers count as outgoing, not incoming.
 
+[1.7.2]: https://github.com/Azzurriii/egron/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/Azzurriii/egron/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/Azzurriii/egron/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/Azzurriii/egron/compare/v1.6.0...v1.6.1
