@@ -51,7 +51,7 @@ final class Uninstaller: AppUninstaller {
                 notes.append("Drag Egron from \(app.deletingLastPathComponent().path) to the Trash.")
             }
         }
-        if !keepingData { UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? FilterIPC.appBundleID) }
+        if !keepingData { removePreferences() }
         if !notes.isEmpty { Self.show("Egron was uninstalled", notes.joined(separator: "\n\n")) }
         NSApp.terminateFromTask()
     }
@@ -131,6 +131,15 @@ final class Uninstaller: AppUninstaller {
         } catch {
             log.notice("filter setting: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    /// Clears the preferences and deletes their file, which macOS otherwise leaves behind as an empty plist.
+    private func removePreferences() {
+        let id = Bundle.main.bundleIdentifier ?? FilterIPC.appBundleID
+        UserDefaults.standard.removePersistentDomain(forName: id)
+        UserDefaults.standard.synchronize()
+        guard let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first else { return }
+        try? FileManager.default.removeItem(at: library.appendingPathComponent("Preferences/\(id).plist"))
     }
 
     /// Moves the rules, history and downloaded databases to the Trash unless they are kept, and deletes caches.
