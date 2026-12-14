@@ -76,8 +76,42 @@ public enum BlocklistDownload {
 
     /// Downloads and parses the list. Throws `Failure` when it cannot be used, so the caller keeps the entries it has.
     public static func fetch(_ url: URL) async throws -> BlocklistParser.Result {
+        guard case .downloaded(let parsed, _) = try await check(url, ifNoneMatch: nil) else { throw Failure.http(304) }
+        return parsed
+    }
+
+    public enum Update: Sendable {
+        case downloaded(BlocklistParser.Result, eTag: String?)
+        case notModified
+    }
+
+    /// Revalidate only a previously successful direct download. Redirects get unconditional requests.
+    public static func check(_ url: URL, ifNoneMatch: String?) async throws -> Update {
         guard url.scheme?.lowercased() == "https" else { throw Failure.notHTTPS }
-        return try read(await download(url))
+        let tag = validETag(ifNoneMatch)
+        let (data, response) = try await download(url, tag: tag)
+        if response.statusCode == 304 {
+            guard tag != nil, response.url == url else { throw Failure.http(304) }
+            return .notModified
+        }
+        let newTag = response.url == url ? validETag(response.value(forHTTPHeaderField: "ETag")) : nil
+        return .downloaded(try read(data), eTag: newTag)
+    }
+
+    /// Accept a single bounded, quoted ASCII entity tag, never a wildcard or a list of tags.
+    static func validETag(_ value: String?) -> String? {
+        guard let value, value.utf8.count <= 512 else { return nil }
+        let tag = value.hasPrefix("W/") ? value.dropFirst(2) : value[...]
+        guard tag.utf8.count >= 2, tag.first == "\"", tag.last == "\"",
+              tag.utf8.dropFirst().dropLast().allSatisfy({ $0 == 33 || (35...126).contains($0) }) else { return nil }
+        return value
+    }
+
+    static func redirectedRequest(_ request: URLRequest) -> URLRequest? {
+        guard request.url?.scheme?.lowercased() == "https" else { return nil }
+        var redirected = request
+        redirected.setValue(nil, forHTTPHeaderField: "If-None-Match")
+        return redirected
     }
 
     /// Parses a downloaded body.
@@ -107,7 +141,7 @@ public enum BlocklistDownload {
         }
     }
 
-    private static func download(_ url: URL) async throws -> Data {
+    private static func download(_ url: URL, tag: String?) async throws -> (Data, HTTPURLResponse) {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 60
         config.timeoutIntervalForResource = 300
@@ -119,8 +153,9 @@ public enum BlocklistDownload {
         defer { session.finishTasksAndInvalidate() }
         var request = URLRequest(url: url)
         request.setValue("text/plain, */*;q=0.1", forHTTPHeaderField: "Accept")
+        request.setValue(tag, forHTTPHeaderField: "If-None-Match")
         let task = session.dataTask(with: request)
-        return try await withTaskCancellationHandler {
+        let data = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 delegate.start(continuation)
                 task.resume()
@@ -128,6 +163,8 @@ public enum BlocklistDownload {
         } onCancel: {
             task.cancel()
         }
+        guard let response = task.response as? HTTPURLResponse else { throw Failure.http(0) }
+        return (data, response)
     }
 
     /// Collects the body, stops when it grows past `limit`, and refuses redirects that leave HTTPS.
@@ -143,17 +180,21 @@ public enum BlocklistDownload {
 
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-            guard request.url?.scheme?.lowercased() == "https" else {
+            guard let redirected = redirectedRequest(request) else {
                 lock.withLock { failure = Failure.notHTTPS }
                 task.cancel()
                 return completionHandler(nil)
             }
-            completionHandler(request)
+            completionHandler(redirected)
         }
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                         completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 304, response.url == dataTask.originalRequest?.url,
+               dataTask.currentRequest?.value(forHTTPHeaderField: "If-None-Match") != nil {
+                return completionHandler(.allow)
+            }
             var failed: Error? = (200..<300).contains(status) ? nil : Failure.http(status)
             if failed == nil {
                 do { try lock.withLock { try body.admit(expectedLength: response.expectedContentLength) } } catch { failed = error }

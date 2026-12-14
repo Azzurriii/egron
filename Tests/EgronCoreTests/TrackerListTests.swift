@@ -91,6 +91,35 @@ import Testing
 }
 
 @Suite("Blocklist formats and downloads") struct BlocklistFormatTests {
+    @Test func onlyValidEntityTagsCanBeReplayedAndNoneFollowRedirects() throws {
+        for tag in ["\"abc\"", "W/\"123\"", "\"\""] { #expect(BlocklistDownload.validETag(tag) == tag) }
+        for tag in ["*", "abc", "\"", "\"a\", \"b\"", "\"a\r\nb\"", "\"" + String(repeating: "x", count: 512) + "\""] {
+            #expect(BlocklistDownload.validETag(tag) == nil)
+        }
+        var request = URLRequest(url: URL(string: "https://example.com/list")!)
+        request.setValue("\"private\"", forHTTPHeaderField: "If-None-Match")
+        let redirected = try #require(BlocklistDownload.redirectedRequest(request))
+        #expect(redirected.value(forHTTPHeaderField: "If-None-Match") == nil)
+        request.url = URL(string: "http://example.com/list")
+        #expect(BlocklistDownload.redirectedRequest(request) == nil)
+    }
+
+    @Test func canonicalAndGeneralParsingAgree() {
+        let label = String(repeating: "a", count: 63)
+        let valid = ["a.example", "a_b.example", "*.a-1.example", label + ".example"]
+        for name in valid {
+            let fast = BlocklistEntry(canonicalName: name[...])
+            #expect(fast != nil && fast == BlocklistEntry(" " + name.uppercased() + ". "))
+        }
+        for name in ["*.local", "a..example", "a-.example", "*.a.-b", label + "a.example", "a/b", "a##b", "127.0.0.1"] {
+            #expect(BlocklistEntry(canonicalName: name[...]) == nil)
+        }
+        let result = BlocklistParser.parse("a.example\r\n*.b.example\u{2028}A.Example.\n# ignored\rc.example")
+        #expect(result.duplicates == 1 && result.rejectedLines == 0)
+        #expect(result.hasSameEntries(as: Fx.blocklist(["*.b.example", "a.example", "c.example"]).entries))
+        #expect(!result.hasSameEntries(as: Fx.blocklist(["*.b.example", "a.example", "b.example"]).entries))
+    }
+
     @Test func readsEveryCommonFormat() {
         let text = """
         [Adblock Plus 2.0]

@@ -77,14 +77,33 @@ final class SQLiteDatabase {
         return Int(sqlite3_changes(handle))
     }
 
+    /// Prepare once per batch. Statements and bindings never live beyond this call.
+    func runMany<T>(_ sql: StaticString, _ rows: [T], _ parameters: (T) throws -> [SQLValue]) throws {
+        guard !rows.isEmpty else { return }
+        let stmt = try prepare(sql, [])
+        defer { sqlite3_finalize(stmt) }
+        for row in rows {
+            try bind(try parameters(row), to: stmt, sql: sql)
+            let rc = sqlite3_step(stmt)
+            guard rc == SQLITE_DONE else { throw error(rc, sql) }
+            sqlite3_reset(stmt)
+            sqlite3_clear_bindings(stmt)
+        }
+    }
+
     func query<T>(_ sql: StaticString, _ params: [SQLValue] = [], _ map: (SQLRow) throws -> T) throws -> [T] {
+        try compactQuery(sql, params) { try map($0) }
+    }
+
+    func compactQuery<T>(_ sql: StaticString, _ params: [SQLValue], _ map: (SQLRow) throws -> T?) throws -> [T] {
         let stmt = try prepare(sql, params)
         defer { sqlite3_finalize(stmt) }
         var out: [T] = []
         while true {
             let rc = sqlite3_step(stmt)
-            if rc == SQLITE_ROW { out.append(try map(SQLRow(stmt: stmt))) }
-            else if rc == SQLITE_DONE { break }
+            if rc == SQLITE_ROW {
+                if let value = try map(SQLRow(stmt: stmt)) { out.append(value) }
+            } else if rc == SQLITE_DONE { break }
             else { throw error(rc, sql) }
         }
         return out
@@ -120,6 +139,12 @@ final class SQLiteDatabase {
         var stmt: OpaquePointer?
         let rc = sqlite3_prepare_v2(handle, sql.description, -1, &stmt, nil)
         guard rc == SQLITE_OK, let stmt else { throw error(rc, sql) }
+        do { try bind(params, to: stmt, sql: sql) }
+        catch { sqlite3_finalize(stmt); throw error }
+        return stmt
+    }
+
+    private func bind(_ params: [SQLValue], to stmt: OpaquePointer, sql: StaticString) throws {
         for (i, p) in params.enumerated() {
             let idx = Int32(i + 1)
             let brc: Int32
@@ -131,9 +156,8 @@ final class SQLiteDatabase {
                 brc = v.withUnsafeBytes { sqlite3_bind_blob(stmt, idx, $0.baseAddress, Int32($0.count), SQLITE_TRANSIENT_DESTRUCTOR) }
             case .null: brc = sqlite3_bind_null(stmt, idx)
             }
-            guard brc == SQLITE_OK else { sqlite3_finalize(stmt); throw error(brc, sql) }
+            guard brc == SQLITE_OK else { throw error(brc, sql) }
         }
-        return stmt
     }
 
     private func error(_ code: Int32, _ sql: StaticString) -> SQLiteError {

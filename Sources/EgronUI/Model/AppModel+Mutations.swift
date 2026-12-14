@@ -390,6 +390,13 @@ extension AppModel {
         }
         // Looked up after the await so two overlapping imports of one file cannot both create a list.
         if let i = blocklists.firstIndex(where: { if case .imported(let p) = $0.source { Self.normalizedPath(p) == path } else { false } }) {
+            if parsed.hasSameEntries(as: blocklists[i].entries) {
+                if blocklists[i].skippedLines != parsed.rejectedLines {
+                    blocklists[i].skippedLines = parsed.rejectedLines
+                    persist(.blocklist(blocklists[i], withEntries: false))
+                }
+                return blocklists[i]
+            }
             blocklists[i].entries = parsed.entries
             blocklists[i].updatedAt = Date()
             blocklists[i].skippedLines = parsed.rejectedLines

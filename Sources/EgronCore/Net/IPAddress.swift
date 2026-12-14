@@ -122,6 +122,10 @@ public struct CIDR: Sendable, Hashable, CustomStringConvertible {
 public enum DomainName {
     /// Lowercases the name and strips surrounding whitespace and a trailing dot.
     public static func normalize(_ host: String) -> String {
+        // DNS names on the evaluation path are usually already canonical ASCII.
+        if host.utf8.last != 46 && host.utf8.allSatisfy({ $0 > 32 && $0 < 128 && !(65...90).contains($0) }) {
+            return host
+        }
         var h = host.trimmingCharacters(in: .whitespaces).lowercased()
         if h.hasSuffix(".") { h.removeLast() }
         return h

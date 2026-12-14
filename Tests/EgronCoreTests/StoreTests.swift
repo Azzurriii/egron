@@ -8,6 +8,54 @@ import Testing
         #expect(await store.schemaVersion == Store.latestSchemaVersion)
     }
 
+    @Test func migratesListEntriesAndSupportsOlderBuilds() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("upgrade.sqlite")
+        let first = Fx.blocklist([]), second = Fx.blocklist([])
+        do {
+            let db = try SQLiteDatabase(path: url.path)
+            for statement in Store.migrations[0] { try db.execute(statement) }
+            try db.setUserVersion(1)
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .secondsSince1970
+            for list in [first, second] {
+                try db.run("INSERT INTO blocklists VALUES (?, 0, 1, ?)", [.text(list.id.uuidString), .blob(try encoder.encode(list))])
+                try db.run("INSERT INTO blocklist_entries VALUES (?, ?)", [.text(list.id.uuidString), .text("*.slack.com")])
+            }
+        }
+
+        let store = try Store(location: .file(url))
+        let migrated = try await store.loadSnapshot().blocklists
+        #expect(migrated.count == 2 && migrated.allSatisfy { $0.entries.map(\.value) == ["*.slack.com"] })
+        let legacy = try SQLiteDatabase(path: url.path)
+        try legacy.execute("PRAGMA foreign_keys = ON")
+        try legacy.run("DELETE FROM blocklist_entries WHERE list_id = ?", [.text(first.id.uuidString)])
+        for _ in 0..<2 {
+            try legacy.run("INSERT OR IGNORE INTO blocklist_entries (list_id, value) VALUES (?, ?)",
+                           [.text(first.id.uuidString), .text("slack.com")])
+        }
+        let updated = try await store.loadSnapshot().blocklists
+        #expect(updated[0].entries.map(\.value) == ["slack.com"])
+        #expect(updated[1].entries.map(\.value) == ["*.slack.com"])
+        try await store.deleteBlocklist(id: first.id)
+        #expect(try legacy.query("SELECT value FROM list_values", []) { $0.text(0) } == ["*.slack.com"])
+        #expect(try legacy.query("PRAGMA foreign_key_check", []) { $0.text(0) }.isEmpty)
+    }
+
+    @Test func batchFailureRollsBackAndReleasesItsStatement() throws {
+        let db = try SQLiteDatabase(path: ":memory:")
+        try db.execute("CREATE TABLE names (id TEXT PRIMARY KEY)")
+        #expect(throws: SQLiteError.self) {
+            try db.transaction {
+                try db.runMany("INSERT INTO names VALUES (?)", ["slack", "slack"]) { [.text($0)] }
+            }
+        }
+        try db.runMany("INSERT INTO names VALUES (?)", ["safari"]) { [.text($0)] }
+        #expect(try db.query("SELECT id FROM names", []) { $0.text(0) } == ["safari"])
+    }
+
     @Test func fileStoreUsesWALAndReopens() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("egron-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
