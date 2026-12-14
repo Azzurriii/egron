@@ -7,9 +7,13 @@ extension AppModel {
     public var encryptedDNSConfiguration: EncryptedDNSConfiguration? {
         let chosen = settings.encryptedDNS
         guard chosen.enabled, case .success(let upstream) = chosen.upstream() else { return nil }
+        return encryptedDNSConfiguration(upstream: upstream)
+    }
+
+    private func encryptedDNSConfiguration(upstream: DNSUpstream) -> EncryptedDNSConfiguration {
         let exceptions = Array((activeProfile?.dnsExceptions ?? []).map(DomainName.normalize).filter(DomainName.isValid)
             .prefix(EncryptedDNSConfiguration.maxExceptions))
-        return EncryptedDNSConfiguration(upstream: upstream, fallback: chosen.fallback, exceptions: exceptions,
+        return EncryptedDNSConfiguration(upstream: upstream, fallback: settings.encryptedDNS.fallback, exceptions: exceptions,
                                          networkDNSUntil: networkDNSUntil)
     }
 
@@ -48,7 +52,12 @@ extension AppModel {
     /// Sends the encrypted DNS configuration to the backend when it changed.
     func pushEncryptedDNS() {
         guard let backend else { return }
-        let config = encryptedDNSConfiguration
+        var config = encryptedDNSConfiguration
+        if config == nil, settings.encryptedDNS.enabled {
+            // Settings being edited keep the server in use: turning the proxy off would send lookups out unencrypted.
+            guard let inUse = pushedEncryptedDNS??.upstream else { return }
+            config = encryptedDNSConfiguration(upstream: inUse)
+        }
         guard pushedEncryptedDNS != .some(config) else { return }
         // A new server has not answered yet.
         if pushedEncryptedDNS??.upstream != config?.upstream { reportedEncryptedDNS = .starting }

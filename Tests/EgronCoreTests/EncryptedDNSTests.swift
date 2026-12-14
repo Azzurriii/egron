@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Testing
 @testable import EgronCore
 
@@ -226,6 +227,37 @@ import Testing
         #expect(DNSOverHTTPS.response(body, response(200, "text/html"), id: 1) == .failure(.badResponse))
         #expect(DNSOverHTTPS.response(Data([1, 2]), response(200, "application/dns-message"), id: 1) == .failure(.badResponse))
         #expect(DNSOverHTTPS.response(body, nil, id: 1) == .failure(.badResponse))
+    }
+
+    @Test func aServerThatStopsAnsweringIsNotWaitedForUntilItAnswersAgain() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        var outage = EncryptedDNSOutage()
+        #expect(!outage.isDown(at: now))
+        for error in [DNSUpstreamError.httpStatus(500), .badResponse, .stopped, .busy] { outage.record(.failure(error), at: now) }
+        #expect(!outage.isDown(at: now))
+        outage.record(.failure(.timedOut), at: now)
+        #expect(outage.isDown(at: now.addingTimeInterval(29)) && !outage.isDown(at: now.addingTimeInterval(31)))
+        let first = outage.startProbe(), second = outage.startProbe()
+        #expect(first && !second)
+        outage.endProbe(.failure(.unreachable("x")), at: now.addingTimeInterval(10))
+        #expect(outage.isDown(at: now.addingTimeInterval(35)))
+        let third = outage.startProbe()
+        #expect(third)
+        outage.endProbe(.success(Data()), at: now.addingTimeInterval(11))
+        #expect(!outage.isDown(at: now.addingTimeInterval(12)))
+    }
+
+    @Test func connectionErrorsReadPlainly() {
+        #expect(DNSUpstreamError(.posix(.ETIMEDOUT)) == .timedOut)
+        #expect(DNSUpstreamError(.posix(.ECONNREFUSED)).description == "The server refused the connection")
+        #expect(DNSUpstreamError(.posix(.EHOSTUNREACH)).description == "The server could not be reached")
+        #expect(DNSUpstreamError(.tls(errSSLBadCert)).description == "The server’s secure connection could not be verified")
+        for error in [NWError.posix(.ECONNRESET), .posix(.ENETDOWN), .dns(-65554), .posix(.EPERM)] {
+            #expect(!DNSUpstreamError(error).description.contains("NWError"))
+        }
+        #expect(DNSUpstreamError(URLError(.timedOut)) == .timedOut)
+        #expect(DNSUpstreamError(URLError(.serverCertificateUntrusted)) == DNSUpstreamError(.tls(errSSLBadCert)))
+        #expect(DNSUpstreamError(URLError(.cannotFindHost)).description == "The server could not be reached")
     }
 
     // MARK: - Evidence

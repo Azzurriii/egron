@@ -74,6 +74,22 @@ private func waitFor(_ count: Int, in backend: DNSRecordingBackend) async {
         #expect(backend.applied.last == .some(nil))
     }
 
+    @Test func incompleteSettingsKeepTheServerInUse() async throws {
+        let backend = DNSRecordingBackend()
+        let m = try model(backend)
+        m.updateSettings { $0.encryptedDNS.enabled = true }
+        await waitFor(1, in: backend)
+        m.updateSettings { $0.encryptedDNS.provider = .custom; $0.encryptedDNS.fallback = .useNetworkDNS }
+        #expect(m.encryptedDNSStatus == .unavailable(EncryptedDNSError.invalidAddresses.description))
+        await waitFor(2, in: backend)
+        #expect(backend.applied.count == 2)
+        #expect(backend.applied.last??.upstream?.host == "dns.quad9.net")
+        #expect(backend.applied.last??.fallback == .useNetworkDNS)
+        m.updateSettings { $0.encryptedDNS.enabled = false }
+        await waitFor(3, in: backend)
+        #expect(backend.applied.last == .some(nil))
+    }
+
     @Test func networkDNSIsTemporary() async throws {
         let backend = DNSRecordingBackend()
         let m = try model(backend)
