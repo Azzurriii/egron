@@ -194,7 +194,13 @@ public struct ConnectionQuery: Sendable, Equatable {
             return endpoint.transport.rawValue == folded || endpoint.transport.title.lowercased() == folded
         case .country:
             guard context.showLocations, let geo else { return false }
-            return geo.countryCode.lowercased() == folded || geo.country.lowercased().contains(folded)
+            // Two letters are a country code; anything longer starts the name or one of its words, so `de` and `den`
+            // do not also find Sweden.
+            if folded.count == 2 { return geo.countryCode.lowercased() == folded }
+            let name = geo.country.lowercased()
+            return name.indices.contains { i in
+                (i == name.startIndex || !name[name.index(before: i)].isLetter) && name[i...].hasPrefix(folded)
+            }
         case .city:
             guard context.showLocations, let geo else { return false }
             return geo.city.lowercased().contains(folded)
@@ -216,14 +222,14 @@ public struct ConnectionQuery: Sendable, Equatable {
         }
     }
 
-    /// Match at a label boundary, so `example.com` includes `chat.example.com` but not `notexample.com`.
-    /// A partial suffix such as `chat.example.c` also matches while the user is typing.
+    /// Match whole trailing labels, so `example.com` includes `chat.example.com` but not `notexample.com`,
+    /// `example.com.evil.net` or `example.company.io`. Only the last label may be partial, as `chat.example.c` while typing.
     private static func host(_ host: String, matches needle: String) -> Bool {
         guard !needle.isEmpty else { return false }
         let labels = host.split(separator: ".", omittingEmptySubsequences: false)
         for index in labels.indices {
             let suffix = labels[index...].joined(separator: ".")
-            if suffix.hasPrefix(needle) { return true }
+            if suffix.hasPrefix(needle), !suffix.dropFirst(needle.count).contains(".") { return true }
         }
         return false
     }
@@ -371,8 +377,15 @@ public struct ConnectionQuery: Sendable, Equatable {
 }
 
 extension Connection {
-    /// The flow was seen at some point inside `interval`: first seen before it ended and last seen after it began.
+    /// The flow was seen at some point inside `interval`.
+    ///
+    /// A single connection ran from first to last seen. Repeated connections are folded into one record that keeps
+    /// only the first opening and the latest one (from `establishedAt` to `lastSeen`), so the time between them does
+    /// not count. A blocked attempt keeps an earlier `establishedAt`, so it counts at `lastSeen` only.
     public func wasActive(in interval: ClosedRange<Date>) -> Bool {
-        firstSeen <= interval.upperBound && lastSeen >= interval.lowerBound
+        guard firstSeen <= interval.upperBound && lastSeen >= interval.lowerBound else { return false }
+        guard connectionCount > 1 else { return true }
+        let latestOpening = state == .blocked ? lastSeen : (establishedAt ?? lastSeen)
+        return interval.contains(firstSeen) || latestOpening <= interval.upperBound
     }
 }

@@ -59,6 +59,9 @@ import Testing
         #expect(matches("host:chat.example.com", c))
         #expect(matches("host:chat.example.c", c))
         #expect(!matches("host:example.com", connection(host: "notexample.com")))
+        #expect(!matches("host:example.com", connection(host: "example.com.evil.net")))
+        #expect(!matches("host:example.com", connection(host: "example.company.io")))
+        #expect(matches("-host:example.com", connection(host: "example.com.evil.net")))
         #expect(matches("ip:203.0.113.24", c))
         #expect(matches("ip:203.0.113.0/24", c))
         #expect(!matches("ip:198.51.100.0/24", c))
@@ -68,7 +71,13 @@ import Testing
         #expect(matches("proto:TCP", c))
         #expect(matches("country:DE", c))
         #expect(matches("country:germany", c))
+        #expect(matches("country:ger", c))
         #expect(matches("city:frankfurt", c))
+        let sweden = connection(country: "Sweden", countryCode: "SE", city: "Stockholm")
+        #expect(!matches("country:DE", sweden) && !matches("country:den", sweden) && matches("-country:DE", sweden))
+        let us = connection(country: "United States", countryCode: "US", city: "Ashburn")
+        #expect(matches("country:US", us) && matches("country:states", us) && matches("country:\"united states\"", us))
+        #expect(!matches("country:US", connection(country: "Russia", countryCode: "RU", city: "Moscow")))
         #expect(matches("verdict:allow", c))
         #expect(matches("dir:out", c))
         #expect(matches("dir:outgoing", c))
@@ -207,6 +216,23 @@ import Testing
         #expect(c.wasActive(in: start.addingTimeInterval(10) ... start.addingTimeInterval(20)))
         #expect(!c.wasActive(in: start.addingTimeInterval(61) ... start.addingTimeInterval(300)))
         #expect(!c.wasActive(in: start.addingTimeInterval(-300) ... start.addingTimeInterval(-1)))
+
+        // Seen at the start and again eight hours later: folded, so nothing is known in between.
+        var folded = connection()
+        folded.connectionCount = 2
+        folded.firstSeen = start
+        folded.establishedAt = start.addingTimeInterval(28_800)
+        folded.lastSeen = start.addingTimeInterval(28_860)
+        #expect(!folded.wasActive(in: start.addingTimeInterval(10_800) ... start.addingTimeInterval(11_100)))
+        #expect(folded.wasActive(in: start.addingTimeInterval(-60) ... start.addingTimeInterval(60)))
+        #expect(folded.wasActive(in: start.addingTimeInterval(28_820) ... start.addingTimeInterval(28_900)))
+        #expect(folded.wasActive(in: start.addingTimeInterval(28_700) ... start.addingTimeInterval(28_830)))
+
+        // A blocked attempt at the end does not stretch an earlier opening across the gap.
+        folded.state = .blocked
+        folded.establishedAt = start.addingTimeInterval(60)
+        #expect(!folded.wasActive(in: start.addingTimeInterval(10_800) ... start.addingTimeInterval(11_100)))
+        #expect(folded.wasActive(in: start.addingTimeInterval(28_800) ... start.addingTimeInterval(28_900)))
     }
 
     @Test func emptySearchMatchesEverything() {
