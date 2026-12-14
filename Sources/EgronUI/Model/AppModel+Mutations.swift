@@ -553,10 +553,11 @@ extension AppModel {
 
     func rememberRoute() { UserDefaults.standard.set(route.rawValue, forKey: AppModel.lastRouteKey) }
 
-    /// Opens the main window if closed. Going to the Network Monitor with a search term also resets its filters.
+    /// Opens the main window if closed. Going to the Network Monitor with a search term also resets its filters and
+    /// the time selection, so what was searched for is listed.
     public func navigate(to route: Route, search: String = "") {
         if self.route != route || !search.isEmpty { searchText = search }
-        if route == .networkMonitor && !search.isEmpty { monitorFilter = MonitorFilter() }
+        if route == .networkMonitor && !search.isEmpty { monitorFilter = MonitorFilter(); timeSelection = nil }
         self.route = route
         rememberRoute()
         windowOpener?()
@@ -570,6 +571,7 @@ extension AppModel {
     public func showDeniedInMonitor() {
         monitorFilter = MonitorFilter()
         monitorFilter.decision = .denied
+        timeSelection = nil
         if !connectionsInRange(monitorRange).contains(where: \.isDenied), let denied = connections.first(where: \.isDenied),
            let wider = TrafficRange.monitorRanges.first(where: { $0.duration >= Date().timeIntervalSince(denied.lastSeen) }) {
             monitorRange = wider

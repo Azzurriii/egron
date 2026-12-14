@@ -17,6 +17,9 @@ struct NetworkMonitorScreen: View {
         .navigationTitle(Route.networkMonitor.title)
         .navigationSubtitle(model.monitorSummary)
         .toolbar {
+            if model.timeSelection != nil {
+                ToolbarItem(placement: .primaryAction) { TimeSelectionButton() }
+            }
             ToolbarItem(placement: .primaryAction) { MonitorGroupingPicker() }
             ToolbarItem(placement: .primaryAction) { MonitorFiltersMenu() }
             ToolbarItem(placement: .primaryAction) { MonitorModeMenu() }

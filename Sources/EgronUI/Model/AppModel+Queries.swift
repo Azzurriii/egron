@@ -6,7 +6,69 @@ extension AppModel {
 
     public func connectionsInRange(_ range: TrafficRange, applySearch: Bool = false, now: Date = Date()) -> [Connection] {
         let base = connectionsSince(now.addingTimeInterval(-range.duration))
-        return applySearch ? base.filter(matchesSearch) : Array(base)
+        guard applySearch else { return Array(base) }
+        let query = currentConnectionQuery()
+        guard !query.isEmpty else { return Array(base) }
+        let context = searchContext(for: query)
+        return base.filter { query.matches($0, in: context) }
+    }
+
+    /// The connections active at some point in `interval`, newest activity first.
+    public func connections(activeIn interval: ClosedRange<Date>) -> [Connection] {
+        connectionsSince(interval.lowerBound).filter { $0.wasActive(in: interval) }
+    }
+
+    /// Selects a span from a traffic chart, widening the monitor's range first so its chart shows the span.
+    public func selectTime(_ interval: ClosedRange<Date>, now: Date = Date()) {
+        let age = now.timeIntervalSince(interval.lowerBound)
+        if age > monitorRange.duration {
+            monitorRange = TrafficRange.monitorRanges.first { $0.duration >= age } ?? .m12
+        }
+        timeSelection = interval
+    }
+
+    /// What the connection search looks at besides the connection, as the settings and visible columns say.
+    /// Rule and blocklist names are looked up only when the query asks for them.
+    func searchContext(for query: ConnectionQuery) -> ConnectionQuery.Context {
+        var context = ConnectionQuery.Context(showLocations: settings.showLocations,
+                                              searchesInterface: monitorColumns[visibility: "interface"] == .visible)
+        if query.needsNames {
+            context.ruleNames = Dictionary(rules.map { ($0.id, ruleTitle($0)) }, uniquingKeysWith: { a, _ in a })
+            context.listNames = Dictionary(blocklists.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        }
+        return context
+    }
+
+    /// Suggestions for the word being typed in the Network Monitor search field, from what is recorded.
+    public func searchCompletions(for text: String) -> [ConnectionQuery.Completion] {
+        ConnectionQuery.completions(for: text) { field in
+            // The most recent flows are enough to suggest from, and keep typing quick over long ranges.
+            let list = (timeSelection.map { connections(activeIn: $0)[...] }
+                ?? connectionsSince(Date().addingTimeInterval(-monitorRange.duration))).prefix(5_000)
+            let locations = settings.showLocations
+            switch field {
+            case .app: return list.map(\.app.name)
+            case .host: return list.compactMap(\.endpoint.host)
+            case .ip: return list.map(\.endpoint.ip)
+            case .port: return list.map { String($0.endpoint.port) }
+            case .proto: return TransportProtocol.allCases.map(\.rawValue)
+            case .country: return locations ? list.compactMap { $0.endpoint.geo.flatMap { $0.isLocal ? nil : $0.country } } : []
+            case .city: return locations ? list.compactMap { $0.endpoint.geo.flatMap { $0.isLocal ? nil : $0.city } } : []
+            case .verdict: return [RuleAction.allow.rawValue, RuleAction.deny.rawValue]
+            case .rule: return rules.map(ruleTitle)
+            case .list: return blocklists.map(\.name)
+            case .dir: return ["in", "out"]
+            }
+        }
+    }
+
+    /// The parser runs only when the trimmed search text changes, not once per connection.
+    func currentConnectionQuery() -> ConnectionQuery {
+        let text = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let cached = connectionQueryCache, cached.text == text { return cached.query }
+        let query = ConnectionQuery.parse(text)
+        connectionQueryCache = (text, query)
+        return query
     }
 
     public func connectionsSince(_ date: Date) -> ArraySlice<Connection> {
@@ -22,13 +84,8 @@ extension AppModel {
     public var filteredConnections: [Connection] { connectionsInRange(monitorRange, applySearch: true) }
 
     public func matchesSearch(_ c: Connection) -> Bool {
-        let q = searchText.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return true }
-        var hay = [c.app.name, c.endpoint.host ?? "", c.endpoint.ip, String(c.endpoint.port), c.endpoint.transport.title,
-                   PortServices.name(for: c.endpoint.port) ?? ""]
-        if settings.showLocations { hay += [c.endpoint.geo?.city ?? "", c.endpoint.geo?.country ?? "", c.endpoint.geo?.countryCode ?? ""] }
-        if monitorColumns[visibility: "interface"] == .visible { hay += [c.interface.name, c.interface.displayName] }
-        return hay.contains { $0.lowercased().contains(q) }
+        let query = currentConnectionQuery()
+        return query.matches(c, in: searchContext(for: query))
     }
 
     public func connectionGroups(by grouping: ConnectionGrouping, range: TrafficRange? = nil, applySearch: Bool = true) -> [ConnectionGroup] {
@@ -73,9 +130,10 @@ extension AppModel {
     }
 
     public var monitorSummary: String {
-        let list = connectionsSince(Date().addingTimeInterval(-monitorRange.duration))
+        let list = timeSelection.map { connections(activeIn: $0)[...] } ?? connectionsSince(Date().addingTimeInterval(-monitorRange.duration))
         let apps = Set(list.map(\.app.id)).count
-        return "\(apps) \(apps == 1 ? "app" : "apps"), \(list.count) \(list.count == 1 ? "connection" : "connections"), \(monitorRange.title.lowercased())"
+        let span = timeSelection.map { TimeSelection.text($0) } ?? monitorRange.title.lowercased()
+        return "\(apps) \(apps == 1 ? "app" : "apps"), \(list.count) \(list.count == 1 ? "connection" : "connections"), \(span)"
     }
 
     // MARK: - Rules
@@ -229,10 +287,6 @@ extension AppModel {
         return acc.values.sorted { $0.connections > $1.connections }
     }
 
-    public func connections(inCountry code: String, range: TrafficRange = .h24, appID: String? = nil) -> [Connection] {
-        connectionsInRange(range).filter { $0.endpoint.geo?.countryCode == code && (appID == nil || $0.app.id == appID) }
-            .sorted { $0.connectionCount > $1.connectionCount }
-    }
 
     // MARK: - Traffic
 

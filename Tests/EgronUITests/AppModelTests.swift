@@ -80,6 +80,107 @@ struct NoLoginItem: LoginItemControlling {
         #expect(m.filteredConnections.isEmpty)
     }
 
+    @Test func structuredSearchFiltersConnections() {
+        let m = T.model()
+        m.monitorRange = .h24
+
+        func hosts(_ query: String) -> Set<String> {
+            m.searchText = query
+            return Set(m.filteredConnections.compactMap(\.endpoint.host))
+        }
+
+        #expect(hosts("app:Slack country:US") == ["wss.chat.example", "files.chat.example"])
+        #expect(hosts("host:wss.chat.example") == ["wss.chat.example"])
+        #expect(hosts("ip:203.0.113.0/24") == ["wss.chat.example", "files.chat.example", "www.site.example", "ads.tracker.example"])
+        #expect(hosts("port:443 proto:tcp") == ["wss.chat.example", "files.chat.example", "www.site.example", "ads.tracker.example"])
+        #expect(hosts("country:Germany city:\"Frankfurt\"") == ["www.site.example"])
+        #expect(hosts("verdict:deny city:Dublin") == ["ads.tracker.example"])
+        #expect(hosts("-app:Browser") == ["wss.chat.example", "files.chat.example"])
+        #expect(hosts("app:Browser -verdict:deny") == ["www.site.example"])
+        #expect(hosts("dir:out").count == 4)
+        #expect(hosts("dir:in").isEmpty)
+        #expect(hosts("unknown:frankfurt").isEmpty)
+    }
+
+    @Test func monitorViewModelUsesStructuredSearch() {
+        let m = T.model()
+        m.monitorRange = .h24
+        m.searchText = "app:Browser -verdict:deny"
+        let vm = MonitorViewModel()
+        vm.start(model: m)
+        defer { vm.stop() }
+
+        #expect(vm.groups.count == 1)
+        #expect(vm.groups[0].title == "Browser")
+        #expect(vm.groups[0].servers.map(\.title) == ["www.site.example"])
+
+        m.searchText = "app:Slack host:files.chat.example"
+        vm.refresh()
+        #expect(vm.groups.count == 1)
+        #expect(vm.groups[0].title == "Slack")
+        #expect(vm.groups[0].servers.map(\.title) == ["files.chat.example"])
+    }
+
+    @Test func ruleSearchUsesTheDecidingRuleName() {
+        let m = T.model()
+        m.monitorRange = .h24
+        let group = m.defaultGroup!
+        let rule = m.addRule(Rule(name: "No Trackers", action: .deny, condition: RuleCondition(server: .domain("tracker.example")), groupID: group.id))!
+        var c = T.flow(T.browser, host: "cdn.tracker.example", ip: "203.0.113.9", action: .deny)
+        c.verdict = Verdict(action: .deny, source: .rule(rule.id), reason: "test")
+        m.handle(.opened(c))
+        m.refreshConnections()
+
+        m.searchText = "rule:trackers"
+        #expect(m.filteredConnections.compactMap(\.endpoint.host) == ["cdn.tracker.example"])
+        m.searchText = "-rule:trackers verdict:deny"
+        #expect(m.filteredConnections.compactMap(\.endpoint.host) == ["ads.tracker.example"])
+        #expect(m.searchCompletions(for: "rule:no").map(\.label) == ["rule:\"No Trackers\""])
+        #expect(m.searchCompletions(for: "app:sl").map(\.text) == ["app:Slack "])
+    }
+
+    @Test func timeSelectionListsConnectionsActiveInIt() {
+        let m = AppModel.preview
+        m.handle(.opened(T.flow(T.slack, host: "recent.example", ip: "203.0.113.1", ago: 60)))
+        m.handle(.opened(T.flow(T.browser, host: "older.example", ip: "203.0.113.2", ago: 1_800)))
+        m.refreshConnections()
+        m.monitorRange = .m5
+        let now = Date()
+        let vm = MonitorViewModel()
+        vm.start(model: m)
+        defer { vm.stop() }
+        #expect(vm.groups.flatMap(\.servers).map(\.title) == ["recent.example"])
+
+        // A span 40 to 20 minutes ago widens the monitor's range so its chart shows it, and replaces the trailing window.
+        m.selectTime(now.addingTimeInterval(-2_400) ... now.addingTimeInterval(-1_200), now: now)
+        #expect(m.monitorRange == .h1 && m.timeSelection != nil)
+        vm.refresh()
+        #expect(vm.groups.flatMap(\.servers).map(\.title) == ["older.example"])
+        #expect(m.connections(activeIn: m.timeSelection!).compactMap(\.endpoint.host) == ["older.example"])
+
+        m.selectTime(now.addingTimeInterval(-1_000) ... now.addingTimeInterval(-900), now: now)
+        vm.refresh()
+        #expect(vm.emptyReason == .noneInSelection)
+
+        #expect(m.monitorSummary == "0 apps, 0 connections, \(TimeSelection.text(m.timeSelection!))")
+
+        // Being sent to a connection clears a selection that could hide it.
+        m.showInMonitor(m.connections[0])
+        #expect(m.timeSelection == nil)
+        m.selectTime(now.addingTimeInterval(-1_000) ... now.addingTimeInterval(-900), now: now)
+        m.showDeniedInMonitor()
+        #expect(m.timeSelection == nil)
+
+        // Changing the range clears the selection.
+        m.selectTime(now.addingTimeInterval(-1_000) ... now.addingTimeInterval(-900), now: now)
+        m.monitorRange = .h24
+        #expect(m.timeSelection == nil)
+        m.searchText = ""
+        m.monitorFilter = MonitorFilter()
+        vm.refresh()
+        #expect(vm.groups.flatMap(\.servers).count == 2)
+    }
+
     @Test func searchMatchesInterfaceOnlyWhileItsColumnIsShown() {
         let m = T.model()
         m.monitorRange = .h24

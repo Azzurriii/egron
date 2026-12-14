@@ -24,7 +24,7 @@ struct MonitorTrafficStrip: View {
                     .accessibilityLabel("Time range")
                 }
                 if hasTraffic {
-                    TrafficSparkline(samples: samples, height: 64)
+                    TrafficSparkline(samples: samples, height: 64, selection: model.timeSelection) { model.selectTime($0) }
                 } else {
                     Text("No traffic recorded in this range")
                         .font(.caption).foregroundStyle(.secondary)

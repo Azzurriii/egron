@@ -69,7 +69,19 @@ struct RouteSearch: ViewModifier {
 
     func body(content: Content) -> some View {
         @Bindable var model = model
-        if let prompt = route.searchPrompt {
+        if route == .networkMonitor, let prompt = route.searchPrompt {
+            content
+                .searchable(text: connectionText, tokens: connectionTokens, prompt: prompt) { token in
+                    Text(token.term.text)
+                }
+                .searchSuggestions {
+                    ForEach(model.searchCompletions(for: connectionText.wrappedValue)) { completion in
+                        Text(completion.label).searchCompletion(completion.text)
+                    }
+                }
+                .searchFocused($focused)
+                .onChange(of: model.searchFocusToken) { focused = true }
+        } else if let prompt = route.searchPrompt {
             content
                 .searchable(text: $model.searchText, prompt: prompt)
                 .searchFocused($focused)
@@ -78,6 +90,23 @@ struct RouteSearch: ViewModifier {
             content
         }
     }
+
+    /// The Network Monitor's field shows finished field terms such as `app:Slack` as tokens. `searchText` keeps the
+    /// whole query, so everything that sets it (Show Related, navigation, clearing) works unchanged.
+    private var connectionTokens: Binding<[SearchToken]> {
+        Binding(get: { ConnectionQuery.split(model.searchText).tokens.enumerated().map { SearchToken(id: $0.offset, term: $0.element) } },
+                set: { model.searchText = ConnectionQuery.join(tokens: $0.map(\.term), rest: ConnectionQuery.split(model.searchText).rest) })
+    }
+
+    private var connectionText: Binding<String> {
+        Binding(get: { ConnectionQuery.split(model.searchText).rest },
+                set: { model.searchText = ConnectionQuery.join(tokens: ConnectionQuery.split(model.searchText).tokens, rest: $0) })
+    }
+}
+
+struct SearchToken: Identifiable, Hashable {
+    let id: Int
+    let term: ConnectionQuery.Term
 }
 
 #Preview("Root") {

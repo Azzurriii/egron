@@ -230,6 +230,14 @@ private struct MonitorEmptyView: View {
                     Button("Show \(wider.title)") { model.monitorRange = wider }
                 }
             }
+        case .noneInSelection:
+            ContentUnavailableView {
+                Label("No Connections in This Time", systemImage: "clock.arrow.circlepath")
+            } description: {
+                Text("Nothing was active in the selected time.")
+            } actions: {
+                Button("Clear Selection") { model.timeSelection = nil }
+            }
         case .noSearchResults(let term):
             ContentUnavailableView.search(text: term)
         case .filtered:

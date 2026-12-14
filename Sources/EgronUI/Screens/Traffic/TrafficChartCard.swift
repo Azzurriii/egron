@@ -6,7 +6,11 @@ import EgronCore
 struct TrafficChartCard: View {
     let data: TrafficChartData
     let title: String
+    var selection: ClosedRange<Date>?
+    /// Called with the span dragged across the chart, rounded out to whole bars.
+    var onSelect: ((ClosedRange<Date>) -> Void)?
     @State private var hoverDate: Date?
+    @State private var draft: ClosedRange<Date>?
 
     private static let received = "Received"
     private static let sent = "Sent"
@@ -32,13 +36,28 @@ struct TrafficChartCard: View {
                 }
             }
         } content: {
-            chart.frame(height: 260)
+            if let onSelect {
+                chart.modifier(ChartRangeSelection(draft: $draft, selection: selection) { onSelect(snapped($0)) })
+                    .frame(height: 260)
+            } else {
+                chart.frame(height: 260)
+            }
         }
+    }
+
+    private func snapped(_ range: ClosedRange<Date>) -> ClosedRange<Date> {
+        let lower = data.bucket(at: range.lowerBound)?.start ?? range.lowerBound
+        let upper = data.bucket(at: range.upperBound)?.end ?? range.upperBound
+        return lower ... max(lower, upper)
     }
 
     private var chart: some View {
         let axis = data.axis
         return Chart {
+            if let span = TimeSelection.clamped(draft ?? selection, to: data.domain) {
+                RectangleMark(xStart: .value("Start", span.lowerBound), xEnd: .value("End", span.upperBound))
+                    .foregroundStyle(Color.accentColor.opacity(0.14))
+            }
             if let s = selected {
                 RectangleMark(xStart: .value("Start", s.start), xEnd: .value("End", s.end))
                     .foregroundStyle(Color.primary.opacity(0.07))
