@@ -42,8 +42,9 @@ extension AppModel {
     /// Suggestions for the word being typed in the Network Monitor search field, from what is recorded.
     public func searchCompletions(for text: String) -> [ConnectionQuery.Completion] {
         ConnectionQuery.completions(for: text) { field in
-            let list = timeSelection.map { connections(activeIn: $0)[...] }
-                ?? connectionsSince(Date().addingTimeInterval(-monitorRange.duration))
+            // The most recent flows are enough to suggest from, and keep typing quick over long ranges.
+            let list = (timeSelection.map { connections(activeIn: $0)[...] }
+                ?? connectionsSince(Date().addingTimeInterval(-monitorRange.duration))).prefix(5_000)
             let locations = settings.showLocations
             switch field {
             case .app: return list.map(\.app.name)
@@ -129,9 +130,10 @@ extension AppModel {
     }
 
     public var monitorSummary: String {
-        let list = connectionsSince(Date().addingTimeInterval(-monitorRange.duration))
+        let list = timeSelection.map { connections(activeIn: $0)[...] } ?? connectionsSince(Date().addingTimeInterval(-monitorRange.duration))
         let apps = Set(list.map(\.app.id)).count
-        return "\(apps) \(apps == 1 ? "app" : "apps"), \(list.count) \(list.count == 1 ? "connection" : "connections"), \(monitorRange.title.lowercased())"
+        let span = timeSelection.map { TimeSelection.text($0) } ?? monitorRange.title.lowercased()
+        return "\(apps) \(apps == 1 ? "app" : "apps"), \(list.count) \(list.count == 1 ? "connection" : "connections"), \(span)"
     }
 
     // MARK: - Rules
@@ -285,10 +287,6 @@ extension AppModel {
         return acc.values.sorted { $0.connections > $1.connections }
     }
 
-    public func connections(inCountry code: String, range: TrafficRange = .h24, appID: String? = nil) -> [Connection] {
-        connectionsInRange(range).filter { $0.endpoint.geo?.countryCode == code && (appID == nil || $0.app.id == appID) }
-            .sorted { $0.connectionCount > $1.connectionCount }
-    }
 
     // MARK: - Traffic
 

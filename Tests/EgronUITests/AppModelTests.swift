@@ -162,9 +162,21 @@ struct NoLoginItem: LoginItemControlling {
         vm.refresh()
         #expect(vm.emptyReason == .noneInSelection)
 
+        #expect(m.monitorSummary == "0 apps, 0 connections, \(TimeSelection.text(m.timeSelection!))")
+
+        // Being sent to a connection clears a selection that could hide it.
+        m.showInMonitor(m.connections[0])
+        #expect(m.timeSelection == nil)
+        m.selectTime(now.addingTimeInterval(-1_000) ... now.addingTimeInterval(-900), now: now)
+        m.showDeniedInMonitor()
+        #expect(m.timeSelection == nil)
+
         // Changing the range clears the selection.
+        m.selectTime(now.addingTimeInterval(-1_000) ... now.addingTimeInterval(-900), now: now)
         m.monitorRange = .h24
         #expect(m.timeSelection == nil)
+        m.searchText = ""
+        m.monitorFilter = MonitorFilter()
         vm.refresh()
         #expect(vm.groups.flatMap(\.servers).count == 2)
     }

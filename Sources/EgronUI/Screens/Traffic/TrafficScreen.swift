@@ -27,6 +27,7 @@ struct TrafficScreen: View {
             .navigationTitle(Route.traffic.title)
             .navigationSubtitle("\(range.title), \(appName ?? "all apps")")
             .toolbar { toolbar }
+            .onChange(of: range) { model.timeSelection = nil }
             .confirmationDialog("Clear traffic history?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Clear History", role: .destructive) { model.clearHistory() }
                 Button("Cancel", role: .cancel) {}

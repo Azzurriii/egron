@@ -33,6 +33,7 @@ struct MapScreen: View {
                     .inspectorColumnWidth(min: 280, ideal: 300, max: 420)
             }
             .onAppear { model.loadDetailedWorldMap() }
+            .onChange(of: range) { model.timeSelection = nil }
             .focusedSceneValue(\.mapConnectionsPanel, $showConnections)
     }
 
