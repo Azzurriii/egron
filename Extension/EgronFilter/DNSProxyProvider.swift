@@ -10,7 +10,9 @@ import os
 /// `DNSRelay` answers each one: through the encrypted DNS server, or the network's server for exceptions.
 /// - Without a configuration from the app every lookup fails, so nothing goes out unencrypted by mistake.
 /// - When the encrypted server cannot be reached the lookup fails, or goes to the network's DNS if the user chose that.
-/// - Lookups of this process (relayed to the network's DNS server) are refused, so they can never loop back.
+/// - Lookups of this process (relayed to the network's DNS server) are refused, so they can never loop back. The
+///   encrypted DNS clients never send one: DNS over TLS and QUIC connect to the server's addresses, and DNS over
+///   HTTPS looks the server's name up through the server itself (`DoHClient`).
 final class DNSProxyProvider: NEDNSProxyProvider, @unchecked Sendable {
     private let log = Logger(subsystem: FilterIPC.extensionBundleID, category: "dns-proxy")
     private let identities = AppIdentityResolver()

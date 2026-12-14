@@ -4,8 +4,9 @@ import EgronCore
 import os
 
 /// Answers the lookups the DNS proxy receives: through the encrypted DNS server, the network's DNS server for
-/// exceptions, or itself for the encrypted server's own name. Every answer it relays is recorded in
-/// `SharedHostNames`, so the filter keeps its host name evidence while lookups are encrypted.
+/// exceptions, or itself for the encrypted server's own name (asked by other apps; the clients here never look it
+/// up). Every answer it relays is recorded in `SharedHostNames`, so the filter keeps its host name evidence while
+/// lookups are encrypted.
 final class DNSRelay: @unchecked Sendable {
     static let shared = DNSRelay()
 
@@ -15,6 +16,7 @@ final class DNSRelay: @unchecked Sendable {
     private var configuration: EncryptedDNSConfiguration?
     private var client: EncryptedDNSClient?
     private var lastStatus: EncryptedDNSStatus?
+    private var outage = EncryptedDNSOutage()
     static let timeout: TimeInterval = 5
 
     private init() {
@@ -31,6 +33,7 @@ final class DNSRelay: @unchecked Sendable {
             }
             // The app may have shown "Waiting for the first lookup" since: report the next result again.
             lastStatus = nil
+            outage = EncryptedDNSOutage()
             configuration = new
         }
         Self.saveConfiguration(new)
@@ -92,8 +95,28 @@ final class DNSRelay: @unchecked Sendable {
         case .network:
             forwardToNetwork(query, question, source, reply: reply)
         case .encrypted(let upstream):
-            encryptedClient(for: upstream).send(query) { [weak self] result in
+            let client = encryptedClient(for: upstream)
+            if configuration.fallback == .useNetworkDNS {
+                // A server known to be down is not waited for. One lookup at a time still goes to it, to notice
+                // when it is back.
+                let probe = lock.withLock { () -> Bool? in outage.isDown(at: now) ? outage.startProbe() : nil }
+                if let probe {
+                    forwardToNetwork(query, question, source, reply: reply)
+                    guard probe else { return }
+                    client.send(query) { [weak self] result in
+                        guard let self else { return }
+                        self.lock.withLock { self.outage.endProbe(result, at: Date()) }
+                        if case .success(let response) = result {
+                            self.report(.encrypted)
+                            self.record(response, for: question, scope: DNSEvidence.scope(fromEncryptedServer: true, app: source.app))
+                        }
+                    }
+                    return
+                }
+            }
+            client.send(query) { [weak self] result in
                 guard let self else { reply(nil); return }
+                self.lock.withLock { self.outage.record(result, at: Date()) }
                 switch result {
                 case .success(let response):
                     self.report(.encrypted)
@@ -101,7 +124,8 @@ final class DNSRelay: @unchecked Sendable {
                     reply(response)
                 case .failure(let error):
                     self.log.error("encrypted DNS failed: \(error.description, privacy: .public)")
-                    self.report(.failing(error.description))
+                    // A client closed for a new configuration says nothing about the server.
+                    if error != .stopped { self.report(.failing(error.description)) }
                     if configuration.fallback == .useNetworkDNS {
                         self.forwardToNetwork(query, question, source, reply: reply)
                     } else {
@@ -153,8 +177,10 @@ protocol EncryptedDNSClient: AnyObject, Sendable {
     func close()
 }
 
-/// DNS over HTTPS through URLSession (HTTP/2, connection reuse). The server's name is looked up by the system,
-/// which sends the lookup to the proxy; the proxy answers it from the configured addresses.
+/// DNS over HTTPS through URLSession (HTTP/2 and HTTP/3, connection reuse). URLSession looks up the server's name
+/// itself, and the proxy refuses lookups of this process, so that lookup would go out unencrypted to the network's
+/// DNS server. Instead the process's name resolution is pinned to the server: lookups go to it over DNS over HTTPS,
+/// bootstrapped from its configured addresses, and fail when it cannot be reached.
 final class DoHClient: EncryptedDNSClient, @unchecked Sendable {
     let upstream: DNSUpstream
     private let session: URLSession
@@ -163,6 +189,11 @@ final class DoHClient: EncryptedDNSClient, @unchecked Sendable {
 
     init(_ upstream: DNSUpstream) {
         self.upstream = upstream
+        if let url = upstream.url {
+            let servers = upstream.addresses.map { NWEndpoint.hostPort(host: NWEndpoint.Host($0), port: 443) }
+            NWParameters.PrivacyContext.default.requireEncryptedNameResolution(true, fallbackResolver: .https(url, serverAddresses: servers))
+            NWParameters.PrivacyContext.default.flushCache()
+        }
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = DNSRelay.timeout
         config.timeoutIntervalForResource = DNSRelay.timeout
@@ -179,21 +210,25 @@ final class DoHClient: EncryptedDNSClient, @unchecked Sendable {
         let task = lock.withLock { () -> URLSessionDataTask? in
             guard !closed else { return nil }
             return session.dataTask(with: DNSOverHTTPS.request(query, to: url, timeout: DNSRelay.timeout)) { body, response, error in
-                if let error = error as? URLError {
-                    completion(.failure(error.code == .timedOut ? .timedOut : .unreachable(error.localizedDescription)))
+                if let error {
+                    completion(.failure((error as? URLError).map { DNSUpstreamError($0) } ?? .unreachable("The server could not be reached")))
                     return
                 }
                 completion(DNSOverHTTPS.response(body ?? Data(), response, id: id))
             }
         }
-        guard let task else { completion(.failure(.unreachable("Stopped"))); return }
+        guard let task else { completion(.failure(.stopped)); return }
         task.resume()
     }
 
+    /// `DNSRelay` closes a client before it makes the next one, so the next DNS over HTTPS client pins its own server.
     func close() {
         lock.withLock {
+            guard !closed else { return }
             closed = true
             session.invalidateAndCancel()
+            NWParameters.PrivacyContext.default.requireEncryptedNameResolution(false, fallbackResolver: nil)
+            NWParameters.PrivacyContext.default.flushCache()
         }
     }
 }
@@ -225,8 +260,8 @@ final class DoTClient: EncryptedDNSClient, @unchecked Sendable {
 
     func send(_ query: Data, completion: @escaping @Sendable (Result<Data, DNSUpstreamError>) -> Void) {
         queue.async { [self] in
-            guard !closed, let originalID = DNSWire.id(of: query) else { completion(.failure(.unreachable("Stopped"))); return }
-            guard pending.count < 1_000 else { completion(.failure(.unreachable("Too many lookups waiting"))); return }
+            guard !closed, let originalID = DNSWire.id(of: query) else { completion(.failure(.stopped)); return }
+            guard pending.count < 1_000 else { completion(.failure(.busy)); return }
             var free = nextID
             while pending[free] != nil { free &+= 1 }
             nextID = free &+ 1
@@ -237,7 +272,7 @@ final class DoTClient: EncryptedDNSClient, @unchecked Sendable {
             let connection = connection ?? connect()
             connection.send(content: DNSWire.framed(DNSWire.withID(id, query)), completion: .contentProcessed { [weak self] error in
                 guard let error, let self else { return }
-                self.queue.async { self.fail(connection, .unreachable(error.localizedDescription)) }
+                self.queue.async { self.fail(connection, DNSUpstreamError(error)) }
             })
             queue.asyncAfter(deadline: .now() + DNSRelay.timeout) { [weak self] in
                 guard let self, self.pending[id]?.sequence == token else { return }
@@ -251,7 +286,7 @@ final class DoTClient: EncryptedDNSClient, @unchecked Sendable {
             closed = true
             connection?.cancel()
             connection = nil
-            failAll(.unreachable("Stopped"))
+            failAll(.stopped)
         }
     }
 
@@ -274,7 +309,7 @@ final class DoTClient: EncryptedDNSClient, @unchecked Sendable {
             case .ready:
                 if c === self.connection { self.ready = true }
             case .failed(let error), .waiting(let error):
-                self.fail(c, .unreachable(error.localizedDescription))
+                self.fail(c, DNSUpstreamError(error))
             case .cancelled:
                 self.fail(c, .unreachable("The connection closed"))
             default:
@@ -297,7 +332,7 @@ final class DoTClient: EncryptedDNSClient, @unchecked Sendable {
             }
             if complete || error != nil {
                 // The server closes idle connections; the next lookup opens a new one.
-                self.fail(c, .unreachable(error?.localizedDescription ?? "The server closed the connection"))
+                self.fail(c, error.map { DNSUpstreamError($0) } ?? .unreachable("The server closed the connection"))
             } else {
                 self.receive(on: c)
             }
@@ -348,8 +383,8 @@ final class DoQClient: EncryptedDNSClient, @unchecked Sendable {
 
     func send(_ query: Data, completion: @escaping @Sendable (Result<Data, DNSUpstreamError>) -> Void) {
         queue.async { [self] in
-            guard !closed, let originalID = DNSWire.id(of: query) else { completion(.failure(.unreachable("Stopped"))); return }
-            guard lookups.count < 1_000 else { completion(.failure(.unreachable("Too many lookups waiting"))); return }
+            guard !closed, let originalID = DNSWire.id(of: query) else { completion(.failure(.stopped)); return }
+            guard lookups.count < 1_000 else { completion(.failure(.busy)); return }
             sequence += 1
             let token = sequence
             lookups[token] = Lookup(originalID: originalID, query: DNSWire.withID(0, query), completion: completion)
@@ -373,7 +408,7 @@ final class DoQClient: EncryptedDNSClient, @unchecked Sendable {
             group?.stateUpdateHandler = nil
             group?.cancel()
             group = nil
-            failAll(.unreachable("Stopped"))
+            failAll(.stopped)
         }
     }
 
@@ -394,7 +429,7 @@ final class DoQClient: EncryptedDNSClient, @unchecked Sendable {
                 self.ready = true
                 for (token, lookup) in self.lookups where lookup.stream == nil { self.open(token, on: g) }
             case .failed(let error):
-                self.fail(g, .unreachable(error.localizedDescription))
+                self.fail(g, DNSUpstreamError(error))
             case .cancelled:
                 self.fail(g, .unreachable("The connection closed"))
             default:
@@ -417,11 +452,11 @@ final class DoQClient: EncryptedDNSClient, @unchecked Sendable {
         }
         lookups[token]?.stream = stream
         stream.stateUpdateHandler = { [weak self] state in
-            if case .failed(let error) = state { self?.finish(token, .failure(.unreachable(error.localizedDescription))) }
+            if case .failed(let error) = state { self?.finish(token, .failure(DNSUpstreamError(error))) }
         }
         stream.start(queue: queue)
         stream.send(content: DNSWire.framed(query), contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] error in
-            if let error { self?.finish(token, .failure(.unreachable(error.localizedDescription))) }
+            if let error { self?.finish(token, .failure(DNSUpstreamError(error))) }
         })
         receive(token, on: stream, framer: DNSStreamFramer())
     }
@@ -434,7 +469,7 @@ final class DoQClient: EncryptedDNSClient, @unchecked Sendable {
                 guard DNSWire.id(of: message) == 0 else { self.finish(token, .failure(.badResponse)); return }
                 self.finish(token, .success(DNSWire.withID(lookup.originalID, message)))
             } else if complete || error != nil {
-                self.finish(token, .failure(.unreachable(error?.localizedDescription ?? "The server closed the stream")))
+                self.finish(token, .failure(error.map { DNSUpstreamError($0) } ?? .unreachable("The server closed the stream")))
             } else {
                 self.receive(token, on: stream, framer: framer)
             }

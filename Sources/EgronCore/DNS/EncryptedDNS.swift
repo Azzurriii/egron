@@ -159,8 +159,9 @@ public struct DNSUpstream: Sendable, Codable, Hashable {
     public var host: String
     /// The URL path for DNS over HTTPS; `nil` for DNS over TLS and QUIC.
     public var path: String?
-    /// Where to connect. The proxy answers lookups of `host` with these itself, so reaching the server never
-    /// depends on a lookup that would have to go through the server.
+    /// DNS over TLS and QUIC connect to these. DNS over HTTPS looks the server's name up through the server itself,
+    /// reached at these. Either way the server's name never goes out unencrypted. The proxy also answers other apps'
+    /// lookups of `host` with them.
     public var addresses: [String]
 
     public init(transport: EncryptedDNSTransport, host: String, path: String?, addresses: [String]) {
@@ -296,6 +297,40 @@ public enum DNSEvidence {
 extension AppIdentity {
     /// mDNSResponder, the system resolver, whose answers count for every process.
     public var isSystemResolver: Bool { path == "/usr/sbin/mDNSResponder" && signing.kind == .appleSystem }
+}
+
+/// Remembers that the encrypted server stopped answering, so lookups allowed to use the network's DNS stop waiting
+/// for it. One lookup at a time keeps trying the server meanwhile, and its answer ends the outage.
+public struct EncryptedDNSOutage: Sendable {
+    public static let window: TimeInterval = 30
+    private var until: Date?
+    private var probing = false
+
+    public init() {}
+
+    public func isDown(at now: Date) -> Bool { until.map { now < $0 } ?? false }
+
+    /// Records the result of a lookup sent to the server.
+    public mutating func record(_ result: Result<Data, DNSUpstreamError>, at now: Date) {
+        switch result {
+        case .success: until = nil
+        case .failure(.timedOut), .failure(.unreachable): until = now.addingTimeInterval(Self.window)
+        // A server that answers, even with an error, is not down; nor is one whose client was closed or busy.
+        case .failure(.httpStatus), .failure(.badResponse), .failure(.stopped), .failure(.busy): break
+        }
+    }
+
+    /// While the server is down: whether this lookup should also go to it, to notice when it is back.
+    public mutating func startProbe() -> Bool {
+        guard !probing else { return false }
+        probing = true
+        return true
+    }
+
+    public mutating func endProbe(_ result: Result<Data, DNSUpstreamError>, at now: Date) {
+        probing = false
+        record(result, at: now)
+    }
 }
 
 /// What the app shows for encrypted DNS.

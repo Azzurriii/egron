@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 /// The question of a DNS query, as the proxy needs it.
 public struct DNSQuestion: Sendable, Hashable {
@@ -181,6 +182,10 @@ public enum DNSUpstreamError: Error, Sendable, Hashable, CustomStringConvertible
     case timedOut
     case httpStatus(Int)
     case badResponse
+    /// The client was closed: the server changed or encrypted DNS was turned off.
+    case stopped
+    /// Too many lookups already wait for the server.
+    case busy
 
     public var description: String {
         switch self {
@@ -188,6 +193,35 @@ public enum DNSUpstreamError: Error, Sendable, Hashable, CustomStringConvertible
         case .timedOut: "The server did not answer in time"
         case .httpStatus(let code): "The server answered with HTTP status \(code)"
         case .badResponse: "The server’s answer was not a DNS message"
+        case .stopped: "Stopped"
+        case .busy: "Too many lookups waiting"
+        }
+    }
+
+    /// A connection to the server that failed, said plainly instead of in the system's own error text.
+    public init(_ error: NWError) {
+        self = switch error {
+        case .posix(.ETIMEDOUT): .timedOut
+        case .posix(.ECONNREFUSED): .unreachable("The server refused the connection")
+        case .posix(.ECONNRESET), .posix(.EPIPE), .posix(.ENOTCONN): .unreachable("The server closed the connection")
+        case .posix(.ENETDOWN), .posix(.ENETUNREACH): .unreachable("No network connection")
+        case .tls: .unreachable("The server’s secure connection could not be verified")
+        default: .unreachable("The server could not be reached")
+        }
+    }
+
+    /// A DNS over HTTPS request that failed, said the same way.
+    public init(_ error: URLError) {
+        self = switch error.code {
+        case .timedOut: .timedOut
+        case .cannotConnectToHost: .unreachable("The server refused the connection")
+        case .networkConnectionLost: .unreachable("The server closed the connection")
+        case .notConnectedToInternet: .unreachable("No network connection")
+        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+             .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot, .clientCertificateRejected:
+            .unreachable("The server’s secure connection could not be verified")
+        case .cancelled: .stopped
+        default: .unreachable("The server could not be reached")
         }
     }
 }
