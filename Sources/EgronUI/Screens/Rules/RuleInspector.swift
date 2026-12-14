@@ -75,14 +75,26 @@ struct RuleInspector: View {
             }
 
             Section("Connection") {
-                LabeledContent("Server") { Text("\(rule.condition.server.kindTitle): \(rule.condition.server.phrase)").font(.callout).textSelection(.enabled) }
+                LabeledContent("Server") { Text(serverText).font(.callout).textSelection(.enabled) }
+                if rule.condition.app == .appleServices {
+                    Toggle("Only Apple domains", isOn: Binding(get: { rule.condition.server == .appleDomains },
+                                                               set: { model.setOnlyAppleDomains(rule.id, $0) }))
+                        .disabled(!model.canLimitToAppleDomains(rule))
+                }
                 LabeledContent("Port and protocol", value: RuleText.port(rule.condition))
                 LabeledContent("Direction", value: rule.condition.direction.accessibilityTitle)
                 LabeledContent("Interface", value: rule.condition.interface.displayTitle)
             }
 
             Section("Scope") {
+                LabeledContent("When", value: rule.schedule.map { RuleText.schedule($0) } ?? "Always")
+                if let schedule = rule.schedule {
+                    LabeledContent("Now") {
+                        ScheduleStatus(rule: rule, schedule: schedule, isInert: !rule.isEnabled || !(group?.isEnabled ?? false))
+                    }
+                }
                 LabeledContent("Expires", value: rule.lifetime == .forever ? "Never" : rule.lifetime.title)
+                if case .until = rule.lifetime { LabeledContent("Time left") { LifetimeText(lifetime: rule.lifetime) } }
                 if let group { LabeledContent("Profiles", value: model.profileSummary(for: group)) }
                 if let id = rule.exceptionForBlocklistID, let list = model.blocklists.first(where: { $0.id == id }) {
                     LabeledContent("Exception for", value: list.name)
@@ -91,6 +103,33 @@ struct RuleInspector: View {
 
             if !rule.notes.isEmpty {
                 Section("Notes") { Text(rule.notes).font(.callout).textSelection(.enabled) }
+            }
+
+            if rule.condition.app == .appleServices {
+                Section("Matched processes") {
+                    let matches = model.processesMatched(by: rule.id)
+                    if matches.isEmpty {
+                        Text("No recorded connections").foregroundStyle(.secondary)
+                    }
+                    ForEach(matches) { match in
+                        HStack(spacing: Theme.Spacing.s) {
+                            AppIconTile(app: match.app, size: 20)
+                            Text(match.app.name).lineLimit(1).truncationMode(.middle).help(match.app.path)
+                            Spacer(minLength: Theme.Spacing.s)
+                            Text("\(Formatting.count(match.connections)) \(match.connections == 1 ? "connection" : "connections"), \(Formatting.relativeTime(from: match.lastSeen))")
+                                .font(.callout).foregroundStyle(.secondary).tabularNumbers().lineLimit(1)
+                        }
+                    }
+                }
+                Section("Not included") {
+                    ForEach(Self.appleServicesExclusions, id: \.0) { name, reason in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(name)
+                            Text(reason).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
             }
 
             Section("How this rule is evaluated") {
@@ -123,6 +162,23 @@ struct RuleInspector: View {
             Button("Cancel", role: .cancel) {}
         } message: { Text("“\(model.ruleTitle(rule))” will be removed. This can’t be undone.") }
     }
+
+    private var serverText: String {
+        let server = rule.condition.server
+        if server == .appleDomains { return AppleServices.domains.joined(separator: ", ") }
+        return "\(server.kindTitle): \(server.phrase)"
+    }
+
+    /// What `AppleServices.contains` leaves out, and why; those follow the operating mode like any other software.
+    static let appleServicesExclusions: [(String, String)] = [
+        ("nsurlsessiond", "Runs background downloads and uploads for any app, so an app you deny could send through it"),
+        ("Apps", "Safari, Mail, Messages and every other app, with their widgets"),
+        ("Web content", "WebKit networking, which carries the traffic of Safari and every app that shows web pages"),
+        ("Command line tools", "curl, ssh and anything else in a bin folder"),
+        ("Script interpreters", "Ruby, Perl, Python, Tcl and JavaScriptCore"),
+        ("Servers and relays", "sshd, httpd, postfix and others that connect for someone else"),
+        ("Developer tools", "Xcode tools and Simulator runtimes"),
+    ]
 
     @ViewBuilder private var appIcon: some View {
         switch rule.condition.app {

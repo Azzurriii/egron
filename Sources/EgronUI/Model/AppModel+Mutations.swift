@@ -9,6 +9,7 @@ extension AppModel {
         let config = engineConfiguration
         scheduleVerdictReevaluation()
         watchUntilQuitApps()
+        pushEncryptedDNS()
         guard let backend else { return }
         Task { await backend.apply(configuration: config) }
     }
@@ -215,6 +216,18 @@ extension AppModel {
             persist(.profiles([profiles[i]]))
         }
         persist(.setting(StoreKey.appleServicesOffered, "1"))
+    }
+
+    /// An Apple services rule whose server can be switched between any server and Apple domains.
+    public func canLimitToAppleDomains(_ rule: Rule) -> Bool {
+        rule.condition.app == .appleServices && (rule.condition.server == .any || rule.condition.server == .appleDomains)
+    }
+
+    /// "Only Apple domains": narrows an Apple services rule to `AppleServices.domains`, or widens it back to any server.
+    public func setOnlyAppleDomains(_ ruleID: UUID, _ on: Bool) {
+        guard var r = rule(id: ruleID), canLimitToAppleDomains(r) else { return }
+        r.condition.server = on ? .appleDomains : .any
+        updateRule(r)
     }
 
     public func setGroupEnabled(_ id: UUID, _ enabled: Bool) {
@@ -425,7 +438,7 @@ extension AppModel {
         // now decide the connection as answered, no further rule is needed.
         let repinned = decision.action == .allow ? repinChangedProgramRules(for: alert.app) : []
         let settled = !repinned.isEmpty && evaluate(alert.request).map { $0.action == decision.action && $0.isExplicit } == true
-        if !settled, let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id) { addRule(rule) }
+        if !settled, let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id, now: clock()) { addRule(rule) }
         if decision.remember == .untilQuit { for a in answered { if let pid = a.pid { watchProcess(pid, of: a.app) } } }
         guard let backend else { return }
         for a in answered { await backend.resolve(alert: a, decision: decision) }
@@ -437,12 +450,14 @@ extension AppModel {
         guard !queued.isEmpty else { return }
         var answered: [PendingAlert] = []
         var made: [Rule] = []
+        // One moment for every rule, so timed answers to the same server share one rule.
+        let now = clock()
         for alert in queued {
             answered += alertQueue?.resolve(alert) ?? [alert]
             // As in `resolveAlert`: a changed program's rules move to the new build, and may decide it already.
             if decision.action == .allow, !repinChangedProgramRules(for: alert.app).isEmpty,
                evaluate(alert.request).map({ $0.action == decision.action && $0.isExplicit }) == true { continue }
-            guard let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id) else { continue }
+            guard let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id, now: now) else { continue }
             let same: (Rule) -> Bool = { $0.action == rule.action && $0.condition == rule.condition && $0.lifetime == rule.lifetime }
             guard !made.contains(where: same), !rules.contains(where: same), validate(rule).isEmpty else { continue }
             made.append(rule)
@@ -597,6 +612,7 @@ extension AppModel {
         }
         persist(.appSettings(settings))
         onSettingsChanged?(settings)
+        pushEncryptedDNS()
     }
 
     /// Returns whether the login item is now on; a failure goes to `lastError` and leaves the system's state.
@@ -644,6 +660,7 @@ extension AppModel {
     public func clearHistory() {
         flows.removeAll(); dirtyFlowIDs.removeAll(); flowChanges = FlowChanges(); connections = []
         ledger.removeAll()
+        pendingRuleMatches.removeAll(); pendingBlocklistMatches.removeAll()
         for i in blocklists.indices { blocklists[i].blockedToday = 0; dirtyBlocklistIDs.insert(blocklists[i].id) }
         for i in rules.indices { rules[i].matchCount = 0; rules[i].lastMatchedAt = nil; dirtyRuleIDs.insert(rules[i].id) }
         selectedConnectionID = nil
@@ -652,7 +669,7 @@ extension AppModel {
 
     /// All rules and groups as pretty-printed JSON, without session-only "until quit" and "until restart" rules.
     public func exportRulesJSON() throws -> Data {
-        let exportable = rules.filter { $0.lifetime != .untilQuit && $0.lifetime != .untilRestart }
+        let exportable = rules.filter { $0.lifetime != .untilQuit && $0.lifetime != .untilLogout && $0.lifetime != .untilRestart }
         return try RulesArchive(groups: groups, rules: exportable, appGroups: appGroups).encoded()
     }
 

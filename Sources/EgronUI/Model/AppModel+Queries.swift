@@ -8,8 +8,15 @@ extension AppModel {
         let base = connectionsSince(now.addingTimeInterval(-range.duration))
         guard applySearch else { return Array(base) }
         let query = currentConnectionQuery()
-        let showLocations = settings.showLocations
-        return base.filter { query.matches($0, showLocations: showLocations) }
+        guard !query.isEmpty else { return Array(base) }
+        let context = searchContext
+        return base.filter { query.matches($0, in: context) }
+    }
+
+    /// What the connection search looks at besides the connection, as the settings and visible columns say.
+    var searchContext: ConnectionQuery.Context {
+        ConnectionQuery.Context(showLocations: settings.showLocations,
+                                searchesInterface: monitorColumns[visibility: "interface"] == .visible)
     }
 
     /// The parser runs only when the trimmed search text changes, not once per connection.
@@ -34,7 +41,7 @@ extension AppModel {
     public var filteredConnections: [Connection] { connectionsInRange(monitorRange, applySearch: true) }
 
     public func matchesSearch(_ c: Connection) -> Bool {
-        currentConnectionQuery().matches(c, showLocations: settings.showLocations)
+        currentConnectionQuery().matches(c, in: searchContext)
     }
 
     public func connectionGroups(by grouping: ConnectionGrouping, range: TrafficRange? = nil, applySearch: Bool = true) -> [ConnectionGroup] {
@@ -132,6 +139,18 @@ extension AppModel {
         return ps.count == profiles.count ? "All profiles" : (ps.isEmpty ? "No profiles" : ps.map(\.name).joined(separator: ", "))
     }
 
+    /// The processes whose recorded connections `ruleID` decided, most connections first.
+    public func processesMatched(by ruleID: UUID) -> [RuleProcessMatch] {
+        var byApp: [String: RuleProcessMatch] = [:]
+        for c in connections where c.verdict.matchedRuleID == ruleID {
+            var m = byApp[c.app.id] ?? RuleProcessMatch(app: c.app, connections: 0, lastSeen: c.lastSeen)
+            m.connections += c.connectionCount
+            m.lastSeen = max(m.lastSeen, c.lastSeen)
+            byApp[c.app.id] = m
+        }
+        return byApp.values.sorted { $0.connections != $1.connections ? $0.connections > $1.connections : $0.app.name < $1.app.name }
+    }
+
     public func matchedRule(for c: Connection) -> MatchedRuleInfo {
         let v = c.verdict
         if let id = v.matchedRuleID, let r = rule(id: id) {
@@ -160,11 +179,15 @@ extension AppModel {
                                       bytesSent: cs.reduce(0) { $0 + $1.bytesSent }, bytesReceived: cs.reduce(0) { $0 + $1.bytesReceived },
                                       lastSeen: cs.map(\.lastSeen).max(), isLive: cs.contains { $0.isLive }, verdict: aggregate(cs))
         }
-        if applySearch {
-            let q = searchText.trimmingCharacters(in: .whitespaces).lowercased()
-            if !q.isEmpty { out = out.filter { $0.app.name.lowercased().contains(q) || ($0.app.bundleID ?? "").lowercased().contains(q) } }
-        }
+        if applySearch { out = searched(out) }
         return out.sorted { ($0.lastSeen ?? .distantPast) > ($1.lastSeen ?? .distantPast) }
+    }
+
+    /// The applications that match the search field, in the order given.
+    func searched(_ list: [ApplicationSummary]) -> [ApplicationSummary] {
+        let q = searchText.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return list }
+        return list.filter { $0.app.name.lowercased().contains(q) || ($0.app.bundleID ?? "").lowercased().contains(q) }
     }
 
     public func rules(for app: AppIdentity) -> [Rule] {
@@ -277,7 +300,7 @@ extension AppModel {
     }
 
     public func recentlyDenied(limit: Int = 3) -> [Connection] {
-        connections.filter(\.isDenied).prefix(limit).map { $0 }
+        Array(connections.lazy.filter(\.isDenied).prefix(limit))
     }
 
     public func mostActive(limit: Int = 3) -> [(app: AppIdentity, rate: Double, share: Double)] {

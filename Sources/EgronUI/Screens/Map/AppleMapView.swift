@@ -54,7 +54,7 @@ struct AppleMapView: View {
     /// The last selection made by clicking the map, which is already in view and must not move it.
     @State private var tapped: MapSelection?
     /// Where the pointer is over the map, for the context menu.
-    @State private var pointer: CGPoint?
+    @State private var pointer = MapPointer()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -115,12 +115,12 @@ struct AppleMapView: View {
                     tapMap(at: location, proxy: proxy, clusters: clusters, maximum: maximum)
                 }
                 .onContinuousHover { phase in
-                    if case .active(let p) = phase { pointer = p }
+                    if case .active(let p) = phase { pointer.location = p }
                 }
                 .contextMenu {
                     if let homeMenu {
                         homeMenu.items {
-                            guard let pointer, let c = proxy.convert(pointer, from: .local) else { return nil }
+                            guard let point = pointer.location, let c = proxy.convert(point, from: .local) else { return nil }
                             return GeoPoint(longitude: c.longitude, latitude: c.latitude)
                         }
                     }

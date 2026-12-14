@@ -13,13 +13,14 @@
 	<key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
-	<key>NSSystemExtensionUsageDescription</key><string>Egron filters network connections on this Mac according to your rules.</string>
+	<key>NSSystemExtensionUsageDescription</key><string>Egron filters network connections on this Mac according to your rules, and encrypts DNS lookups when you turn that on.</string>
 	<key>NetworkExtension</key>
 	<dict>
 		<key>NEMachServiceName</key><string>$(TeamIdentifierPrefix)$(EGRON_BUNDLE_PREFIX).app.filter.v$(CURRENT_PROJECT_VERSION)</string>
 		<key>NEProviderClasses</key>
 		<dict>
 			<key>com.apple.networkextension.filter-data</key><string>$(PRODUCT_MODULE_NAME).FilterDataProvider</string>
+			<key>com.apple.networkextension.dns-proxy</key><string>$(PRODUCT_MODULE_NAME).DNSProxyProvider</string>
 		</dict>
 	</dict>
 </dict>

@@ -37,3 +37,11 @@ extension AppModel {
         }
     }
 }
+
+extension NSApplication {
+    /// Quits from async code. `terminate` waits for the quit task in `applicationShouldTerminate`, which cannot run on
+    /// the main actor while the calling task is still on it, so Egron would hang. Starting from the run loop avoids that.
+    public func terminateFromTask() {
+        RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+    }
+}

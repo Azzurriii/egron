@@ -4,6 +4,98 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-13
+
+### Changed
+
+- **Plainer wording in the setup assistant** and the Known Trackers offer.
+
+### Fixed
+
+- **Uninstall Egron…** quits once it is done, instead of leaving Egron open and unresponsive. Moving Egron to
+  Applications from the setup assistant no longer leaves the old copy open next to the new one.
+
+## [1.7.1] - 2026-12-13
+
+### Added
+
+- **Search by interface, and an Interface column in Network Monitor.** Right-click a column header to show it; it is
+  hidden by default. While it is shown, searching for `utun` or `Wi-Fi` finds the connections on that interface. Groups
+  that span several interfaces show Multiple ([#89](https://github.com/Azzurriii/egron/issues/89)).
+
+### Changed
+
+- **The setup assistant is shorter.** Each step says less, the filter step shows the filter's status and offers Open
+  System Settings only when macOS is waiting for approval, and Known Trackers starts off.
+- **Shorter mode descriptions** in the menu bar, profiles and setup assistant.
+
+## [1.7.0] - 2026-12-12
+
+### Added
+
+- **Encrypted DNS.** Settings › Protection can send every DNS lookup on the Mac to Quad9, Cloudflare, Google Public
+  DNS, NextDNS or your own server, over HTTPS, TLS or QUIC. If the server can't be reached, lookups fail by default, or
+  fall back to the network's DNS if you choose. **Use Network DNS for 5 Minutes** gets you through hotel and airport
+  sign-in pages, and each profile can list names that always use the network's DNS. Local names always do. The filter
+  still sees which host each connection is for ([#18](https://github.com/Azzurriii/egron/issues/18)).
+- **Rules on a schedule.** A rule can apply only on chosen days between two times, for example a deny during work
+  hours. Outside its window the rule steps aside and the next rule, a blocklist or your mode decides. Open connections
+  are not cut. The Rules list and inspector show whether a scheduled rule is in force now. Setting a schedule needs
+  Egron Pro; scheduled rules keep working without a license ([#25](https://github.com/Azzurriii/egron/issues/25)).
+- **A setup assistant for new installs.** It moves Egron to Applications, explains and turns on the filter, and asks
+  for a starting mode and whether to use Known Trackers, then gives a short tour. It picks up where you left off after
+  a relaunch, and can be skipped and reopened with **Open Setup Assistant…** in Settings › General. Existing installs
+  don't see it. If the filter is later removed or refused, it comes back to fix that
+  ([#7](https://github.com/Azzurriii/egron/issues/7)).
+- **See what Apple Services allows, and limit it to Apple domains.** The inspector of the Apple Services rule lists the
+  processes it matched, with their connection counts and last connection, and what the group leaves out on purpose
+  (such as `nsurlsessiond`, apps and command line tools). A new **Only Apple domains** switch, off by default, lets
+  those services reach only apple.com, icloud.com and Apple's other domains; anything else falls to your mode
+  ([#88](https://github.com/Azzurriii/egron/issues/88)).
+- **Uninstall Egron from the app.** **Egron › Uninstall Egron…** (also in **Settings › General**) removes the filter
+  extension and its saved rules, Egron's network filter, DNS proxy and login item, and moves Egron to the Trash. Your
+  rules and history go to the Trash too, unless you keep them for a reinstall; your Pro license stays in your Keychain
+  ([#38](https://github.com/Azzurriii/egron/issues/38)).
+
+## [1.6.1] - 2026-12-08
+
+### Added
+
+- **More ways to remember an alert answer.** Besides Once, Until Quit and Forever, the alert, the rule editor and
+  Settings › Alerts offer 5, 15 and 30 minutes, 1 hour, 1 day, 1 week, Until Logout and Until Restart, in a menu
+  grouped by kind. Timed rules show the time left in the Rules table and inspector. Until Logout rules end when you log
+  out, restart or shut down, and are left out of exports
+  ([#78](https://github.com/Azzurriii/egron/pull/78)).
+
+### Changed
+
+- **The rule editor opens in its own window**, above the connection alert, so More Options no longer opens it behind
+  the alert where it could not be moved ([#75](https://github.com/Azzurriii/egron/pull/75)).
+- **Errors show where they happen.** A failure raised from the menu bar, a connection alert or the rule editor appears
+  as a sheet on the window in use, even when the main window is closed, instead of going unseen.
+- **The Lifetime column sorts by when each rule ends:** timed rules by expiry, then Until Quit, Until Logout and Until
+  Restart, then Forever.
+- **Rules, Blocklists and Trackers tables use checkboxes** instead of switches in their cells. Switches elsewhere stay.
+- **Tables keep their columns when the window is resized** and scroll sideways. You can still hide columns from the
+  header.
+
+### Fixed
+
+- Opening or closing the sidebar or inspector, or resizing the window, on Rules, Trackers or the Map's connections
+  could quit the app on macOS 27 ([#85](https://github.com/Azzurriii/egron/pull/85)).
+- TCP connections stay under their process after a QUIC row that Egron does not recognise, instead of being listed
+  under the wrong one ([#77](https://github.com/Azzurriii/egron/pull/77)).
+- The live dot pulses when the filter goes live, not only when it first appears.
+
+### Performance
+
+- The Rules screen no longer redoes its Tidy Up analysis for every matched connection. Match counters are written once
+  a second and do not count as a rule edit.
+- The Network Monitor sorts its rows much faster, up to 1.3 seconds less per refresh at 30,000 rows, and rebuilds the
+  bookkeeping for held connections only while some are held.
+- The Map no longer redraws on every mouse move, and dragging the handle between the map and the connections panel
+  is smoother.
+
 ## [1.6.0] - 2026-12-06
 
 ### Added
@@ -150,6 +242,10 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 - System DHCP is always allowed, so the filter cannot block IPv4 addressing.
 - UDP replies from recently contacted servers count as outgoing, not incoming.
 
+[1.7.2]: https://github.com/Azzurriii/egron/compare/v1.7.1...v1.7.2
+[1.7.1]: https://github.com/Azzurriii/egron/compare/v1.7.0...v1.7.1
+[1.7.0]: https://github.com/Azzurriii/egron/compare/v1.6.1...v1.7.0
+[1.6.1]: https://github.com/Azzurriii/egron/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/Azzurriii/egron/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/Azzurriii/egron/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/Azzurriii/egron/compare/v1.4.3...v1.5.0

@@ -37,9 +37,15 @@ extension AppModel {
         tasks.append(Task { [weak self] in for await e in backend.connectionEvents { self?.handle(e) } })
         tasks.append(Task { [weak self] in for await t in backend.trafficSamples { self?.handle(t) } })
         tasks.append(Task { [weak self] in for await a in backend.pendingAlerts { self?.enqueueAlert(a) } })
+        tasks.append(Task { [weak self] in for await d in backend.encryptedDNSStatus { self?.reportedEncryptedDNS = d } })
+        tasks.append(Task { [weak self] in for await i in backend.setupIssues { self?.filterSetupIssueChanged(i) } })
         await backend.start()
+        backendStarted = true
+        // A new install waits for the setup step that explains macOS's prompts.
+        if filterActivationWanted || !holdsFilterActivation { activateFilter() }
         await backend.setEnabled(filterEnabled)
         await backend.apply(configuration: engineConfiguration)
+        pushEncryptedDNS()
     }
 
     public func stop() async {
@@ -50,7 +56,10 @@ extension AppModel {
         exitWatcher?.stopAll()
         exitWatcher = nil
         pauseExpiry?.cancel()
+        networkDNSExpiry?.cancel()
         await backend?.stop()
+        backendStarted = false
+        filterActivationRequested = false
         await flushPersistence()
         started = false
     }
@@ -88,6 +97,7 @@ extension AppModel {
             if !hasTrackerList, !trackerCatalog.isEmpty,
                try await store.setting(StoreKey.trackerListOffered) == nil { trackerListOfferPending = true }
             refreshTrackerList()
+            try await loadOnboarding(freshInstall: freshInstall)
             resetDailyCounters(now: clock())
             refreshConnections()
             await purgeSessionRules()
@@ -223,21 +233,28 @@ extension AppModel {
         }
     }
 
-    /// Removes expired rules, "until quit" rules from a previous run, and "until restart" rules after a reboot.
+    /// Removes expired rules, "until quit" rules from a previous run, "until logout" rules from an earlier login
+    /// session, and "until restart" rules after a reboot.
     ///
     /// A reboot is a boot time later than the one saved last launch. Older builds saved `now - systemUptime`,
     /// which leaves out time asleep and so is later than the real boot time, never earlier: comparing one way keeps
-    /// those values from looking like a reboot.
+    /// those values from looking like a reboot. A reboot also ends the login session, since session identifiers can
+    /// repeat after one.
     func purgeSessionRules() async {
         let now = clock()
         let boot = Int(systemBoot().timeIntervalSince1970)
         let previousBoot = (try? await store.setting(StoreKey.bootTime)).flatMap { $0 }.flatMap(Int.init)
         let rebooted = previousBoot.map { $0 < boot - 120 } ?? false
         persist(.setting(StoreKey.bootTime, String(boot)))
+        let session = loginSession()
+        let previousSession = (try? await store.setting(StoreKey.loginSession)).flatMap { $0 }
+        let loggedOut = rebooted || (previousSession != nil && session != nil && previousSession != session)
+        if let session { persist(.setting(StoreKey.loginSession, session)) }
         let doomed = rules.filter { r in
             switch r.lifetime {
             case .forever: false
             case .untilQuit: true
+            case .untilLogout: loggedOut
             case .untilRestart: rebooted
             case .until(let d): d <= now
             }
@@ -248,12 +265,21 @@ extension AppModel {
         persist(.deleteRules(Array(ids)))
     }
 
+    /// Ends "Until Logout" rules when the app quits because the session is ending (logout, restart or shut down),
+    /// and waits for the filter to take the change, so it does not keep enforcing them after the app is gone.
+    public func sessionWillEnd() async {
+        let ids = Set(rules.filter { $0.lifetime == .untilLogout }.map(\.id))
+        guard !ids.isEmpty else { return }
+        rules.removeAll { ids.contains($0.id) }
+        persist(.deleteRules(Array(ids)))
+        await backend?.apply(configuration: engineConfiguration)
+    }
+
     // MARK: - Events
 
     func handle(_ event: ConnectionEvent) {
         switch event {
         case .opened(var c):
-            if c.endpoint.geo == nil { c.endpoint.geo = geoIP?.lookup(ip: c.endpoint.ip) }
             let listed = flows[c.id]?.lastSeen
             if var existing = flows[c.id] {
                 existing.connectionCount += c.connectionCount
@@ -261,12 +287,14 @@ extension AppModel {
                 existing.lastSeen = c.lastSeen; existing.establishedAt = c.establishedAt ?? existing.establishedAt; existing.pid = c.pid ?? existing.pid
                 flows[c.id] = existing
             } else {
+                // Only a new flow needs its location; a known one keeps the location it has.
+                if c.endpoint.geo == nil { c.endpoint.geo = geoIP?.lookup(ip: c.endpoint.ip) }
                 flows[c.id] = c
             }
             ledger.record(app: c.app, at: c.lastSeen, connections: c.connectionCount, denied: c.isDenied ? c.connectionCount : 0)
             noteMatch(c.verdict, count: c.connectionCount, at: c.lastSeen)
             // Denied connections count too: a "Deny, Until Quit" rule must end as well.
-            if let pid = c.pid, untilQuitApps().contains(where: { $0.matches(c.app) }) { watchProcess(pid, of: c.app) }
+            if let pid = c.pid, hasUntilQuitRule(for: c.app) { watchProcess(pid, of: c.app) }
             flowChanged(c.id, listedAt: listed)
         case .traffic(let id, let sent, let recv, let at):
             guard var c = flows[id] else { return }
@@ -293,6 +321,14 @@ extension AppModel {
         rules.compactMap { r in
             guard r.lifetime == .untilQuit, case .app(let ref) = r.condition.app else { return nil }
             return ref
+        }
+    }
+
+    /// Whether an "Until Quit" rule is for `app`. Runs for every new connection, so it builds no list.
+    func hasUntilQuitRule(for app: AppIdentity) -> Bool {
+        rules.contains { r in
+            guard r.lifetime == .untilQuit, case .app(let ref) = r.condition.app else { return false }
+            return ref.matches(app)
         }
     }
 
@@ -327,13 +363,41 @@ extension AppModel {
         accumulatedByApp[t.app.id, default: 0] += Double(t.bytesIn + t.bytesOut)
     }
 
+    /// Match counters are collected here and written by `applyMatchCounts()` once a second. Writing `rules` or
+    /// `blocklists` for every connection would redraw every view that reads them at the rate connections arrive.
     private func noteMatch(_ verdict: Verdict, count: Int, at date: Date) {
-        if let id = verdict.matchedRuleID, let i = rules.firstIndex(where: { $0.id == id }) {
-            rules[i].matchCount += count; rules[i].lastMatchedAt = date
-            dirtyRuleIDs.insert(id)
-        } else if let id = verdict.matchedBlocklistID, let i = blocklists.firstIndex(where: { $0.id == id }) {
-            blocklists[i].blockedToday += count
-            dirtyBlocklistIDs.insert(id)
+        if let id = verdict.matchedRuleID {
+            let pending = pendingRuleMatches[id]
+            pendingRuleMatches[id] = (count: (pending?.count ?? 0) + count, at: max(pending?.at ?? date, date))
+        } else if let id = verdict.matchedBlocklistID {
+            pendingBlocklistMatches[id, default: 0] += count
+        }
+    }
+
+    /// Writes the collected match counters: one change to `rules` and one to `blocklists`, however many connections
+    /// matched. The counters do not count as a rule edit, so the Tidy Up analysis is not thrown away for them (it
+    /// is redone every 30 seconds anyway, which is when a rule stops reading as unused).
+    func applyMatchCounts() {
+        if !pendingRuleMatches.isEmpty {
+            var updated = rules
+            for i in updated.indices {
+                guard let match = pendingRuleMatches[updated[i].id] else { continue }
+                updated[i].matchCount += match.count
+                updated[i].lastMatchedAt = max(updated[i].lastMatchedAt ?? match.at, match.at)
+                dirtyRuleIDs.insert(updated[i].id)
+            }
+            pendingRuleMatches.removeAll(keepingCapacity: true)
+            let revision = analysisRevision
+            rules = updated
+            analysisRevision = revision
+        }
+        if !pendingBlocklistMatches.isEmpty {
+            for i in blocklists.indices {
+                guard let count = pendingBlocklistMatches[blocklists[i].id] else { continue }
+                blocklists[i].blockedToday += count
+                dirtyBlocklistIDs.insert(blocklists[i].id)
+            }
+            pendingBlocklistMatches.removeAll(keepingCapacity: true)
         }
     }
 
@@ -420,6 +484,7 @@ extension AppModel {
         }
         accumulatedIn = 0; accumulatedOut = 0; accumulatedByApp.removeAll(keepingCapacity: true)
         if !flowChanges.isEmpty { refreshConnections() }
+        applyMatchCounts()
         // Refresh traffic views when data arrived or the 10-second bucket rolled over.
         let bucket = TrafficLedger.bucketStart(clock(), .tenSeconds)
         if bucket != tickedBucket { dataVersion &+= 1 }

@@ -8,6 +8,15 @@ public typealias FilterConfiguration = RuleEngine.Configuration
 /// Decides a flow. Implementations must be deterministic and free of side effects (see docs/RULES.md).
 public protocol RuleEvaluating: Sendable {
     func evaluate(_ flow: FlowDescriptor, configuration: FilterConfiguration, now: Date) -> Verdict
+    /// Decides many flows against one configuration, in order, each at its own time. Implementations that prepare
+    /// the configuration (`CachedRuleEvaluator`) do it once here instead of once per flow.
+    func evaluate(_ flows: [FlowDescriptor], configuration: FilterConfiguration, at times: [Date]) -> [Verdict]
+}
+
+extension RuleEvaluating {
+    public func evaluate(_ flows: [FlowDescriptor], configuration: FilterConfiguration, at times: [Date]) -> [Verdict] {
+        zip(flows, times).map { evaluate($0, configuration: configuration, now: $1) }
+    }
 }
 
 /// Evaluates with `RuleEngine`, rebuilding it on every call. See `CachedRuleEvaluator`.
@@ -42,8 +51,12 @@ public protocol FilterBackend: Sendable {
     var trafficSamples: AsyncStream<TrafficSampleEvent> { get }
     var pendingAlerts: AsyncStream<PendingAlert> { get }
 
-    /// Begins producing events. Idempotent.
+    /// Begins producing events. Idempotent. Does not ask macOS for anything: see `activate()`.
     func start() async
+    /// Asks macOS to install and run the filter, which shows its prompts. Asking again retries what was refused.
+    func activate() async
+    /// Problems only the user can fix (`nil` once none is known), for backends that install the filter extension.
+    var setupIssues: AsyncStream<FilterSetupIssue?> { get }
     func stop() async
     /// Pushes the current configuration. Called after every change; swap the evaluator atomically.
     func apply(configuration: FilterConfiguration) async
@@ -51,6 +64,21 @@ public protocol FilterBackend: Sendable {
     func setEnabled(_ enabled: Bool) async
     /// Answers a pending alert. The model has already created and applied any rule the decision implies.
     func resolve(alert: PendingAlert, decision: AlertDecision) async
+    /// Turns the encrypted DNS proxy on with this configuration, or off with `nil`. Called after every change.
+    func apply(encryptedDNS: EncryptedDNSConfiguration?) async
+    /// What the backend knows about encrypted DNS: problems turning it on, and how lookups through the server go.
+    var encryptedDNSStatus: AsyncStream<EncryptedDNSStatus> { get }
+}
+
+extension FilterBackend {
+    /// Backends that install nothing have nothing to ask for.
+    public func activate() async {}
+    public var setupIssues: AsyncStream<FilterSetupIssue?> { AsyncStream { $0.finish() } }
+    /// Backends without a DNS proxy cannot encrypt DNS.
+    public func apply(encryptedDNS: EncryptedDNSConfiguration?) async {}
+    public var encryptedDNSStatus: AsyncStream<EncryptedDNSStatus> {
+        AsyncStream { $0.yield(.unavailable("Encrypted DNS needs the filter extension")) }
+    }
 }
 
 /// Connections waiting for an answer. Implementations must be `@Observable` and main-actor isolated.

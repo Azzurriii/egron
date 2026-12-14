@@ -7,9 +7,14 @@ Order of rules in a list never matters.
 A rule is considered only if all of these hold:
 1. the rule is enabled and its group is enabled;
 2. its group is enabled in the **active profile** (no active profile = every enabled group applies);
-3. it is not expired (`RuleLifetime.until(date)` in the past is skipped; `untilQuit` / `untilRestart` rules are removed by `AppModel`:
-   an `untilQuit` rule ends when the app's last watched process exits, command-line tools included (`ProcessExitWatcher`));
-4. all of its conditions match: app (signature or path, app group, or Apple services), server (host, domain, CIDR/IP), port, protocol (QUIC counts as UDP), direction, interface.
+3. it is not expired (`RuleLifetime.until(date)` in the past is skipped; the timed alert answers, 5 minutes to 1 week, are
+   `until(date)` rules. `untilQuit` / `untilLogout` / `untilRestart` rules are removed by `AppModel`:
+   an `untilQuit` rule ends when the app's last watched process exits, command-line tools included (`ProcessExitWatcher`);
+   an `untilLogout` rule ends at logout, restart or shut down while the app runs, otherwise at the next launch in a new
+   login session or after a reboot; an `untilRestart` rule ends at the next launch after a reboot. Until then the filter
+   keeps enforcing the configuration it saved);
+4. it has no schedule, or the time is inside its schedule (see below);
+5. all of its conditions match: app (signature or path, app group, or Apple services), server (host, domain, CIDR/IP, Apple domains), port, protocol (QUIC counts as UDP), direction, interface.
 
 App by signature: the bundle identifier must match **and** the running code's signature must validate and belong to the rule's
 team. A rule without a team is for Apple's own software (Apple platform code has no team identifier), so it needs Apple's signature;
@@ -28,15 +33,45 @@ answers are evidence (`HostAttribution`). When evidence contradicts a claim (the
 address differently, the connection is judged both ways and the stricter verdict (deny, then ask, then allow) wins. A claim nothing
 contradicts is used as is, so host rules keep working with encrypted system DNS.
 
+What counts as evidence depends on how lookups travel:
+* Plain DNS (encrypted DNS off): the filter reads the system resolver's lookups on UDP port 53. Answers another process gets
+  from its own server only vouch for that process's connections. DNS over TCP and lookups a process encrypts itself are not seen.
+* Egron's encrypted DNS on: the filter extension's DNS proxy (`DNSProxyProvider`, `DNSRelay`) receives every lookup to port 53,
+  UDP and TCP, from any process. An answer from the encrypted server the user chose is evidence for every process, whichever
+  process asked. A lookup sent to the network's server (an exception, a local name, the five minutes of network DNS, or the
+  fallback when the encrypted server fails) is treated as without the proxy: the system resolver's answers are evidence for
+  everyone, another process's only for itself, and a process that cannot be identified adds nothing. The proxy answers lookups
+  of the encrypted server's own name itself, from the addresses in the configuration, and those answers are not recorded.
+* Encrypted DNS of macOS (a DNS settings profile) or of another app: no answer is visible, so claims nothing contradicts are
+  used as is.
+
+Egron's own lookups: connections of the filter extension's own process are always allowed, whatever rules, blocklists and the
+mode say (`Verdict.Source.systemEssential`, "DNS lookups relayed by Egron"), and shown in the Network Monitor. The
+process connects only for the DNS proxy, and holding or dropping those connections would stop every lookup on the Mac.
+
 Domain matching: `slack.com` matches `slack.com` and `a.b.slack.com`, never `notslack.com`. Names are lowercased, trailing dot ignored.
 CIDR works for IPv4 and IPv6 (IPv4-mapped IPv6 is normalised to IPv4; v4 never matches a v6 range). Hostname-only requests cannot match address rules.
+
+Schedules: `Rule.schedule` (`RuleSchedule`, EgronCore/Models/RuleSchedule.swift) holds days of the week and a start and end
+time, in minutes after midnight. Times are wall-clock times in the Mac's time zone (`RuleEngine.timeZone`, which follows the
+system setting as it changes), compared by hour and minute: a window keeps its clock times across daylight saving changes and
+when the Mac moves to another zone. A window whose end is not after its start crosses midnight and belongs to the day it starts
+on (Friday 22:00 to 6:00 runs until Saturday 6:00); equal times mean 24 hours from the start, so 0:00 to 0:00 is the whole day.
+Outside its window a rule does not apply at all, so the connection falls to the next rule, a blocklist or the mode. A schedule
+never changes specificity or precedence. It decides only connections that start inside it: a connection already open when a
+window begins or ends is not cut. The filter judges connections waiting at an alert again on every minute while any rule has
+a schedule, so a window that begins can answer them. A schedule is validated when it is decoded (at least one day, days 1 to 7,
+times inside the day), so the filter rejects a configuration with a malformed one. A filter extension older than the app
+ignores the schedule and applies the rule at all times until the update replaces it. Tidy Up treats a scheduled rule as
+covering only rules with the same schedule. Choosing a schedule in the editor needs Egron Pro; existing scheduled rules keep
+applying without it.
 
 ## 2. Which applicable rule wins (first difference decides)
 0. **Priority.** A priority rule (`Rule.isPriority`) beats every rule that is not one, and every blocklist entry. Between priority
    rules the steps below apply. Alerts never create priority rules; **Allow** in What Was Blocked makes one only when an ordinary
    rule would still lose.
 1. **Specificity**, more specific beats broader. Compared lexicographically in this order:
-   server (host or single IP > domain, more labels first > CIDR, longer prefix first > any),
+   server (host or single IP > domain, more labels first > CIDR, longer prefix first > any or Apple domains),
    then port (single > range > any), then application (specific app > app group or Apple services > any app),
    then the number of non-wildcard protocol / direction / interface conditions.
 2. **User rule beats blocklist** at equal specificity (see below).
@@ -69,6 +104,14 @@ New installs get a built-in group **Apple Services** (fixed id `AppleServices.gr
 `Allow Apple services → any server`, outgoing only, enabled in every profile. It is an ordinary group and rule: it can be turned off,
 deleted, or edited to narrow it. Existing users are asked once (`StoreKey.appleServicesOffered`); a load that failed never counts as a new install.
 Because the rule names no server, any blocklist entry and any user rule naming a server or a specific app is more specific and wins.
+
+**Only Apple domains** (inspector toggle on an Apple services rule, also in the group's context menu, off by default) switches
+the rule's server from any server to `ServerMatcher.appleDomains`: `AppleServices.domains` (`apple`, `apple.com`,
+`apple-cloudkit.com`, `apple-mapkit.com`, `cdn-apple.com`, `mzstatic.com`, `apple.news`, `icloud.com`, `icloud-content.com`)
+and their subdomains. It ranks like any server, so it only narrows what the rule matches: everything that beat the broad rule
+still beats it. It needs a host name like a domain rule, so a connection by address alone falls to the next rule or the mode.
+It is stored as `{"kind":"any","only":"appleDomains"}`, so a filter extension older than the app keeps the broad rule
+instead of rejecting the configuration.
 
 ## 5. Pause
 While protection is paused (`FilterPause` in the configuration), every connection is allowed with `Verdict.Source.paused` and still

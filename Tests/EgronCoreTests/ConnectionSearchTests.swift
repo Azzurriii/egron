@@ -23,7 +23,7 @@ import Testing
     }
 
     private func matches(_ query: String, _ connection: Connection, showLocations: Bool = true) -> Bool {
-        ConnectionQuery.parse(query).matches(connection, showLocations: showLocations)
+        ConnectionQuery.parse(query).matches(connection, in: .init(showLocations: showLocations))
     }
 
     @Test func parsesQuotesNegationAndUnknownFieldsAsText() {

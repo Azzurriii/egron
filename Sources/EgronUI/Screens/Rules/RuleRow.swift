@@ -21,7 +21,7 @@ enum ActionFilter: String, CaseIterable, Identifiable {
 }
 
 enum QuickFilter: String, CaseIterable, Identifiable {
-    case none, suggestions, disabled, temporary, priority
+    case none, suggestions, disabled, temporary, scheduled, priority
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -29,6 +29,7 @@ enum QuickFilter: String, CaseIterable, Identifiable {
         case .suggestions: "With Tidy Up Suggestions"
         case .disabled: "Turned Off"
         case .temporary: "Temporary (Has an Expiry)"
+        case .scheduled: "Scheduled"
         case .priority: "Priority Rules"
         }
     }
@@ -38,6 +39,7 @@ enum QuickFilter: String, CaseIterable, Identifiable {
         case .suggestions: "wand.and.sparkles"
         case .disabled: "poweroff"
         case .temporary: "clock"
+        case .scheduled: "calendar.badge.clock"
         case .priority: "arrow.up.to.line"
         }
     }
@@ -60,12 +62,23 @@ struct RuleRow: Identifiable {
     var directionSort: String { rule.condition.direction.rawValue }
     var matchCount: Int { rule.matchCount }
     var lastMatchedSort: Date { rule.lastMatchedAt ?? .distantPast }
+    /// Soonest to end first: timed rules by expiry, then Until Quit, Until Logout, Until Restart, then Forever.
+    var lifetimeSort: Date {
+        switch rule.lifetime {
+        case .until(let end): end
+        case .untilQuit: .distantFuture.addingTimeInterval(-3)
+        case .untilLogout: .distantFuture.addingTimeInterval(-2)
+        case .untilRestart: .distantFuture.addingTimeInterval(-1)
+        case .forever: .distantFuture
+        }
+    }
     /// True when the rule is switched on but its group is off, so it is not in force.
     var isInert: Bool { !rule.isEnabled || !groupIsEnabled }
 
     func matches(search query: String) -> Bool {
         let fields = [rule.name, rule.notes, appName, serverText, portText, groupName, lifetimeText,
-                      rule.condition.server.kindTitle, rule.action.title, suggestion?.tag ?? ""]
+                      rule.condition.server.kindTitle, rule.action.title, suggestion?.tag ?? "",
+                      rule.schedule.map { RuleText.schedule($0) } ?? ""]
         return fields.contains { $0.localizedCaseInsensitiveContains(query) }
     }
 }

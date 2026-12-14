@@ -20,12 +20,18 @@ public enum StoreKey {
     /// Start of the local day that `Blocklist.blockedToday` counts (seconds since 1970), so the counters reset at midnight.
     public static let blockedTodayStart = "blockedTodayStart"
     public static let bootTime = "bootTime"
+    /// `LoginSession.id()` as of the last launch, so "Until Logout" rules end once the user has logged out.
+    public static let loginSession = "loginSession"
     /// Set once the built-in Apple Services group was created or offered, so an existing user is asked only once.
     public static let appleServicesOffered = "appleServicesOffered"
     /// The current `FilterPause` as JSON, absent when not paused.
     public static let pause = "pause"
     /// Set once the built-in Known Trackers list was created or offered, so an existing user is asked only once.
     public static let trackerListOffered = "trackerListOffered"
+    /// First-run setup: the step to resume at (`OnboardingStep.rawValue`), or `finished`. Absent before setup existed.
+    public static let onboarding = "onboarding"
+    /// "1" once the filter was active; cleared when setup is shown again because it was removed or refused.
+    public static let filterWasActive = "filterWasActive"
 }
 
 /// SQLite persistence (WAL) under `~/Library/Application Support/Egron/`. All SQL is constant text with bound

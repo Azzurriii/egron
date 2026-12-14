@@ -22,6 +22,20 @@ struct SystemObserverTests {
         #expect(wild.remoteAddress == nil && wild.localAddress == nil && wild.localPort == 5353)
     }
 
+    @Test func ignoresUnrecognizedSocketRowsWithoutStartingAProcess() {
+        let process = NettopParser.parse(line: "com.apple.WebKi.1234,,,0,0,")
+        let quic = NettopParser.parse(line: "quic6 2001:db8::1.60860<->2001:db8::2.443,en0,,1200,800,")
+        let tcp = NettopParser.parse(line: "tcp4 192.0.2.1:64122<->198.51.100.2:443,en0,Established,4181,6450,")
+
+        #expect(process == .process(name: "com.apple.WebKi", pid: 1234))
+        #expect(quic == nil)
+
+        let samples = NettopParser.group([process, quic, tcp].compactMap { $0 })
+        #expect(samples.count == 1)
+        #expect(samples[0].name == "com.apple.WebKi" && samples[0].pid == 1234)
+        #expect(samples[0].sockets.count == 1 && samples[0].sockets[0].remotePort == 443)
+    }
+
     @Test func identicalSocketsAreSummedNotAlternated() {
         let lines = ["udp4 *:*<->*:*,,,100,10,", "udp4 *:*<->*:*,,,5000,20,", "tcp4 10.0.0.2:5<->1.2.3.4:443,en0,Established,7,8,"]
         let sockets = lines.compactMap { line -> SocketSample? in

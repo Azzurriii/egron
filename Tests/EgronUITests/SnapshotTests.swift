@@ -51,6 +51,29 @@ import EgronCore
         (.locations, AnyView(LocationsSettings())), (.data, AnyView(DataSettings())),
     ]
 
+    @Test func renderRuleEditorWithSchedule() throws {
+        guard let dir = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DIR"] else { return }
+        let out = URL(fileURLWithPath: dir)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let m = AppModel.preview
+        let rule = Rule(action: .deny, condition: RuleCondition(server: .domain("example.com")), groupID: m.groups.first?.id ?? UUID(),
+                        schedule: RuleSchedule(weekdays: RuleSchedule.workdays, start: 9 * 60, end: 17 * 60))
+        let editor = RuleEditorForm(request: RuleEditorRequest(rule: rule, isNew: false)).environment(m)
+        try Self.render(editor, size: CGSize(width: 600, height: 1300), appearance: .aqua, to: out.appendingPathComponent("rule-editor-schedule.png"))
+    }
+
+    @Test func renderOnboarding() throws {
+        guard let dir = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DIR"] else { return }
+        let out = URL(fileURLWithPath: dir)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        for (scheme, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+            for step in OnboardingStep.allCases {
+                try Self.render(OnboardingView.preview(.firstRun, step), size: OnboardingView.size, appearance: scheme, to: out.appendingPathComponent("onboarding-\(step.rawValue)-\(name).png"))
+            }
+            try Self.render(OnboardingView.preview(.repair, .filter, issue: .needsApproval), size: OnboardingView.size, appearance: scheme, to: out.appendingPathComponent("onboarding-repair-filter-\(name).png"))
+        }
+    }
+
     @Test func renderScreens() throws {
         guard let dir = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DIR"] else { return }
         let out = URL(fileURLWithPath: dir)

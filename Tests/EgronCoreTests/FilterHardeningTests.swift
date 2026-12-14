@@ -153,6 +153,35 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("\(list.id.uuidString).json").path))
     }
 
+    @Test func anUninstallStopsWritingListsUntilTheAppSendsThemAgain() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("egron-lists-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let list = Fx.blocklist(["ads.example"])
+        let config = FilterConfiguration(groups: [Fx.group], blocklists: [list])
+        let listFile = dir.appendingPathComponent("\(list.id.uuidString).json")
+
+        // The folder is made on the first write, not when the store opens.
+        let store = BlocklistContentStore(directory: dir)
+        #expect(!FileManager.default.fileExists(atPath: dir.path))
+        var shipping = BlocklistShipping()
+        _ = store.merge(shipping.update(for: config))
+        #expect(FileManager.default.fileExists(atPath: listFile.path))
+
+        // The extension deletes its folder after `forgetAll()`; nothing writes it back until the app sends a list.
+        store.forgetAll()
+        try? FileManager.default.removeItem(at: dir)
+        #expect(store.fill(config).blocklists.first?.entries == list.entries)
+        #expect(!FileManager.default.fileExists(atPath: dir.path))
+        #expect(store.merge(shipping.update(for: config))?.blocklists.first?.entries == list.entries)
+        #expect(FileManager.default.fileExists(atPath: listFile.path))
+
+        // A list forgotten and not sent again is asked for.
+        store.forgetAll()
+        #expect(store.merge(shipping.update(for: config)) == nil)
+        shipping.reset()
+        #expect(store.merge(shipping.update(for: config))?.blocklists.first?.entries == list.entries)
+    }
+
     @Test func aConfigurationSavedWithEntriesIsKept() {
         let list = Fx.blocklist(["ads.example"])
         let store = BlocklistContentStore(directory: nil)
@@ -187,6 +216,7 @@ import Testing
 
 @Suite("Process exit watcher") struct ProcessExitWatcherTests {
     @Test func reportsTheAppOnceItsLastProcessExits() async throws {
+        let started = ContinuousClock.now
         let first = Process(), second = Process()
         for (p, delay) in [(first, "0.1"), (second, "0.4")] {
             p.executableURL = URL(fileURLWithPath: "/bin/sleep")
@@ -200,7 +230,10 @@ import Testing
         var iterator = exited.stream.makeAsyncIterator()
         let key = await iterator.next()
         #expect(key == "/bin/sleep")
-        #expect(!second.isRunning && watcher.watchedCount == 0)
+        // Reported after the second process (0.4 s), not the first (0.1 s). `Process.isRunning` is not checked: Foundation
+        // reaps the process on its own queue, which can still be running when the kernel's exit event arrives.
+        #expect(ContinuousClock.now - started >= .milliseconds(300))
+        #expect(watcher.watchedCount == 0)
     }
 
     @Test func aProcessThatAlreadyExitedCountsAtOnce() async throws {

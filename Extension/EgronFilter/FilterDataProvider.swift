@@ -13,9 +13,13 @@ import os
 /// - In Alert mode, a connection no rule decides is allowed when no app is connected to ask. Holding it would
 ///   break networking for the whole Mac.
 /// - A held connection that is not answered within `FilterIPC.alertTimeout` is denied.
+/// - Held connections are judged again when a configuration arrives and, while a rule has a schedule, at every
+///   minute, so a scheduled rule that starts applying decides them. Connections already open are not cut.
 /// - A flow whose remote address is not known yet (an unconnected UDP socket) is decided when its first data
 ///   moves, never allowed unchecked.
 /// - The only payload read is plain DNS on UDP port 53, to learn which name a connection to a bare address is for.
+///   The DNS proxy (`DNSProxyProvider`) adds the answers it relays to the same names.
+/// - Connections of this process (the DNS proxy relaying lookups) are always allowed.
 /// - A UDP flow macOS reports as inbound is judged as outgoing when it comes from a server the same process sent UDP
 ///   to recently (`RecentUDPPeers`): it is a reply, such as QUIC, not a new incoming connection.
 final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
@@ -50,11 +54,12 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     /// Flows waiting for their remote address before they can be evaluated.
     private var undecided: Set<UUID> = []
     private var lookups: [UUID: Lookups] = [:]
-    private var names = HostNameCache()
+    private let names = SharedHostNames.shared
     private var udpPeers = RecentUDPPeers()
+    /// Fires on each wall-clock minute, when scheduled rules start and stop applying.
+    private var minuteTimer: DispatchSourceTimer?
 
     private static let maxQueriesPerFlow = 64
-    private static let systemResolverPath = "/usr/sbin/mDNSResponder"
 
     // MARK: - Lifecycle
 
@@ -75,6 +80,8 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
             return self.lock.withLock { self.held.values.map(\.alert) }.sorted { $0.createdAt < $1.createdAt }
         }
 
+        startMinuteTimer()
+
         let settings = NEFilterSettings(rules: [], defaultAction: .filterData)
         nonisolated(unsafe) let done = completionHandler
         apply(settings) { [log] error in
@@ -84,6 +91,8 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     }
 
     override func stopFilter(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
+        minuteTimer?.cancel()
+        minuteTimer = nil
         let pending = lock.withLock { () -> [Held] in
             let all = Array(held.values); held.removeAll(); return all
         }
@@ -98,7 +107,13 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         lock.withLock { engine = compiled }
         Self.saveConfiguration(configuration)
         // A new rule may decide connections that are waiting for an answer.
+        reevaluateHeld(with: compiled)
+    }
+
+    /// Answers held connections that a rule now decides.
+    private func reevaluateHeld(with compiled: RuleEngine) {
         let waiting = lock.withLock { held }
+        guard !waiting.isEmpty else { return }
         let now = Date()
         for (id, item) in waiting {
             let c = item.connection
@@ -111,6 +126,20 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
             }
             if verdict.action != .ask { finish(id, verdict: verdict) }
         }
+    }
+
+    /// A minute is the resolution of `RuleSchedule`, so checking at each one catches every window edge.
+    private func startMinuteTimer() {
+        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        let seconds = 60 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
+        timer.schedule(wallDeadline: .now() + seconds, repeating: 60, leeway: .milliseconds(500))
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            let current = self.lock.withLock { self.engine }
+            if current.configuration.rules.contains(where: { $0.schedule != nil }) { self.reevaluateHeld(with: current) }
+        }
+        timer.resume()
+        minuteTimer = timer
     }
 
     // MARK: - Flows
@@ -160,13 +189,14 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     override func handleInboundData(from flow: NEFilterFlow, readBytesStartOffset offset: Int, readBytes: Data) -> NEFilterDataVerdict {
         if let verdict = decideDeferred(flow) { return verdict }
         if let answer = DNSMessage.answers(in: readBytes) {
-            lock.withLock {
-                // Only an answer to a query sent on this flow counts; anything else may be forged.
-                guard var entry = lookups[flow.identifier], entry.queries[answer.id] == answer.name else { return }
+            // Only an answer to a query sent on this flow counts; anything else may be forged.
+            let scope = lock.withLock { () -> String?? in
+                guard var entry = lookups[flow.identifier], entry.queries[answer.id] == answer.name else { return nil }
                 entry.queries[answer.id] = nil
                 lookups[flow.identifier] = entry
-                names.record(name: answer.name, addresses: answer.addresses, at: Date(), scope: entry.scope)
+                return .some(entry.scope)
             }
+            if case .some(let scope) = scope { names.record(name: answer.name, addresses: answer.addresses, at: Date(), scope: scope) }
         }
         return NEFilterDataVerdict(passBytes: readBytes.count, peekBytes: Int.max)
     }
@@ -218,13 +248,22 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         }
         let claimed = flow.remoteHostname.flatMap { $0.isEmpty || IPAddress($0) != nil ? nil : $0 }
         let attribution = direction == .outgoing
-            ? lock.withLock { HostAttribution.resolve(claimed: claimed, address: remote.ip, names: names, scope: app.id, at: now) }
+            ? names.attribution(claimed: claimed, address: remote.ip, scope: app.id, at: now)
             : HostAttribution(primary: claimed)
         let onLocalSubnet = direction == .incoming ? interfaces.isOnLocalSubnet(remote.ip) : nil
         // New outgoing flows are usually not bound to a local address yet; the route says where they will go.
         let interface = Self.localAddress(of: flow).flatMap { interfaces.interface(forLocalAddress: $0) }
             ?? interfaces.interface(routingTo: remote.ip)
             ?? NetworkInterface(name: "unknown", kind: .other)
+        // This process connects only for the DNS proxy, which relays every lookup on the Mac. Holding or dropping its
+        // connections would stop all lookups, so they are allowed and shown, like the system's DHCP client.
+        if pid == getpid() {
+            let endpoint = Endpoint(host: flow.remoteHostname.flatMap { $0.isEmpty ? nil : $0 }, ip: remote.ip, port: remote.port, transport: transport)
+            return .allow(Connection(app: app, endpoint: endpoint, direction: direction, interface: interface,
+                                     state: transport == .tcp ? .established : .datagram, firstSeen: now,
+                                     establishedAt: transport == .tcp ? now : nil, isLive: true, pid: pid,
+                                     verdict: Verdict(action: .allow, source: .systemEssential, reason: "DNS lookups relayed by Egron, always allowed")))
+        }
         func judge(_ host: String?) -> (Endpoint, Verdict) {
             let endpoint = Endpoint(host: host, ip: remote.ip, port: remote.port, transport: transport, onLocalSubnet: onLocalSubnet)
             return (endpoint, currentEngine.evaluate(ConnectionRequest(app: app, endpoint: endpoint, direction: direction, interface: interface), now: now))
@@ -288,17 +327,12 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     }
 
     private func startInspectingLookups(of flow: NEFilterFlow, by app: AppIdentity) {
-        let scope = Self.isSystemResolver(app) ? nil : app.id
+        let scope = app.isSystemResolver ? nil : app.id
         lock.withLock { lookups[flow.identifier] = Lookups(scope: scope) }
     }
 
     private static func isDNSLookup(_ flow: NEFilterSocketFlow, _ connection: Connection) -> Bool {
         flow.socketProtocol == IPPROTO_UDP && connection.endpoint.port == 53 && connection.direction == .outgoing
-    }
-
-    /// Answers obtained by the system resolver are trusted for every process.
-    private static func isSystemResolver(_ app: AppIdentity) -> Bool {
-        app.path == systemResolverPath && app.signing.kind == .appleSystem
     }
 
     private static func reporting(_ verdict: NEFilterNewFlowVerdict) -> NEFilterNewFlowVerdict {
@@ -421,18 +455,29 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     // MARK: - Persisted configuration
 
     /// The extension's own folder in /Library/Application Support (readable by root only).
+    static let storageURL: URL? = try? FileManager.default
+        .url(for: .applicationSupportDirectory, in: .localDomainMask, appropriateFor: nil, create: false)
+        .appendingPathComponent(FilterIPC.extensionBundleID, isDirectory: true)
+
+    private static let saving = OSAllocatedUnfairLock(initialState: true)
+    /// False after the app asked to remove the saved state for an uninstall, until it sends a configuration again.
+    static var savesState: Bool {
+        get { saving.withLock { $0 } }
+        set { saving.withLock { $0 = newValue } }
+    }
+
+    /// `storageURL`, created when missing, to write to; `nil` while `savesState` is false.
     static var storageDirectory: URL? {
-        guard let dir = try? FileManager.default.url(for: .applicationSupportDirectory, in: .localDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent(FilterIPC.extensionBundleID, isDirectory: true) else { return nil }
+        guard savesState, let dir = storageURL else { return nil }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
                                                  attributes: [.posixPermissions: 0o700])
         return dir
     }
 
-    private static var configurationURL: URL? { storageDirectory?.appendingPathComponent("configuration.json") }
+    private static let configurationName = "configuration.json"
 
     private static func loadConfiguration() -> FilterConfiguration? {
-        guard let url = configurationURL, let data = try? Data(contentsOf: url) else { return nil }
+        guard let url = storageURL?.appendingPathComponent(configurationName), let data = try? Data(contentsOf: url) else { return nil }
         return FilterIPC.decode(FilterConfiguration.self, from: data)
     }
 
@@ -441,7 +486,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private static func saveConfiguration(_ configuration: FilterConfiguration) {
         var slim = configuration
         for i in slim.blocklists.indices { slim.blocklists[i].entries = [] }
-        guard let url = configurationURL, let data = FilterIPC.encode(slim) else { return }
+        guard let url = storageDirectory?.appendingPathComponent(configurationName), let data = FilterIPC.encode(slim) else { return }
         try? data.write(to: url, options: [.atomic])
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }

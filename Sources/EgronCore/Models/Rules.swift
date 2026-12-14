@@ -47,12 +47,23 @@ public enum ServerMatcher: Sendable, Hashable, Codable {
     case domain(String)
     /// A single address (/32, /128) or a range.
     case cidr(CIDR)
+    /// Any server in `AppleServices.domains`. Ranks like `any` (it narrows a rule without making it beat more rules).
+    case appleDomains
 
-    enum CodingKeys: String, CodingKey { case kind, value }
+    /// `appleDomains` is stored as `any` with `only`, so a build that predates it, such as a filter extension not yet
+    /// replaced after an update, reads the broader rule it replaced instead of rejecting the whole configuration.
+    enum CodingKeys: String, CodingKey { case kind, value, only }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let kind = try c.decode(String.self, forKey: .kind)
-        if kind == "any" { self = .any; return }
+        if kind == "any" {
+            switch try c.decodeIfPresent(String.self, forKey: .only) {
+            case nil: self = .any
+            case "appleDomains": self = .appleDomains
+            case let other?: throw DecodingError.dataCorruptedError(forKey: .only, in: c, debugDescription: "Unknown server set \(other)")
+            }
+            return
+        }
         let value = try c.decode(String.self, forKey: .value)
         switch kind {
         case "host": self = .host(DomainName.normalize(value))
@@ -72,21 +83,24 @@ public enum ServerMatcher: Sendable, Hashable, Codable {
         case .host(let h): try c.encode("host", forKey: .kind); try c.encode(h, forKey: .value)
         case .domain(let d): try c.encode("domain", forKey: .kind); try c.encode(d, forKey: .value)
         case .cidr(let r): try c.encode("cidr", forKey: .kind); try c.encode(r.description, forKey: .value)
+        case .appleDomains: try c.encode("any", forKey: .kind); try c.encode("appleDomains", forKey: .only)
         }
     }
 
-    /// "any server", "wss-primary.slack.com", "any server in slack.com", "10.0.0.0/8"
+    /// "any server", "wss-primary.slack.com", "any server in slack.com", "10.0.0.0/8", "Apple domains"
     public var phrase: String {
         switch self {
         case .any: "any server"
         case .host(let h): h
         case .domain(let d): "any server in \(d)"
         case .cidr(let r): r.description
+        case .appleDomains: "Apple domains"
         }
     }
     public var kindTitle: String {
         switch self {
         case .any: "Any"
+        case .appleDomains: "Apple"
         case .host: "Host"
         case .domain: "Domain"
         case .cidr(let r): r.isSingleAddress ? "IP" : "IP range"
@@ -190,7 +204,7 @@ public struct RuleCondition: Sendable, Hashable, Codable {
 /// How narrowly a condition targets a connection. Compared lexicographically in the order the fields are declared:
 /// server first, then port, then application, then the remaining conditions. See docs/RULES.md.
 public struct Specificity: Sendable, Hashable, Comparable {
-    /// host / single IP = 4, domain = 3, CIDR = 2, any = 0.
+    /// host / single IP = 4, domain = 3, CIDR = 2, any or Apple domains = 0.
     public var serverRank: Int
     /// Tie-break inside a rank: more domain labels / longer prefix is narrower.
     public var serverDetail: Int
@@ -209,7 +223,7 @@ extension RuleCondition {
     public var specificity: Specificity {
         let serverRank: Int, detail: Int
         switch server {
-        case .any: (serverRank, detail) = (0, 0)
+        case .any, .appleDomains: (serverRank, detail) = (0, 0)
         case .host: (serverRank, detail) = (4, 0)
         case .cidr(let c): (serverRank, detail) = c.isSingleAddress ? (4, 0) : (2, c.prefixLength)
         case .domain(let d): (serverRank, detail) = (3, DomainName.labelCount(d))
@@ -231,8 +245,23 @@ extension RuleCondition {
 public enum RuleLifetime: Sendable, Hashable, Codable {
     case forever
     case untilQuit
+    /// Ends with the user's login session: at logout while Egron runs, otherwise when Egron next starts in a new session.
+    case untilLogout
     case untilRestart
     case until(Date)
+
+    /// The time limits offered when answering an alert or editing a rule.
+    public static let presetDurations: [TimeInterval] = [300, 900, 1800, 3600, 86_400, 604_800]
+
+    /// "5 Minutes", "1 Hour", "1 Day", for a preset duration.
+    public static func durationTitle(_ seconds: TimeInterval) -> String {
+        let minutes = Int(seconds / 60)
+        if minutes < 60 { return "\(minutes) Minutes" }
+        if minutes < 1440 { let h = minutes / 60; return h == 1 ? "1 Hour" : "\(h) Hours" }
+        if minutes < 10_080 { let d = minutes / 1440; return d == 1 ? "1 Day" : "\(d) Days" }
+        let w = minutes / 10_080
+        return w == 1 ? "1 Week" : "\(w) Weeks"
+    }
 
     public func isExpired(at now: Date) -> Bool {
         if case .until(let d) = self { return d <= now }
@@ -242,18 +271,22 @@ public enum RuleLifetime: Sendable, Hashable, Codable {
         switch self {
         case .forever: "Forever"
         case .untilQuit: "Until Quit"
+        case .untilLogout: "Until Logout"
         case .untilRestart: "Until Restart"
         case .until(let d): "Until " + d.formatted(date: .abbreviated, time: .shortened)
         }
     }
 
-    enum CodingKeys: String, CodingKey { case kind, date }
+    /// `untilLogout` is stored as `untilRestart` with `endsAtLogout`, so a build that predates it, such as a filter
+    /// extension not yet replaced after an update, reads a rule that also never expires on its own instead of
+    /// rejecting the whole configuration.
+    enum CodingKeys: String, CodingKey { case kind, date, endsAtLogout }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         switch try c.decode(String.self, forKey: .kind) {
         case "forever": self = .forever
         case "untilQuit": self = .untilQuit
-        case "untilRestart": self = .untilRestart
+        case "untilRestart": self = try c.decodeIfPresent(Bool.self, forKey: .endsAtLogout) == true ? .untilLogout : .untilRestart
         case "until": self = .until(try c.decode(Date.self, forKey: .date))
         case let other: throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "Unknown lifetime \(other)")
         }
@@ -263,6 +296,7 @@ public enum RuleLifetime: Sendable, Hashable, Codable {
         switch self {
         case .forever: try c.encode("forever", forKey: .kind)
         case .untilQuit: try c.encode("untilQuit", forKey: .kind)
+        case .untilLogout: try c.encode("untilRestart", forKey: .kind); try c.encode(true, forKey: .endsAtLogout)
         case .untilRestart: try c.encode("untilRestart", forKey: .kind)
         case .until(let d): try c.encode("until", forKey: .kind); try c.encode(d, forKey: .date)
         }
@@ -307,23 +341,32 @@ public struct Rule: Sendable, Codable, Hashable, Identifiable {
     /// A priority rule beats every rule that is not one, and every blocklist entry, whatever its specificity.
     /// Between priority rules the usual precedence applies. Alerts never create them.
     public var isPriority: Bool
+    /// When set, the rule applies only inside this weekly window; nil means at all times.
+    public var schedule: RuleSchedule?
 
     public init(id: UUID = UUID(), name: String = "", notes: String = "", action: RuleAction, condition: RuleCondition,
                 isEnabled: Bool = true, createdAt: Date = Date(),
                 lastMatchedAt: Date? = nil, matchCount: Int = 0, lifetime: RuleLifetime = .forever, groupID: UUID,
-                sortOrder: Int = 0, exceptionForBlocklistID: UUID? = nil, isPriority: Bool = false) {
+                sortOrder: Int = 0, exceptionForBlocklistID: UUID? = nil, isPriority: Bool = false,
+                schedule: RuleSchedule? = nil) {
         self.id = id; self.name = name; self.notes = notes; self.action = action; self.condition = condition
         self.isEnabled = isEnabled; self.createdAt = createdAt
         self.lastMatchedAt = lastMatchedAt; self.matchCount = matchCount; self.lifetime = lifetime; self.groupID = groupID
         self.sortOrder = sortOrder; self.exceptionForBlocklistID = exceptionForBlocklistID; self.isPriority = isPriority
+        self.schedule = schedule
+    }
+
+    /// Whether the rule's schedule, if any, includes `date` in `timeZone`.
+    public func isScheduled(at date: Date, in timeZone: TimeZone) -> Bool {
+        schedule?.contains(date, in: timeZone) ?? true
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, notes, action, condition, isEnabled, createdAt, lastMatchedAt, matchCount, lifetime, groupID, sortOrder
-        case exceptionForBlocklistID, isPriority
+        case exceptionForBlocklistID, isPriority, schedule
     }
 
-    /// Tolerant decoding: rules saved before priority existed are not priority rules.
+    /// Tolerant decoding: rules saved before priority existed are not priority rules, and before schedules apply at all times.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(id: try c.decode(UUID.self, forKey: .id), name: try c.decode(String.self, forKey: .name),
@@ -333,7 +376,8 @@ public struct Rule: Sendable, Codable, Hashable, Identifiable {
                   matchCount: try c.decode(Int.self, forKey: .matchCount), lifetime: try c.decode(RuleLifetime.self, forKey: .lifetime),
                   groupID: try c.decode(UUID.self, forKey: .groupID), sortOrder: try c.decode(Int.self, forKey: .sortOrder),
                   exceptionForBlocklistID: try c.decodeIfPresent(UUID.self, forKey: .exceptionForBlocklistID),
-                  isPriority: try c.decodeIfPresent(Bool.self, forKey: .isPriority) ?? false)
+                  isPriority: try c.decodeIfPresent(Bool.self, forKey: .isPriority) ?? false,
+                  schedule: try c.decodeIfPresent(RuleSchedule.self, forKey: .schedule))
     }
 
     public func title(appGroups: [AppGroup] = []) -> String {

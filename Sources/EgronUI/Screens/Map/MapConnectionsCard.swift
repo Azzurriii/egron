@@ -12,7 +12,6 @@ struct MapConnectionsCard: View {
 
     @State private var selectedRow: Connection.ID?
     @State private var columns = TableColumnCustomization<Connection>()
-    @State private var tableWidth: CGFloat = 10_000
 
     /// The city column is useless once one city is selected, and blank with a country-level database.
     private var hasCities: Bool { selection.cityID == nil && rows.contains { $0.endpoint.geo?.hasCity == true } }
@@ -31,7 +30,6 @@ struct MapConnectionsCard: View {
         .onChange(of: selection) { selectedRow = nil }
         .onAppear { updateCityColumn() }
         .onChange(of: hasCities) { updateCityColumn() }
-        .onChange(of: tableWidth) { updateCityColumn() }
     }
 
     private var title: String { placeName.map { "Connections to \($0)" } ?? "Connections" }
@@ -87,7 +85,7 @@ struct MapConnectionsCard: View {
     private var target: Connection? { rows.first { $0.id == selectedRow } ?? rows.first }
 
     /// A country-level GeoIP database never knows the city: hide the column instead of showing blanks.
-    private func updateCityColumn() { columns[visibility: "city"] = hasCities && tableWidth >= 560 ? .automatic : .hidden }
+    private func updateCityColumn() { columns[visibility: "city"] = hasCities ? .automatic : .hidden }
 
     private var table: some View {
         Table(rows, selection: $selectedRow, columnCustomization: $columns) {
@@ -135,6 +133,5 @@ struct MapConnectionsCard: View {
         }
         .tableStyle(.inset)
         .scrollContentBackground(.hidden)
-        .onWidthChange { tableWidth = $0 }
     }
 }

@@ -14,11 +14,15 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     let connectionEvents: AsyncStream<ConnectionEvent>
     let trafficSamples: AsyncStream<TrafficSampleEvent>
     let pendingAlerts: AsyncStream<PendingAlert>
+    let encryptedDNSStatus: AsyncStream<EncryptedDNSStatus>
+    let setupIssues: AsyncStream<FilterSetupIssue?>
 
     private let status: AsyncStream<FilterStatus>.Continuation
+    private let dnsStatus: AsyncStream<EncryptedDNSStatus>.Continuation
     private let events: AsyncStream<ConnectionEvent>.Continuation
     private let traffic: AsyncStream<TrafficSampleEvent>.Continuation
     private let alerts: AsyncStream<PendingAlert>.Continuation
+    private let issues: AsyncStream<FilterSetupIssue?>.Continuation
     private let log = Logger(subsystem: FilterIPC.appBundleID, category: "extension")
     private let queue = DispatchQueue(label: FilterIPC.appBundleID + ".extension")
 
@@ -26,7 +30,19 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     private var started = false
     private var activated = false
     private var wantsEnabled = true
+    /// The content filter's configuration was saved enabled. The XPC handshake alone does not prove the filter runs:
+    /// the DNS proxy keeps the extension running too.
+    private var filterEnabledInSystem = false
+    private var filterObserver: NSObjectProtocol?
     private var lastConfiguration: FilterConfiguration?
+    /// What encrypted DNS should do; `nil` is off. Applied once the extension is activated.
+    private var wantedDNS: EncryptedDNSConfiguration?
+    /// The model has said what encrypted DNS should do. Until then `wantedDNS == nil` does not mean off, and a proxy
+    /// left running must not be turned off.
+    private var dnsWantKnown = false
+    private var dnsObserver: NSObjectProtocol?
+    /// The system's DNS proxy setting is on for Egron, as far as this process knows.
+    private var dnsProxyOn = false
     /// Which blocklist contents the extension was sent on the current connection.
     private var shipping = BlocklistShipping()
     private var reconnectDelay: TimeInterval = 1
@@ -36,6 +52,8 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         (connectionEvents, events) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(20_000))
         (trafficSamples, traffic) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(20_000))
         (pendingAlerts, alerts) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1_000))
+        (encryptedDNSStatus, dnsStatus) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(8))
+        (setupIssues, issues) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(8))
         super.init()
     }
 
@@ -60,6 +78,11 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
     }()
 
+    /// What the extension at the other end of an XPC connection must be signed as: this build's, by this app's team.
+    static var extensionCodeRequirement: String? {
+        teamID.map { "anchor apple generic and identifier \"\(FilterIPC.extensionBundleID)\" and certificate leaf[subject.OU] = \"\($0)\"" }
+    }
+
     // MARK: - FilterBackend
 
     func start() async {
@@ -72,6 +95,20 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
             }
             guard Self.teamID != nil else {
                 self.status.yield(.unavailable(reason: "This build is not signed by a developer team"))
+                return
+            }
+            self.status.yield(.unavailable(reason: "The filter extension has not been set up yet"))
+        }
+    }
+
+    /// Submits the activation request, which shows macOS's prompts on a new install. The model holds it back while
+    /// first-run setup explains them, and calls it again when the user asks to enable the filter: once the extension
+    /// is activated, that saves the filter configuration again, which asks again if it was refused.
+    func activate() async {
+        queue.async {
+            guard self.started, Self.extensionIsEmbedded, Self.teamID != nil else { return }
+            if self.activated {
+                if !(self.filterEnabledInSystem && self.connection != nil) { self.setFilterConfiguration(enabled: self.wantsEnabled) }
                 return
             }
             self.status.yield(.unavailable(reason: "Installing the filter extension…"))
@@ -90,27 +127,35 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         }
     }
 
+    /// Returns once the extension has answered, or after two seconds, so quitting can wait for a last change.
     func apply(configuration: FilterConfiguration) async {
-        queue.async {
-            self.lastConfiguration = configuration
-            self.sendConfiguration()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let pending = OSAllocatedUnfairLock<CheckedContinuation<Void, Never>?>(initialState: continuation)
+            let finish: @Sendable () -> Void = { pending.withLock { $0.take() }?.resume() }
+            queue.async {
+                self.lastConfiguration = configuration
+                self.sendConfiguration(finished: finish)
+            }
+            queue.asyncAfter(deadline: .now() + 2, execute: finish)
         }
     }
 
-    /// Sends the latest configuration, with only the blocklist contents the extension has not been sent. Call on `queue`.
-    private func sendConfiguration(retrying: Bool = true) {
-        guard let configuration = lastConfiguration, let provider = proxy() else { return }
-        guard let data = FilterIPC.encode(shipping.update(for: configuration)) else { return }
+    /// Sends the latest configuration, with only the blocklist contents the extension has not been sent, and calls
+    /// `finished` when the extension has answered or nothing could be sent. Call on `queue`.
+    private func sendConfiguration(retrying: Bool = true, finished: @escaping @Sendable () -> Void = {}) {
+        guard let configuration = lastConfiguration, let provider = proxy(),
+              let data = FilterIPC.encode(shipping.update(for: configuration)) else { finished(); return }
         provider.apply(configuration: data) { [weak self, log] accepted in
-            guard !accepted, let backend = self else { return }
+            guard !accepted, let backend = self else { finished(); return }
             guard retrying else {
                 log.error("the filter extension rejected the configuration")
+                finished()
                 return
             }
             // The extension is missing a list (it was reinstalled, or its files were removed): send every list again.
             backend.queue.async {
                 backend.shipping.reset()
-                backend.sendConfiguration(retrying: false)
+                backend.sendConfiguration(retrying: false, finished: finished)
             }
         }
     }
@@ -128,6 +173,25 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         queue.async { self.proxy()?.resolve(alertID: alert.id.uuidString, allow: decision.action == .allow, origin: decision.origin.rawValue) }
     }
 
+    func apply(encryptedDNS: EncryptedDNSConfiguration?) async {
+        queue.async {
+            self.wantedDNS = encryptedDNS
+            self.dnsWantKnown = true
+            if encryptedDNS != nil {
+                guard Self.extensionIsEmbedded, Self.teamID != nil else {
+                    self.dnsStatus.yield(.unavailable("Needs the filter extension, which this build does not have"))
+                    return
+                }
+            }
+            // Before activation finishes, the value is applied by `didFinishWithResult`.
+            guard self.activated else {
+                if encryptedDNS != nil { self.dnsStatus.yield(.unavailable("Waiting for the filter extension to be allowed")) }
+                return
+            }
+            self.setDNSProxy()
+        }
+    }
+
     // MARK: - System extension activation
 
     func request(_ request: OSSystemExtensionRequest, actionForReplacingExtension existing: OSSystemExtensionProperties,
@@ -136,6 +200,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     }
 
     func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
+        issues.yield(.needsApproval)
         status.yield(.unavailable(reason: "Allow “Egron” in System Settings › General › Login Items & Extensions › Network Extensions"))
     }
 
@@ -146,10 +211,13 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         }
         activated = true
         setFilterConfiguration(enabled: wantsEnabled)
+        // Otherwise `apply(encryptedDNS:)` sets the DNS proxy once it is called.
+        if dnsWantKnown { setDNSProxy() }
     }
 
     func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
         log.error("activation failed: \(error.localizedDescription, privacy: .public)")
+        if (error as? OSSystemExtensionError)?.code == .unsupportedParentBundleLocation { issues.yield(.notInApplications) }
         status.yield(.unavailable(reason: "The filter extension could not be installed (\(error.localizedDescription))"))
     }
 
@@ -169,10 +237,25 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
             }
             manager.isEnabled = enabled
             manager.saveToPreferences { error in
-                if let error { self.fail("The filter was not allowed in System Settings", error); return }
+                if let error {
+                    self.queue.async { self.filterEnabledInSystem = false }
+                    if (error as NSError).domain == NEFilterErrorDomain,
+                       (error as NSError).code == NEFilterManagerError.configurationPermissionDenied.rawValue {
+                        self.issues.yield(.filterNotAllowed)
+                    }
+                    self.fail("The filter was not allowed in System Settings", error)
+                    return
+                }
                 self.queue.async {
+                    self.filterEnabledInSystem = enabled
+                    self.observeFilterChanges()
                     if enabled {
                         self.connect()
+                    } else if self.wantedDNS != nil, self.dnsProxyOn {
+                        // The DNS proxy keeps the extension running: stay connected to it.
+                        self.proxy()?.setEnabled(false) { _ in }
+                        if self.connection == nil { self.connect() }
+                        self.status.yield(.off)
                     } else {
                         // The system stops the extension when its filter is disabled.
                         self.connection?.invalidate()
@@ -192,7 +275,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     // MARK: - XPC
 
     private func connect() {
-        guard started, let teamID = Self.teamID else { return }
+        guard started, let requirement = Self.extensionCodeRequirement else { return }
         guard let name = Self.machServiceName else {
             status.yield(.unavailable(reason: "The filter extension in this build has no service name"))
             return
@@ -202,7 +285,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         c.remoteObjectInterface = NSXPCInterface(with: FilterProviderXPC.self)
         c.exportedInterface = NSXPCInterface(with: FilterAppXPC.self)
         c.exportedObject = self
-        c.setCodeSigningRequirement("anchor apple generic and identifier \"\(FilterIPC.extensionBundleID)\" and certificate leaf[subject.OU] = \"\(teamID)\"")
+        c.setCodeSigningRequirement(requirement)
         let token = ObjectIdentifier(c)
         let lost: @Sendable () -> Void = { [weak self] in
             guard let backend = self else { return }
@@ -222,8 +305,9 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     private func connectionLost(_ token: ObjectIdentifier) {
         guard let current = connection, ObjectIdentifier(current) == token else { return }
         connection = nil
-        guard started, wantsEnabled else { return }
-        status.yield(.unavailable(reason: "Lost contact with the filter extension; reconnecting"))
+        guard started, wantsEnabled || (wantedDNS != nil && dnsProxyOn) else { return }
+        // With the filter off the connection only serves the DNS proxy: the filter's status stays off.
+        if wantsEnabled { status.yield(.unavailable(reason: "Lost contact with the filter extension; reconnecting")) }
         let delay = reconnectDelay
         reconnectDelay = min(delay * 2, 30)
         queue.asyncAfter(deadline: .now() + delay) { [weak self] in
@@ -237,8 +321,125 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         // A new connection may reach a new extension process: it gets every list again.
         shipping.reset()
         sendConfiguration()
+        sendDNSConfiguration()
         proxy()?.setEnabled(wantsEnabled) { _ in }
-        status.yield(wantsEnabled ? .active : .off)
+        if !wantsEnabled {
+            status.yield(.off)
+        } else if filterEnabledInSystem {
+            issues.yield(nil)
+            status.yield(.active)
+        }
+    }
+
+    /// The filter can be turned off in System Settings while the DNS proxy keeps the extension, and the
+    /// connection to it, running.
+    private func observeFilterChanges() {
+        guard filterObserver == nil else { return }
+        filterObserver = NotificationCenter.default.addObserver(forName: .NEFilterConfigurationDidChange, object: nil, queue: nil) { [weak self] _ in
+            let manager = NEFilterManager.shared()
+            manager.loadFromPreferences { [weak self] error in
+                guard let self, error == nil else { return }
+                let enabled = manager.isEnabled
+                self.queue.async {
+                    guard self.wantsEnabled, enabled != self.filterEnabledInSystem else { return }
+                    self.filterEnabledInSystem = enabled
+                    if !enabled {
+                        self.issues.yield(.filterNotAllowed)
+                        self.status.yield(.unavailable(reason: "The filter was turned off in System Settings"))
+                    } else if self.connection != nil {
+                        self.issues.yield(nil)
+                        self.status.yield(.active)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Encrypted DNS
+
+    /// Sends the DNS proxy its configuration, then turns the system's DNS proxy setting on or off. Call on `queue`.
+    private func setDNSProxy() {
+        let wanted = wantedDNS
+        if wanted != nil { sendDNSConfiguration() }
+        observeDNSProxyChanges()
+        let manager = NEDNSProxyManager.shared()
+        manager.loadFromPreferences { [weak self] error in
+            guard let self else { return }
+            if let error { self.dnsFailed("The DNS proxy setting could not be read", error); return }
+            guard wanted != nil else {
+                self.queue.async { self.dnsProxyOn = false }
+                guard manager.isEnabled else { return }
+                manager.isEnabled = false
+                manager.saveToPreferences { [weak self] error in
+                    if let error { self?.dnsFailed("The DNS proxy could not be turned off", error) }
+                }
+                return
+            }
+            // The configuration travels over XPC, so a proxy already on needs no save.
+            guard !manager.isEnabled || manager.providerProtocol?.providerBundleIdentifier != FilterIPC.extensionBundleID else {
+                self.queue.async { self.dnsProxyStarted() }
+                return
+            }
+            let proto = NEDNSProxyProviderProtocol()
+            proto.providerBundleIdentifier = FilterIPC.extensionBundleID
+            manager.providerProtocol = proto
+            manager.localizedDescription = "Egron"
+            manager.isEnabled = true
+            manager.saveToPreferences { [weak self] error in
+                guard let self else { return }
+                if let error { self.dnsFailed("macOS did not allow the DNS proxy", error); return }
+                self.queue.async { self.dnsProxyStarted() }
+            }
+        }
+    }
+
+    /// Call on `queue`.
+    private func dnsProxyStarted() {
+        if !dnsProxyOn {
+            dnsProxyOn = true
+            // Replaces an earlier problem until the proxy reports its first lookup. Sending the configuration again
+            // after it makes the proxy report its next result, even one it reported before.
+            dnsStatus.yield(.starting)
+            sendDNSConfiguration()
+        }
+        // The proxy runs in the extension, which may only now have started.
+        if connection == nil { connect() }
+    }
+
+    /// Call on `queue`.
+    private func sendDNSConfiguration() {
+        guard let wanted = wantedDNS, let data = FilterIPC.encode(wanted), let provider = proxy() else { return }
+        provider.applyEncryptedDNS(configuration: data) { [log] accepted in
+            if !accepted { log.error("the filter extension rejected the DNS configuration") }
+        }
+    }
+
+    /// macOS allows one DNS proxy: another app turning its own on turns Egron's off.
+    private func observeDNSProxyChanges() {
+        guard dnsObserver == nil else { return }
+        dnsObserver = NotificationCenter.default.addObserver(forName: .NEDNSProxyConfigurationDidChange, object: nil, queue: nil) { [weak self] _ in
+            guard let self else { return }
+            let manager = NEDNSProxyManager.shared()
+            manager.loadFromPreferences { [weak self] error in
+                guard let self, error == nil else { return }
+                let enabled = manager.isEnabled
+                self.queue.async {
+                    guard self.wantedDNS != nil else { return }
+                    if enabled {
+                        // Turned back on in System Settings.
+                        self.dnsProxyStarted()
+                    } else {
+                        self.dnsProxyOn = false
+                        self.dnsStatus.yield(.unavailable("The DNS proxy was turned off in System Settings or by another app"))
+                    }
+                }
+            }
+        }
+    }
+
+    private func dnsFailed(_ message: String, _ error: Error) {
+        log.error("\(message, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        dnsStatus.yield(.unavailable("\(message) (\(error.localizedDescription))"))
     }
 
     private func proxy() -> FilterProviderXPC? {
@@ -257,6 +458,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
             case .sample(let app, let bytesIn, let bytesOut, let at): traffic.yield(TrafficSampleEvent(app: app, at: at, bytesIn: bytesIn, bytesOut: bytesOut))
             case .alert(let alert): alerts.yield(alert)
             case .alertClosed(let id): events.yield(.alertWithdrawn(id: id))
+            case .encryptedDNS(let s): dnsStatus.yield(s)
             }
         }
     }
@@ -324,6 +526,13 @@ actor FailoverBackend: FilterBackend {
     func setEnabled(_ enabled: Bool) async { await primary.setEnabled(enabled) }
 
     func resolve(alert: PendingAlert, decision: AlertDecision) async { await primary.resolve(alert: alert, decision: decision) }
+
+    nonisolated var encryptedDNSStatus: AsyncStream<EncryptedDNSStatus> { primary.encryptedDNSStatus }
+    nonisolated var setupIssues: AsyncStream<FilterSetupIssue?> { primary.setupIssues }
+
+    func activate() async { await primary.activate() }
+
+    func apply(encryptedDNS: EncryptedDNSConfiguration?) async { await primary.apply(encryptedDNS: encryptedDNS) }
 
     func problem() -> String? { primaryProblem }
 

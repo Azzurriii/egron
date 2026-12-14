@@ -5,10 +5,10 @@ import EgronCore
 /// readable errors, never a silent fallback.
 struct RuleDraft {
     enum AppKind: Hashable { case any, app, group, appleServices }
-    enum ServerKind: Hashable { case any, domain, host, address }
+    enum ServerKind: Hashable { case any, domain, host, address, appleDomains }
     enum PortKind: Hashable { case any, single, range }
     enum InterfaceKind: Hashable { case any, kind, named }
-    enum LifetimeChoice: Hashable { case forever, untilQuit, untilRestart, hour, until }
+    enum LifetimeChoice: Hashable { case forever, untilQuit, untilLogout, untilRestart, duration(TimeInterval), until }
 
     /// Identity, statistics and flags the editor does not change.
     var base: Rule
@@ -32,6 +32,13 @@ struct RuleDraft {
 
     var lifetime: LifetimeChoice
     var untilDate: Date
+
+    /// Applies only at the chosen times (`Rule.schedule`).
+    var isScheduled: Bool
+    var weekdays: Set<Int>
+    /// Only the hour and minute of these are used, in the Mac's time zone.
+    var startTime: Date
+    var endTime: Date
 
     var groupID: UUID
     var name: String
@@ -58,6 +65,7 @@ struct RuleDraft {
         case .domain(let d): serverKind = .domain; serverText = d
         case .host(let h): serverKind = .host; serverText = h
         case .cidr(let r): serverKind = .address; serverText = r.description
+        case .appleDomains: serverKind = .appleDomains; serverText = ""
         }
         switch c.port {
         case .any: portKind = .any; portText = ""; portEndText = ""
@@ -73,9 +81,15 @@ struct RuleDraft {
         switch rule.lifetime {
         case .forever: lifetime = .forever; untilDate = now.addingTimeInterval(86_400)
         case .untilQuit: lifetime = .untilQuit; untilDate = now.addingTimeInterval(86_400)
+        case .untilLogout: lifetime = .untilLogout; untilDate = now.addingTimeInterval(86_400)
         case .untilRestart: lifetime = .untilRestart; untilDate = now.addingTimeInterval(86_400)
         case .until(let d): lifetime = .until; untilDate = d
         }
+        let schedule = rule.schedule ?? RuleSchedule(weekdays: RuleSchedule.workdays, start: 9 * 60, end: 17 * 60)
+        isScheduled = rule.schedule != nil
+        weekdays = schedule.weekdays
+        startTime = Self.time(minutes: schedule.start)
+        endTime = Self.time(minutes: schedule.end)
         groupID = rule.groupID
         name = rule.name
         notes = rule.notes
@@ -89,7 +103,11 @@ struct RuleDraft {
         return r.title(appGroups: appGroups)
     }
 
-    var lifetimePhrase: String? { lifetime == .hour ? "for 1 hour" : nil }
+    /// A time limit counts from saving, so the sentence names the duration rather than an end date.
+    var lifetimePhrase: String? {
+        if case .duration(let d) = lifetime { return "for " + RuleLifetime.durationTitle(d).lowercased() }
+        return nil
+    }
 
     /// The code directory hash of the program at a path; injectable for tests.
     var codeHash: (String) -> String? = AppIdentityResolver.codeHash(executablePath:)
@@ -133,6 +151,7 @@ struct RuleDraft {
         let text = serverText.trimmingCharacters(in: .whitespacesAndNewlines)
         switch serverKind {
         case .any: server = .any
+        case .appleDomains: server = .appleDomains
         case .domain, .host:
             let isDomain = serverKind == .domain
             var value = DomainName.normalize(text)
@@ -180,12 +199,15 @@ struct RuleDraft {
         case .untilQuit:
             life = .untilQuit
             if appKind != .app { errors.append("“Until Quit” needs a specific application.") }
+        case .untilLogout: life = .untilLogout
         case .untilRestart: life = .untilRestart
-        case .hour: life = .until(now.addingTimeInterval(3600))
+        case .duration(let d): life = .until(now.addingTimeInterval(d))
         case .until:
             life = .until(untilDate)
             if untilDate <= now { errors.append("The expiry date must be in the future.") }
         }
+
+        if isScheduled && weekdays.isEmpty { errors.append("Choose at least one day.") }
 
         guard errors.isEmpty else { return .failure(DraftErrors(messages: errors)) }
 
@@ -198,7 +220,20 @@ struct RuleDraft {
         rule.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         rule.isEnabled = isEnabled
         rule.isPriority = isPriority
+        rule.schedule = isScheduled
+            ? RuleSchedule(weekdays: weekdays, start: Self.minutes(of: startTime), end: Self.minutes(of: endTime)) : nil
         return .success(rule)
+    }
+
+    /// Minutes after midnight of a time of day, in the Mac's calendar.
+    static func minutes(of date: Date, calendar: Calendar = .current) -> Int {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
+
+    /// `minutes` after midnight on 1 January 2001, a day with no daylight saving change, for a time picker.
+    static func time(minutes: Int, calendar: Calendar = .current) -> Date {
+        calendar.date(from: DateComponents(year: 2001, month: 1, day: 1, hour: minutes / 60, minute: minutes % 60)) ?? Date()
     }
 
     static func parsePort(_ text: String) -> UInt16? {

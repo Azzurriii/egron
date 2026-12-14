@@ -10,11 +10,12 @@ enum T {
     static let browser = AppIdentity(name: "Browser", bundleID: "com.example.browser", path: "/Applications/Browser.app/Contents/MacOS/Browser", signing: .apple)
 
     static func flow(_ app: AppIdentity, host: String, ip: String, cc: String = "US", country: String = "United States", city: String = "Testville",
-                     port: UInt16 = 443, action: RuleAction = .allow, count: Int = 1, sent: UInt64 = 0, recv: UInt64 = 0, ago: TimeInterval = 5) -> Connection {
+                     port: UInt16 = 443, action: RuleAction = .allow, count: Int = 1, sent: UInt64 = 0, recv: UInt64 = 0,
+                     interface: NetworkInterface = .wifi, ago: TimeInterval = 5) -> Connection {
         let geo = GeoLocation(city: city, country: country, countryCode: cc, latitude: 10, longitude: 20)
         let ep = Endpoint(host: host, ip: ip, port: port, transport: .tcp, geo: geo)
         let v = Verdict(action: action, source: .modeDefault(.alert), reason: "test")
-        return Connection(app: app, endpoint: ep, state: action == .deny ? .blocked : .established, bytesSent: sent, bytesReceived: recv,
+        return Connection(app: app, endpoint: ep, interface: interface, state: action == .deny ? .blocked : .established, bytesSent: sent, bytesReceived: recv,
                           connectionCount: count, firstSeen: Date().addingTimeInterval(-ago), lastSeen: Date().addingTimeInterval(-ago), isLive: action == .allow, verdict: v)
     }
 
@@ -120,6 +121,27 @@ struct NoLoginItem: LoginItemControlling {
         #expect(vm.groups[0].servers.map(\.title) == ["files.chat.example"])
     }
 
+    @Test func searchMatchesInterfaceOnlyWhileItsColumnIsShown() {
+        let m = T.model()
+        m.monitorRange = .h24
+        m.handle(.opened(T.flow(T.browser, host: "remote.site.example", ip: "203.0.113.9",
+                                interface: NetworkInterface(name: "utun3", kind: .vpn))))
+        m.refreshConnections()
+        for term in ["utun", "vpn", "en0", "wi-fi"] {
+            m.searchText = term
+            #expect(m.filteredConnections.isEmpty)
+        }
+        m.monitorColumns[visibility: "interface"] = .visible
+        m.searchText = "utun"
+        #expect(m.filteredConnections.compactMap(\.endpoint.host) == ["remote.site.example"])
+        m.searchText = "vpn"
+        #expect(m.filteredConnections.compactMap(\.endpoint.host) == ["remote.site.example"])
+        m.searchText = "en0"
+        #expect(m.filteredConnections.count == 4)
+        m.searchText = "wi-fi"
+        #expect(m.filteredConnections.count == 4)
+    }
+
     @Test func trafficSamplesFeedLedgerAndRates() {
         let m = T.model()
         m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 4000, bytesOut: 100))
@@ -218,6 +240,8 @@ struct NoLoginItem: LoginItemControlling {
         m.addRule(Rule(action: .allow, condition: RuleCondition(app: .app(T.slack.ref()), server: .domain("chat.example"), port: .single(443)), groupID: g.id))
         m.addRule(Rule(action: .deny, condition: RuleCondition(server: .cidr(CIDR("10.0.0.0/8")!)), groupID: g.id, ))
         m.addRule(Rule(action: .allow, condition: RuleCondition(), lifetime: .untilQuit, groupID: g.id))
+        m.addRule(Rule(action: .allow, condition: RuleCondition(server: .host("a.example")), lifetime: .untilLogout, groupID: g.id))
+        m.addRule(Rule(action: .allow, condition: RuleCondition(server: .host("b.example")), lifetime: .untilRestart, groupID: g.id))
         let data = try m.exportRulesJSON()
         let other = AppModel.preview
         let summary = try other.importRules(from: data, mode: .merge)

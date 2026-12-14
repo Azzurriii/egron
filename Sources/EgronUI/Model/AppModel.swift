@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import SwiftUI
 import Observation
 import EgronCore
 import os
@@ -22,11 +23,19 @@ public final class AppModel {
 
     // MARK: - Filter state
 
-    public internal(set) var status: FilterStatus = .unavailable(reason: "Filter extension not installed")
+    public internal(set) var status: FilterStatus = .unavailable(reason: "Filter extension not installed") {
+        didSet { if status == .active && oldValue != .active { filterBecameActive() } }
+    }
+    /// What the user still has to do before the filter extension can filter, as the backend last reported it.
+    public internal(set) var filterSetupIssue: FilterSetupIssue?
     /// What the user wants; `status` reports whether it happened.
     public internal(set) var filterEnabled = true
     /// Set while protection is paused; cleared when it ends (`pauseProtection(for:)`).
     public internal(set) var pause: FilterPause?
+    /// Lookups go to the network's DNS server until then (Use Network DNS for 5 Minutes); `nil` when they are encrypted.
+    public internal(set) var networkDNSUntil: Date?
+    /// What the backend last reported about encrypted DNS (see `encryptedDNSStatus` for what to show).
+    public internal(set) var reportedEncryptedDNS: EncryptedDNSStatus = .starting
     public internal(set) var mode: OperatingMode = .alert
     public internal(set) var activeProfileID: UUID?
     public internal(set) var network = NetworkContext()
@@ -76,6 +85,12 @@ public final class AppModel {
     /// An existing user has not yet been asked whether to turn on the built-in Known Trackers list.
     public internal(set) var trackerListOfferPending = false
     public internal(set) var refreshingBlocklistIDs: Set<UUID> = []
+    /// The setup assistant is open with these steps; `nil` when it is closed.
+    public internal(set) var onboardingPlan: OnboardingPlan?
+    /// The step the setup assistant shows.
+    public internal(set) var onboardingStep: OnboardingStep = .welcome
+    /// Egron is being copied to /Applications before it opens from there.
+    public internal(set) var movingToApplications = false
     /// The known trackers bundled with the app. Set once at launch, before `start()`; empty in previews and tests
     /// that do not load the bundled file.
     @ObservationIgnored public var trackerCatalog: TrackerCatalog = .empty
@@ -98,6 +113,8 @@ public final class AppModel {
     public var monitorRange: TrafficRange = .h1
     public var monitorFilter = MonitorFilter()
     public var monitorGrouping: ConnectionGrouping = .apps
+    /// Shown and hidden Network Monitor columns. Search looks at the interface only while its column is shown.
+    var monitorColumns = TableColumnCustomization<MonitorRow>()
     public var monitorExpanded: Set<String> = []
     public var ruleEditorRequest: RuleEditorRequest?
     public var lastError: ModelError?
@@ -110,6 +127,8 @@ public final class AppModel {
     @ObservationIgnored public var ruleEditorOpener: (@MainActor () -> Void)?
     /// Set once at launch, before any view reads it; nil when this build has no updater.
     @ObservationIgnored public var softwareUpdater: (any SoftwareUpdater)?
+    /// Set once at launch, before any view reads it; nil where Egron cannot uninstall itself.
+    @ObservationIgnored public var uninstaller: (any AppUninstaller)?
 
     // MARK: - Internals
 
@@ -128,6 +147,9 @@ public final class AppModel {
     @ObservationIgnored var dirtyRuleIDs: Set<UUID> = []
     @ObservationIgnored var dirtyBlocklistIDs: Set<UUID> = []
     @ObservationIgnored var flowChanges = FlowChanges()
+    /// Matches seen since `applyMatchCounts()` last ran, by rule and by blocklist.
+    @ObservationIgnored var pendingRuleMatches: [UUID: (count: Int, at: Date)] = [:]
+    @ObservationIgnored var pendingBlocklistMatches: [UUID: Int] = [:]
     @ObservationIgnored var analysisRevision = 0
     @ObservationIgnored var analysisCache = AnalysisCache()
     @ObservationIgnored var connectionQueryCache: (text: String, query: ConnectionQuery)?
@@ -141,6 +163,16 @@ public final class AppModel {
     @ObservationIgnored var lastAlertSoundAt: Date = .distantPast
     static let alertSoundInterval: TimeInterval = 2
     @ObservationIgnored var loginItem: any LoginItemControlling = SystemLoginItem()
+    @ObservationIgnored var appLocation: any AppLocating = SystemAppLocation()
+    /// Setup was finished or skipped, or this install predates it.
+    @ObservationIgnored var onboardingFinished = false
+    /// The filter was active since setup was last shown for a removed or refused filter (`StoreKey.filterWasActive`).
+    @ObservationIgnored var filterWasActive = false
+    /// `backend.start()` has returned, so the backend can be activated.
+    @ObservationIgnored var backendStarted = false
+    /// Something asked to install the filter; `start()` does it if the backend was not started yet.
+    @ObservationIgnored var filterActivationWanted = false
+    @ObservationIgnored var filterActivationRequested = false
     @ObservationIgnored var licenseService: (any LicenseService)?
     @ObservationIgnored var licenseVault: (any LicenseVault)?
     @ObservationIgnored var monitorExpansionSeeded = false
@@ -155,11 +187,18 @@ public final class AppModel {
     @ObservationIgnored var exitWatcher: ProcessExitWatcher?
     /// Clears `pause` when a timed pause runs out.
     @ObservationIgnored var pauseExpiry: Task<Void, Never>?
+    /// Ends `networkDNSUntil` on time.
+    @ObservationIgnored var networkDNSExpiry: Task<Void, Never>?
+    /// The encrypted DNS configuration last sent to the backend; `.none` before the first push.
+    @ObservationIgnored var pushedEncryptedDNS: EncryptedDNSConfiguration??
+    /// The last send of an encrypted DNS configuration to the backend; the next one waits for it.
+    @ObservationIgnored var encryptedDNSPush: Task<Void, Never>?
     @ObservationIgnored var networkReported = false
     @ObservationIgnored var blockedTodayStart: Int?
     @ObservationIgnored var clock: () -> Date = { Date() }
     /// When the Mac started (`kern.boottime`), which unlike `now - systemUptime` does not move while it sleeps.
     @ObservationIgnored var systemBoot: () -> Date = SystemBoot.time
+    @ObservationIgnored var loginSession: () -> String? = LoginSession.id
     @ObservationIgnored var accumulatedIn: Double = 0
     @ObservationIgnored var accumulatedOut: Double = 0
     @ObservationIgnored var accumulatedByApp: [String: Double] = [:]
@@ -317,6 +356,7 @@ extension AppModel {
     }
 
     func flushDirtyState() {
+        applyMatchCounts()
         if !dirtyFlowIDs.isEmpty {
             persist(.connections(dirtyFlowIDs.compactMap { flows[$0] }))
             dirtyFlowIDs.removeAll()

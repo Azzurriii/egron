@@ -25,6 +25,19 @@ public struct ConnectionQuery: Sendable, Equatable {
         }
     }
 
+    /// What the matcher may look at beyond the connection itself.
+    public struct Context: Sendable {
+        /// Location terms and bare words match city and country only when locations are shown.
+        public var showLocations: Bool
+        /// Bare words also match the interface while its column is shown.
+        public var searchesInterface: Bool
+
+        public init(showLocations: Bool = true, searchesInterface: Bool = false) {
+            self.showLocations = showLocations
+            self.searchesInterface = searchesInterface
+        }
+    }
+
     public let text: String
     public let terms: [Term]
 
@@ -84,9 +97,10 @@ public struct ConnectionQuery: Sendable, Equatable {
         return ConnectionQuery(text: trimmed, terms: terms)
     }
 
-    public func matches(_ connection: Connection, showLocations: Bool = true) -> Bool {
+    public func matches(_ connection: Connection, in context: Context = Context()) -> Bool {
+        let showLocations = context.showLocations
         let hasTextTerms = terms.contains { $0.field == nil }
-        let genericFields = hasTextTerms ? Self.genericFields(connection, showLocations: showLocations) : []
+        let genericFields = hasTextTerms ? Self.genericFields(connection, context: context) : []
         return terms.allSatisfy { term in
             let matched: Bool
             if let field = term.field {
@@ -152,7 +166,7 @@ public struct ConnectionQuery: Sendable, Equatable {
     }
 
     /// Keep bare-word search identical to the original connection search.
-    private static func genericFields(_ connection: Connection, showLocations: Bool) -> [String] {
+    private static func genericFields(_ connection: Connection, context: Context) -> [String] {
         let endpoint = connection.endpoint
         var values = [
             connection.app.name,
@@ -162,9 +176,10 @@ public struct ConnectionQuery: Sendable, Equatable {
             endpoint.transport.title,
             PortServices.name(for: endpoint.port) ?? "",
         ]
-        if showLocations {
+        if context.showLocations {
             values += [endpoint.geo?.city ?? "", endpoint.geo?.country ?? "", endpoint.geo?.countryCode ?? ""]
         }
+        if context.searchesInterface { values += [connection.interface.name, connection.interface.displayName] }
         return values.map { $0.lowercased() }
     }
 
@@ -230,5 +245,3 @@ public struct ConnectionQuery: Sendable, Equatable {
         return tokens
     }
 }
-
-public typealias ConnectionSearch = ConnectionQuery

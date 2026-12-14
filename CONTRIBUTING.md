@@ -11,7 +11,7 @@ DEVELOPMENT_TEAM = ABCDE12345
 EGRON_BUNDLE_PREFIX = com.example.egron
 ```
 
-Use a prefix you can register. The app becomes `<prefix>.app` and the filter extension `<prefix>.app.filter`; the code reads both from Info.plist, so nothing else needs editing. Your team needs the Network Extension (content filter) and System Extension capabilities.
+Use a prefix you can register. The app becomes `<prefix>.app` and the filter extension `<prefix>.app.filter`; the code reads both from Info.plist, so nothing else needs editing. Your team needs the Network Extension (content filter and DNS proxy) and System Extension capabilities.
 
 Builds signed by a team other than the official one have every Egron Pro feature unlocked, and have no software updater: Sparkle (fetched by Xcode as a Swift package) only runs in official builds.
 
@@ -32,7 +32,7 @@ Without the extension, Egron observes connections through the system's `nettop` 
 | `Sources/EgronCore` | Models, rule engine, SQLite store, GeoIP (MMDB reader), offline world map, shared backend code |
 | `Sources/EgronUI` | SwiftUI app model, screens, menu bar panel, connection alert, rule editor |
 | `Sources/Egron` | App entry point, composition, Network Extension backend with failover |
-| `Extension/EgronFilter` | Content filter system extension (`NEFilterDataProvider`) |
+| `Extension/EgronFilter` | System extension: the content filter (`NEFilterDataProvider`) and the encrypted DNS proxy (`NEDNSProxyProvider`) |
 | `Resources/` | App icon, DB-IP Country Lite (CC BY 4.0), Natural Earth 110m country outlines (public domain), Public Suffix List (MPL 2.0, unmodified), known trackers derived from Exodus Privacy (ODbL 1.0) |
 | `Tests/` | Unit and integration tests |
 | `docs/` | `ARCHITECTURE.md`, `RULES.md` (rule precedence), `RELEASING.md` (signing, notarizing and publishing updates) |
@@ -46,6 +46,15 @@ Without the extension, Egron observes connections through the system's `nettop` 
 - There is no sample or demo data anywhere. With nothing recorded, every screen shows its empty state.
 
 ## Pull requests
+
+Egron is a small project and contributions of any size are welcome. A few things keep review manageable:
+
+- **Finish what you start.** A pull request should fully resolve the issue it links. Touching several issues halfway is harder to review than solving one completely.
+- **One topic per pull request.** Avoid bundling unrelated features into one large change, or splitting one feature into a chain of pull requests that only work together.
+- **Talk first for big ideas.** For a new feature or a larger change, open an issue or comment on the existing one so we can agree on the approach before you put in the work.
+- **Stay around for review.** AI tools are fine, as long as you understand the change and can answer questions about it.
+
+### Quality bar
 
 - Keep changes focused, and add or update tests for behavior changes.
 - `swift build` must finish with no warnings, and `swift test` must pass.

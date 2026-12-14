@@ -25,7 +25,8 @@ struct MapCanvasView: View {
     @State private var pinchStart: MapViewport?
     @State private var isDragging = false
     @State private var hover: MapHit?
-    @State private var hoverPoint: CGPoint = .zero
+    @State private var pointer = MapPointer()
+    @State private var layoutCache = MapLayoutCache()
     /// The last selection made by clicking the map, which is already in view and must not move it.
     @State private var tapped: MapSelection?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -38,18 +39,15 @@ struct MapCanvasView: View {
         _viewport = State(initialValue: initialViewport)
     }
 
-    private var statsByCode: [String: CountryStat] { Dictionary(aggregate.countries.map { ($0.countryCode, $0) }, uniquingKeysWith: { a, _ in a }) }
-
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            let marks = aggregate.marks()
-            let clusters = MapClustering.cluster(marks, scale: viewport.clamped(in: size).scale(in: size))
-            let maximum = clusters.map(\.connections).max() ?? 0
+            let layout = layoutCache.layout(for: aggregate, scale: viewport.clamped(in: size).scale(in: size))
+            let marks = layout.marks, clusters = layout.clusters, maximum = layout.maximum
             let outlines = activeGeometry
             ZStack(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
-                    canvas(size: size, clusters: clusters, maximum: maximum, outlines: outlines)
+                    canvas(size: size, clusters: clusters, maximum: maximum, stats: layout.statsByCode, outlines: outlines)
                     MapScrollCatcher { handleScroll($0, in: size) }
                         .allowsHitTesting(false)
                     tooltip(in: size, clusters: clusters)
@@ -61,7 +59,7 @@ struct MapCanvasView: View {
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let p):
-                        hoverPoint = p
+                        pointer.location = p
                         let h = MapHitTesting.hit(at: p, in: size, viewport: viewport, clusters: clusters, geometry: outlines,
                                                   maximumConnections: maximum)
                         if h != hover { hover = h }
@@ -73,7 +71,7 @@ struct MapCanvasView: View {
                 .contextMenu {
                     if let homeMenu {
                         // The pointer stays where the right-click was while the menu is open.
-                        homeMenu.items { geoPoint(atScreen: hoverPoint, in: size) }
+                        homeMenu.items { geoPoint(atScreen: pointer.location ?? .zero, in: size) }
                     }
                 }
                 .focusable()
@@ -105,12 +103,11 @@ struct MapCanvasView: View {
 
     // MARK: - Drawing
 
-    private func canvas(size: CGSize, clusters: [MapCluster], maximum: Int, outlines: MapGeometry) -> some View {
+    private func canvas(size: CGSize, clusters: [MapCluster], maximum: Int, stats: [String: CountryStat], outlines: MapGeometry) -> some View {
         Canvas(rendersAsynchronously: false) { context, canvasSize in
             let vp = viewport.clamped(in: canvasSize)
             let scale = vp.scale(in: canvasSize)
             guard scale > 0 else { return }
-            let stats = statsByCode
 
             // Line widths are divided by the scale so strokes stay hairlines at any zoom.
             var world = context
@@ -238,6 +235,21 @@ struct MapCanvasView: View {
 
     @ViewBuilder private func tooltip(in size: CGSize, clusters: [MapCluster]) -> some View {
         if !isDragging, let hover, let content = tooltipContent(for: hover, clusters: clusters) {
+            Tooltip(content: content, pointer: pointer, size: size)
+        }
+    }
+
+    private struct TooltipContent { var title: String; var subtitle: String?; var lines: [String]; var hint: String? }
+
+    /// Follows the pointer. Only this view reads the pointer's position, so moving the mouse redraws the tooltip
+    /// and not the map under it.
+    private struct Tooltip: View {
+        let content: TooltipContent
+        let pointer: MapPointer
+        let size: CGSize
+
+        var body: some View {
+            let point = pointer.location ?? .zero
             VStack(alignment: .leading, spacing: 2) {
                 Text(content.title).font(.callout.weight(.semibold))
                 if let subtitle = content.subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
@@ -249,13 +261,11 @@ struct MapCanvasView: View {
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
             .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
             .fixedSize()
-            .offset(x: min(hoverPoint.x + 14, max(size.width - 240, 0)), y: max(hoverPoint.y - 64, 4))
+            .offset(x: min(point.x + 14, max(size.width - 240, 0)), y: max(point.y - 64, 4))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
     }
-
-    private struct TooltipContent { var title: String; var subtitle: String?; var lines: [String]; var hint: String? }
 
     private static func lines(connections: Int, denied: Int, apps: Int?, bytes: UInt64?) -> [String] {
         var allowed = "\(Formatting.count(connections - denied)) allowed"
@@ -472,5 +482,42 @@ struct MapCanvasView: View {
             }
         }
         .accessibilityLabel("Connection map")
+    }
+}
+
+/// Where the pointer is over a map. A reference on purpose: the map writes it on every mouse move without reading
+/// it in its own body, so the map is not drawn again for each move. Views that show it read it themselves.
+@Observable
+final class MapPointer {
+    var location: CGPoint?
+}
+
+/// The markers for one set of places at one zoom. Clustering depends on the zoom only, so panning, hovering and
+/// selecting reuse the last result instead of grouping every place again.
+final class MapLayoutCache {
+    struct Layout {
+        var marks: [MapPinMark] = []
+        var statsByCode: [String: CountryStat] = [:]
+        var clusters: [MapCluster] = []
+        var maximum = 0
+    }
+
+    private var aggregate: MapAggregate?
+    private var scale: CGFloat = 0
+    private var layout = Layout()
+
+    func layout(for aggregate: MapAggregate, scale: CGFloat) -> Layout {
+        let sameData = self.aggregate == aggregate
+        if !sameData {
+            self.aggregate = aggregate
+            layout.marks = aggregate.marks()
+            layout.statsByCode = Dictionary(aggregate.countries.map { ($0.countryCode, $0) }, uniquingKeysWith: { a, _ in a })
+        }
+        if !sameData || scale != self.scale {
+            self.scale = scale
+            layout.clusters = MapClustering.cluster(layout.marks, scale: scale)
+            layout.maximum = layout.clusters.map(\.connections).max() ?? 0
+        }
+        return layout
     }
 }
