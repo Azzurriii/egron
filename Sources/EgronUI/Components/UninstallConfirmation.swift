@@ -17,7 +17,8 @@ extension AppModel {
         alert.alertStyle = .warning
         alert.messageText = "Uninstall Egron?"
         alert.informativeText = "Egron removes its filter extension and login item, then moves itself to the Trash. "
-            + "Your rules and history go to the Trash too unless you keep them. Your Pro license stays in your Keychain."
+            + "Your rules and history go to the Trash too unless you keep them. Your Pro license stays in your Keychain. "
+            + "macOS may finish removing the extension only after you restart your Mac."
         alert.addButton(withTitle: "Uninstall").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel")
         let keep = NSButton(checkboxWithTitle: "Keep rules and history", target: nil, action: nil)

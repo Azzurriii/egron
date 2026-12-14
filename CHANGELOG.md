@@ -4,6 +4,11 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+### Fixed
+
+- **Uninstall Egron…** now deletes its preferences file, and the confirmation says macOS may need a restart to finish
+  removing the filter extension.
+
 ## [1.7.2] - 2026-12-13
 
 ### Changed
