@@ -36,6 +36,7 @@ nonisolated struct MonitorRow: Identifiable, Sendable {
 enum MonitorEmptyReason: Equatable {
     case noConnections
     case outOfRange(TrafficRange)
+    case noneInSelection
     case noSearchResults(String)
     case filtered
 }

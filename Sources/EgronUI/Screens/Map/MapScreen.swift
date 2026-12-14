@@ -16,11 +16,11 @@ struct MapScreen: View {
 
     var body: some View {
         // With locations turned off nothing about where connections go is read or shown.
-        let connections = model.settings.showLocations ? model.connectionsInRange(range) : []
+        let connections = model.settings.showLocations ? mapConnections : []
         let aggregate = MapAggregate.make(from: connections, show: show, appID: appID)
         let hasLocations = connections.contains { $0.endpoint.geo.map { !$0.isLocal } ?? false }
         let selection = model.settings.showLocations ? currentSelection : MapSelection()
-        let rows = selectedRows(selection)
+        let rows = selectedRows(selection, from: connections)
 
         content(aggregate: aggregate, hasLocations: hasLocations, selection: selection, rows: rows)
             .navigationTitle(Route.map.title)
@@ -60,7 +60,7 @@ struct MapScreen: View {
                        message: "The bundled world map data could not be loaded, so there is nothing to draw the connections on.")
         } else if !hasLocations {
             EmptyState("No locations yet", systemImage: "globe.americas",
-                       message: "Destinations appear on the map once connections with a known location are seen in \(range.title.lowercased()).")
+                       message: "Destinations appear on the map once connections with a known location are seen in \(model.timeSelection == nil ? range.title.lowercased() : "the selected time").")
         } else {
             MapSplit(showConnections: showConnections) {
                 mapCard(aggregate: aggregate, selection: selection)
@@ -141,7 +141,7 @@ struct MapScreen: View {
 
     private func subtitle(_ aggregate: MapAggregate) -> String {
         let n = aggregate.countries.count
-        var parts = [range.title, "\(n) \(n == 1 ? "country" : "countries")"]
+        var parts = [model.timeSelection.map { TimeSelection.text($0) } ?? range.title, "\(n) \(n == 1 ? "country" : "countries")"]
         let cities = aggregate.pins.filter(\.hasCity).count
         if cities > 0 { parts.append("\(cities) \(cities == 1 ? "city" : "cities")") }
         parts.append("locations are approximate")
@@ -150,6 +150,9 @@ struct MapScreen: View {
 
     @ToolbarContentBuilder
     private func toolbar(aggregate: MapAggregate) -> some ToolbarContent {
+        if model.timeSelection != nil {
+            ToolbarItem(placement: .primaryAction) { TimeSelectionButton() }
+        }
         ToolbarItemGroup(placement: .primaryAction) {
             PillSegmented(selection: $show, options: MapShow.allCases.map { ($0, $0.title) }, accessibilityLabel: "Show")
 
@@ -219,9 +222,16 @@ struct MapScreen: View {
         return apps.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    private func selectedRows(_ selection: MapSelection) -> [Connection] {
+    /// The connections in the map's range, or active in the time selected on a traffic chart.
+    private var mapConnections: [Connection] {
+        model.timeSelection.map { model.connections(activeIn: $0) } ?? model.connectionsInRange(range)
+    }
+
+    private func selectedRows(_ selection: MapSelection, from connections: [Connection]) -> [Connection] {
         guard let code = selection.countryCode else { return [] }
-        return model.connections(inCountry: code, range: range, appID: appID).filter { show.includes($0) && selection.includes($0) }
+        return connections
+            .filter { $0.endpoint.geo?.countryCode == code && (appID == nil || $0.app.id == appID) && show.includes($0) && selection.includes($0) }
+            .sorted { $0.connectionCount > $1.connectionCount }
     }
 
     /// "Paris, France", or the country alone; nil with nothing selected.

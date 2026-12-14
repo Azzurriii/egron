@@ -45,7 +45,8 @@ struct TrafficScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                     TrafficStatTiles(totals: report.totals, scope: appName ?? "all apps")
-                    TrafficChartCard(data: TrafficChartData(range: range, samples: report.samples), title: "Data over Time")
+                    TrafficChartCard(data: TrafficChartData(range: range, samples: report.samples), title: "Data over Time",
+                                     selection: model.timeSelection, onSelect: { model.selectTime($0) })
                     panels(report)
                 }
                 .padding(Theme.Spacing.screen)
@@ -99,6 +100,13 @@ struct TrafficScreen: View {
     // MARK: - Toolbar
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        if model.timeSelection != nil {
+            ToolbarItemGroup {
+                TimeSelectionButton()
+                Button("Show Connections", systemImage: "list.bullet") { model.navigate(to: .networkMonitor) }
+                    .help("Show the connections active in the selected time")
+            }
+        }
         ToolbarItem {
             PillSegmented(selection: $range, options: TrafficRange.allCases.map { ($0, $0.label) }, accessibilityLabel: "Time range")
         }

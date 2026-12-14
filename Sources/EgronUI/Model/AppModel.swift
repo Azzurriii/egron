@@ -110,7 +110,12 @@ public final class AppModel {
     }
     /// A city (`GeoLocation.id`) inside `selectedCountryCode`; set after the country.
     public var selectedCityID: String?
-    public var monitorRange: TrafficRange = .h1
+    public var monitorRange: TrafficRange = .h1 {
+        didSet { if monitorRange != oldValue { timeSelection = nil } }
+    }
+    /// A span dragged on a traffic chart. The Network Monitor and the Map then list the connections active in it
+    /// instead of their trailing range. Cleared when the monitor's range changes.
+    public var timeSelection: ClosedRange<Date>?
     public var monitorFilter = MonitorFilter()
     public var monitorGrouping: ConnectionGrouping = .apps
     /// Shown and hidden Network Monitor columns. Search looks at the interface only while its column is shown.

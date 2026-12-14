@@ -132,6 +132,83 @@ import Testing
         #expect(matches("app:slack", c, showLocations: false))
     }
 
+    @Test func ruleAndListMatchTheNameThatDecided() {
+        let ruleID = UUID(), listID = UUID()
+        let context = ConnectionQuery.Context(ruleNames: [ruleID: "Block Chat Uploads"], listNames: [listID: "Known Trackers"])
+        var byRule = connection(action: .deny)
+        byRule.verdict = Verdict(action: .deny, source: .rule(ruleID), reason: "test")
+        var byList = connection(action: .deny)
+        byList.verdict = Verdict(action: .deny, source: .blocklist(id: listID, entry: "example.com"), reason: "test")
+
+        #expect(ConnectionQuery.parse("rule:\"chat uploads\"").matches(byRule, in: context))
+        #expect(!ConnectionQuery.parse("rule:chat").matches(byList, in: context))
+        #expect(ConnectionQuery.parse("list:trackers").matches(byList, in: context))
+        #expect(!ConnectionQuery.parse("list:trackers").matches(byRule, in: context))
+        #expect(ConnectionQuery.parse("-list:trackers").matches(byRule, in: context))
+        #expect(!ConnectionQuery.parse("rule:chat").matches(byRule, in: ConnectionQuery.Context()))
+        #expect(ConnectionQuery.parse("rule:x").needsNames && !ConnectionQuery.parse("app:x").needsNames)
+        #expect(!matches("verdict:ask", connection()) && !matches("verdict:ask", connection(action: .deny)))
+    }
+
+    @Test func splitsFinishedFieldTermsIntoTokens() {
+        let a = ConnectionQuery.split("app:Slack country:\"United States\" chat ")
+        #expect(a.tokens.map(\.text) == ["app:Slack", "country:\"United States\""])
+        #expect(a.rest == "chat ")
+
+        // The term still being typed, an open quote and unknown fields stay text.
+        #expect(ConnectionQuery.split("app:Sla").tokens.isEmpty && ConnectionQuery.split("app:Sla").rest == "app:Sla")
+        #expect(ConnectionQuery.split("city:\"New Yo ").tokens.isEmpty)
+        #expect(ConnectionQuery.split("mystery:value ").tokens.isEmpty && ConnectionQuery.split("mystery:value ").rest == "mystery:value ")
+        #expect(ConnectionQuery.split("app: ").rest == "app: ")
+        #expect(ConnectionQuery.split("app: \"Google Chrome\" ").tokens.map(\.value) == ["Google Chrome"])
+        #expect(ConnectionQuery.split("-verdict:deny x").tokens.map(\.text) == ["-verdict:deny"])
+
+        // Joining gives text that splits back to the same tokens and parses to the same query.
+        let tokens = [ConnectionQuery.Term(field: .app, value: "Google \"Chrome\""), ConnectionQuery.Term(field: .ip, value: "2001:db8::1", isNegated: true)]
+        for rest in ["", "frank", "frank "] {
+            let joined = ConnectionQuery.join(tokens: tokens, rest: rest)
+            let back = ConnectionQuery.split(joined)
+            #expect(back.tokens == tokens && back.rest == rest)
+            #expect(ConnectionQuery.parse(joined).terms == tokens + (rest.isEmpty ? [] : [ConnectionQuery.Term(field: nil, value: "frank")]))
+        }
+        #expect(ConnectionQuery.join(tokens: [], rest: "slack") == "slack")
+    }
+
+    @Test func completesFieldNamesThenValues() {
+        let values: (ConnectionQuery.Field) -> [String] = { field in
+            switch field {
+            case .country: ["Germany", "United States", "germany", "Ireland"]
+            case .app: ["Google Chrome", "Slack"]
+            default: []
+            }
+        }
+        #expect(ConnectionQuery.completions(for: "slack co", values: values).map(\.text) == ["slack country:"])
+        #expect(ConnectionQuery.completions(for: "c", values: values).map(\.label) == ["country:", "city:"])
+        #expect(ConnectionQuery.completions(for: "-ve", values: values).map(\.text) == ["-verdict:"])
+        let countries = ConnectionQuery.completions(for: "slack country:", values: values)
+        #expect(countries.map(\.label) == ["country:Germany", "country:\"United States\"", "country:Ireland"])
+        #expect(countries[0].text == "slack country:Germany ")
+        // Prefix matches come before matches inside the value.
+        #expect(ConnectionQuery.completions(for: "country:land", values: values).map(\.label) == ["country:Ireland"])
+        #expect(ConnectionQuery.completions(for: "country:e", values: values).map(\.label) == ["country:Germany", "country:\"United States\"", "country:Ireland"])
+        #expect(ConnectionQuery.completions(for: "app:\"Goo", values: values).map(\.text) == ["app:\"Google Chrome\" "])
+        #expect(ConnectionQuery.completions(for: "slack ", values: values).isEmpty)
+        #expect(ConnectionQuery.completions(for: "zzz", values: values).isEmpty)
+        #expect(ConnectionQuery.completions(for: "", values: values).isEmpty)
+    }
+
+    @Test func activityOverlapsATimeSpan() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var c = connection()
+        c.firstSeen = start
+        c.lastSeen = start.addingTimeInterval(60)
+        #expect(c.wasActive(in: start.addingTimeInterval(30) ... start.addingTimeInterval(300)))
+        #expect(c.wasActive(in: start.addingTimeInterval(-300) ... start))
+        #expect(c.wasActive(in: start.addingTimeInterval(10) ... start.addingTimeInterval(20)))
+        #expect(!c.wasActive(in: start.addingTimeInterval(61) ... start.addingTimeInterval(300)))
+        #expect(!c.wasActive(in: start.addingTimeInterval(-300) ... start.addingTimeInterval(-1)))
+    }
+
     @Test func emptySearchMatchesEverything() {
         let query = ConnectionQuery.parse("  \n\t")
         #expect(query.isEmpty)

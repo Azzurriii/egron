@@ -5,11 +5,45 @@ import EgronCore
 public struct TrafficSparkline: View {
     let samples: [TrafficSample]
     let height: CGFloat
+    let selection: ClosedRange<Date>?
+    /// Set to let a drag across the chart choose a span, rounded out to whole samples.
+    let onSelect: ((ClosedRange<Date>) -> Void)?
+    @State private var draft: ClosedRange<Date>?
 
-    public init(samples: [TrafficSample], height: CGFloat = 64) { self.samples = samples; self.height = height }
+    public init(samples: [TrafficSample], height: CGFloat = 64, selection: ClosedRange<Date>? = nil,
+                onSelect: ((ClosedRange<Date>) -> Void)? = nil) {
+        self.samples = samples; self.height = height; self.selection = selection; self.onSelect = onSelect
+    }
 
     public var body: some View {
+        if let onSelect {
+            chart.modifier(ChartRangeSelection(draft: $draft, selection: selection) { onSelect(snapped($0)) })
+        } else {
+            chart
+        }
+    }
+
+    private var domain: ClosedRange<Date>? {
+        guard let first = samples.first?.bucketStart, let last = samples.last?.bucketStart, first < last else { return nil }
+        return first ... last
+    }
+
+    /// Each point stands for the sample that starts there, so a span covers whole samples.
+    private func snapped(_ range: ClosedRange<Date>) -> ClosedRange<Date> {
+        let starts = samples.map(\.bucketStart)
+        guard starts.count > 1 else { return range }
+        let step = starts[1].timeIntervalSince(starts[0])
+        let lower = starts.last { $0 <= range.lowerBound } ?? range.lowerBound
+        let upper = starts.first { $0 > range.upperBound } ?? (starts[starts.count - 1].addingTimeInterval(step))
+        return lower ... max(upper, lower.addingTimeInterval(step))
+    }
+
+    private var chart: some View {
         Chart {
+            if let shown = TimeSelection.clamped(draft ?? selection, to: domain) {
+                RectangleMark(xStart: .value("Start", shown.lowerBound), xEnd: .value("End", shown.upperBound))
+                    .foregroundStyle(Color.accentColor.opacity(0.14))
+            }
             ForEach(samples) { s in
                 AreaMark(x: .value("Time", s.bucketStart), y: .value("Bytes", Double(s.bytesIn)), series: .value("Direction", "In"))
                     .foregroundStyle(Theme.incoming.opacity(0.18)).interpolationMethod(.monotone)

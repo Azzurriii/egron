@@ -167,22 +167,24 @@ final class MonitorViewModel {
         let sortOrder = self.sortOrder
         let query = model.currentConnectionQuery()
         let term = query.text
-        let context = model.searchContext
+        let context = model.searchContext(for: query)
+        let selection = model.timeSelection
         let hold = holdsRowOrder
-        let inRange = model.connectionsSince(now.addingTimeInterval(-range.duration))
+        let inRange = selection.map { model.connections(activeIn: $0)[...] } ?? model.connectionsSince(now.addingTimeInterval(-range.duration))
         let searched = query.isEmpty ? inRange : inRange.filter { query.matches($0, in: context) }[...]
         let visible = filters.isActive ? searched.filter(filters.accepts)[...] : searched
 
         let reason: MonitorEmptyReason?
         if model.connections.isEmpty { reason = .noConnections }
-        else if inRange.isEmpty { reason = .outOfRange(range) }
+        else if inRange.isEmpty { reason = selection == nil ? .outOfRange(range) : .noneInSelection }
         else if searched.isEmpty { reason = .noSearchResults(term) }
         else if visible.isEmpty { reason = .filtered }
         else { reason = nil }
 
         if baseDomains.count > 50_000 { baseDomains.removeAll(keepingCapacity: true) }
         var built = Self.makeGroups(from: visible, grouping: grouping, sortOrder: sortOrder, baseDomains: &baseDomains)
-        let basis = ShownOrder.Basis(grouping: grouping, range: range, filters: filters, term: term, sortOrder: sortOrder)
+        let basis = ShownOrder.Basis(grouping: grouping, range: range, selection: selection, filters: filters, term: term,
+                                     sortOrder: sortOrder)
         if hold, shownOrder.basis == basis { built = shownOrder.applied(to: built) }
         shownOrder = ShownOrder(basis: basis, rows: built)
         var rows: [String: MonitorRow] = [:]
@@ -310,6 +312,7 @@ private struct ShownOrder {
     struct Basis: Equatable {
         var grouping: ConnectionGrouping
         var range: TrafficRange
+        var selection: ClosedRange<Date>?
         var filters: MonitorFilter
         var term: String
         var sortOrder: [KeyPathComparator<MonitorRow>]
