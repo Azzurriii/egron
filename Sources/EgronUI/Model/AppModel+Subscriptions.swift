@@ -13,10 +13,13 @@ extension AppModel {
                 return list
             }
         }
-        let parsed = try await Task.detached(priority: .userInitiated) { try await BlocklistDownload.fetch(url) }.value
+        let update = try await Task.detached(priority: .userInitiated) {
+            try await BlocklistDownload.check(url, ifNoneMatch: nil)
+        }.value
+        guard case .downloaded(let parsed, let tag) = update else { throw BlocklistDownload.Failure.http(304) }
         // Looked up again after the await so two overlapping subscriptions to one address cannot both create a list.
         if let i = blocklists.firstIndex(where: { $0.remoteURL == url }) {
-            apply(.success(parsed), toListAt: i, at: clock())
+            apply(.success(update), toListAt: i, at: clock())
             return blocklists[i]
         }
         let now = clock()
@@ -25,6 +28,7 @@ extension AppModel {
                              source: .remote(url: url), entries: parsed.entries, updatedAt: now,
                              sortOrder: (blocklists.map(\.sortOrder).max() ?? -1) + 1)
         list.checkedAt = now
+        list.eTag = tag
         list.skippedLines = parsed.rejectedLines
         blocklists.append(list)
         if var p = activeProfile { p.enabledBlocklistIDs.insert(list.id); updateProfile(p) }
@@ -35,15 +39,17 @@ extension AppModel {
 
     /// Downloads a subscribed list now and records the result with `apply`.
     public func refreshBlocklist(_ id: UUID) async {
-        guard let url = blocklists.first(where: { $0.id == id })?.remoteURL, !refreshingBlocklistIDs.contains(id) else { return }
+        guard let list = blocklists.first(where: { $0.id == id }), let url = list.remoteURL,
+              !refreshingBlocklistIDs.contains(id) else { return }
+        let tag = list.entries.isEmpty ? nil : list.eTag
         refreshingBlocklistIDs.insert(id)
         defer { refreshingBlocklistIDs.remove(id) }
-        let result = await Task.detached(priority: .utility) { () -> Result<BlocklistParser.Result, Error> in
-            do { return .success(try await BlocklistDownload.fetch(url)) } catch { return .failure(error) }
+        let result = await Task.detached(priority: .utility) { () -> Result<BlocklistDownload.Update, Error> in
+            do { return .success(try await BlocklistDownload.check(url, ifNoneMatch: tag)) } catch { return .failure(error) }
         }.value
         if case .failure(let error) = result, error is CancellationError || (error as? URLError)?.code == .cancelled { return }
         // The list may have been removed, or its address changed, while it downloaded.
-        guard let i = blocklists.firstIndex(where: { $0.id == id }), blocklists[i].remoteURL == url else { return }
+        guard let i = blocklists.firstIndex(where: { $0.id == id }), blocklists[i].remoteURL == url, blocklists[i].version == list.version else { return }
         apply(result, toListAt: i, at: clock())
     }
 
@@ -57,13 +63,16 @@ extension AppModel {
 
     /// Records a download. New entries replace the old ones only when they differ, so the filter is sent a list again
     /// only when its content changed; a failure leaves the entries as they were.
-    func apply(_ result: Result<BlocklistParser.Result, Error>, toListAt i: Int, at now: Date) {
+    func apply(_ result: Result<BlocklistDownload.Update, Error>, toListAt i: Int, at now: Date) {
         blocklists[i].checkedAt = now
         switch result {
-        case .success(let parsed):
+        case .success(.notModified):
             blocklists[i].lastError = nil
+        case .success(.downloaded(let parsed, let tag)):
+            blocklists[i].lastError = nil
+            blocklists[i].eTag = tag
             blocklists[i].skippedLines = parsed.rejectedLines
-            if Set(parsed.entries.map(\.value)) != Set(blocklists[i].entries.map(\.value)) {
+            if !parsed.hasSameEntries(as: blocklists[i].entries) {
                 blocklists[i].entries = parsed.entries
                 blocklists[i].updatedAt = now
                 persist(.blocklist(blocklists[i], withEntries: true))

@@ -491,6 +491,9 @@ private final class Counter: @unchecked Sendable {
         defer { try? FileManager.default.removeItem(at: url) }
         let first = try await m.importBlocklist(url: url)
         m.toggleBlocklist(first.id)   // the user turned it off; refreshing must not turn it back on
+        try "tracker.example\nads.example\ninvalid line\n".write(to: url, atomically: true, encoding: .utf8)
+        let unchanged = try await m.importBlocklist(url: url)
+        #expect(unchanged.version == first.version && unchanged.skippedLines == 1 && !unchanged.isEnabled)
         try "ads.example\nnew.example\nmore.example\n".write(to: url, atomically: true, encoding: .utf8)
         let second = try await m.importBlocklist(url: url)
         #expect(second.id == first.id && m.blocklists.count == 1)

@@ -14,6 +14,12 @@ public struct BlocklistEntry: Sendable, Hashable, Codable {
 
     /// Parses one entry. Returns `nil` for anything that is not a valid host, wildcard domain, IP or CIDR.
     public init?(_ raw: String) {
+        // Almost all subscription lines and persisted values are already canonical DNS names.
+        // Keep the original string storage and avoid asking inet_pton to parse each domain twice.
+        if let entry = Self(canonicalName: raw[...]) {
+            self = entry
+            return
+        }
         let v = raw.trimmingCharacters(in: .whitespaces).lowercased()
         guard !v.isEmpty else { return nil }
         if v.contains("/") {
@@ -29,6 +35,34 @@ public struct BlocklistEntry: Sendable, Hashable, Codable {
             guard DomainName.isValid(v) else { return nil }
             self.value = DomainName.normalize(v); self.kind = .host
         }
+    }
+
+    /// A strict subset of the general parser. Leave number-only names to the IP parser.
+    init?(canonicalName name: Substring) {
+        let bytes = name.utf8
+        let wildcard = bytes.starts(with: [42, 46]) // *.
+        let domain = bytes.dropFirst(wildcard ? 2 : 0)
+        guard domain.count <= 253 else { return nil }
+        var length = 0, hasDot = false, hasLetter = false, hyphen = false
+        for byte in domain {
+            switch byte {
+            case 46: // .
+                guard length > 0, !hyphen else { return nil }
+                hasDot = true
+                length = 0
+                continue
+            case 45: if length == 0 { return nil } // -
+            case 97...122, 95: hasLetter = true // a-z, _
+            case 48...57: break
+            default: return nil
+            }
+            hyphen = byte == 45
+            length += 1
+            if length > 63 { return nil }
+        }
+        guard length > 0, !hyphen, hasLetter, !wildcard || hasDot else { return nil }
+        value = String(name)
+        kind = wildcard ? .domain : .host
     }
 
     public init(from decoder: Decoder) throws {
@@ -72,6 +106,8 @@ public struct Blocklist: Sendable, Codable, Hashable, Identifiable {
     public var sortOrder: Int
     /// A subscribed list: when Egron last downloaded it, whether or not the entries changed.
     public var checkedAt: Date?
+    /// HTTP validator from the last successful direct subscription download.
+    public var eTag: String?
     /// A subscribed list: why the last download failed, until one succeeds. The list keeps its last good entries.
     public var lastError: String?
     /// Lines of the last import or download that were not a domain, address or range.
@@ -118,20 +154,28 @@ public struct Blocklist: Sendable, Codable, Hashable, Identifiable {
 /// Fast lookup structure for the entries of all enabled blocklists. Built once per configuration change.
 public struct BlocklistIndex: Sendable {
     struct Source: Sendable { var listID: UUID; var entry: String }
-    private var hosts: [String: Source] = [:]
-    private var domains: [String: Source] = [:]
+    private var hosts: [String: UUID] = [:]
+    private var domains: [String: UUID] = [:]
     private var addresses: [IPAddress: Source] = [:]
     private var ranges: [(CIDR, Source)] = []
 
     public init(lists: [Blocklist]) {
+        // Reserve by kind to avoid a second large hash table during a resize.
+        var hostCount = 0, domainCount = 0
+        for list in lists {
+            for entry in list.entries {
+                if entry.kind == .host { hostCount += 1 }
+                if entry.kind == .domain { domainCount += 1 }
+            }
+        }
+        hosts.reserveCapacity(hostCount)
+        domains.reserveCapacity(domainCount)
         for list in lists {
             for e in list.entries {
                 let src = Source(listID: list.id, entry: e.value)
                 switch e.kind {
-                case .host: hosts[e.value] = hosts[e.value] ?? src
-                case .domain:
-                    let d = String(e.value.dropFirst(2))
-                    domains[d] = domains[d] ?? src
+                case .host: if hosts[e.value] == nil { hosts[e.value] = list.id }
+                case .domain: if domains[e.value] == nil { domains[e.value] = list.id }
                 case .ip: if let ip = IPAddress(e.value) { addresses[ip] = addresses[ip] ?? src }
                 case .cidr: if let c = CIDR(e.value) { ranges.append((c, src)) }
                 }
@@ -153,17 +197,22 @@ public struct BlocklistIndex: Sendable {
         func spec(rank: Int, detail: Int) -> Specificity {
             Specificity(serverRank: rank, serverDetail: detail, portRank: 0, appRank: 0, extras: 0)
         }
-        if let host {
+        if let host, !hosts.isEmpty || !domains.isEmpty {
             let h = DomainName.normalize(host)
-            if let s = hosts[h] { consider(s, spec(rank: 4, detail: 0)) }
-            var labels = h.split(separator: ".").map(String.init)
-            while labels.count >= 2 {
-                let candidate = labels.joined(separator: ".")
-                if let s = domains[candidate] { consider(s, spec(rank: 3, detail: labels.count)) }
-                labels.removeFirst()
+            if let id = hosts[h] { return Hit(listID: id, entry: h, specificity: spec(rank: 4, detail: 0)) }
+            if !domains.isEmpty {
+                // Preserve the original handling of empty labels. No valid domain exceeds 127 labels.
+                let labels = h.split(separator: ".").suffix(127)
+                for i in labels.indices where labels.endIndex - i >= 2 {
+                    let candidate = "*." + labels[i...].joined(separator: ".")
+                    if let id = domains[candidate] {
+                        best = Hit(listID: id, entry: candidate, specificity: spec(rank: 3, detail: labels.endIndex - i))
+                        break // Longest domain wins, but an exact address can still beat it.
+                    }
+                }
             }
         }
-        if let ip, let addr = IPAddress(ip) {
+        if !addresses.isEmpty || !ranges.isEmpty, let ip, let addr = IPAddress(ip) {
             if let s = addresses[addr] { consider(s, spec(rank: 4, detail: 0)) }
             for (cidr, s) in ranges where cidr.contains(addr) { consider(s, spec(rank: 2, detail: cidr.prefixLength)) }
         }

@@ -70,6 +70,10 @@ public struct RuleEngine: Sendable {
 
     public let configuration: Configuration
     private let activeGroupIDs: Set<UUID>
+    // Store offsets into configuration.rules, never copies of rules or cached decisions.
+    private var byHost: [String: [Int]] = [:]
+    private var byDomain: [String: [Int]] = [:]
+    private var otherRules: [Int] = []
     private let blocklistIndex: BlocklistIndex
     /// The list versions `blocklistIndex` was built from, in order, so a later engine can reuse it.
     private let indexedLists: [BlocklistVersion]
@@ -96,6 +100,13 @@ public struct RuleEngine: Sendable {
         }
         self.indexedLists = versions
         self.blocklistNames = Dictionary(configuration.blocklists.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        for (i, rule) in configuration.rules.enumerated() where rule.isEnabled && activeGroupIDs.contains(rule.groupID) {
+            switch rule.condition.server {
+            case .host(let name): byHost[DomainName.normalize(name), default: []].append(i)
+            case .domain(let name): byDomain[DomainName.normalize(name), default: []].append(i)
+            case .any, .appleDomains, .cidr: otherRules.append(i)
+            }
+        }
     }
 
     public init(rules: [Rule] = [], groups: [RuleGroup] = [], blocklists: [Blocklist] = [], appGroups: [AppGroup] = [],
@@ -104,6 +115,30 @@ public struct RuleEngine: Sendable {
         self.init(Configuration(rules: rules, groups: groups, blocklists: blocklists, appGroups: appGroups,
                                 profile: profile, mode: mode, filterEnabled: filterEnabled,
                                 allowIncomingFromLocalNetwork: allowIncomingFromLocalNetwork))
+    }
+
+    /// Visit enabled candidates without allocating a results array. Lifetime, schedule, identity
+    /// and the full condition are still checked at decision time.
+    func forEachCandidate(for request: ConnectionRequest, _ visit: (Rule) -> Void) {
+        func consider(_ indices: [Int]) {
+            for i in indices { visit(configuration.rules[i]) }
+        }
+        consider(otherRules)
+        if let host = request.host {
+            if let exact = byHost[host] { consider(exact) }
+            // Bound suffix hashing even for malformed, arbitrarily long input. Let the original
+            // matcher handle such hosts, including any rules with nonstandard domain lengths.
+            if !byDomain.isEmpty && host.utf8.count > 253 {
+                for indices in byDomain.values { consider(indices) }
+            } else if !byDomain.isEmpty {
+                var suffix = DomainName.normalize(host)[...]
+                while !suffix.isEmpty {
+                    if let rules = byDomain[String(suffix)] { consider(rules) }
+                    guard let dot = suffix.firstIndex(of: ".") else { break }
+                    suffix = suffix[suffix.index(after: dot)...]
+                }
+            }
+        }
     }
 
     public func evaluate(_ request: ConnectionRequest, now: Date = Date()) -> Verdict {
@@ -119,16 +154,27 @@ public struct RuleEngine: Sendable {
             return Verdict(action: .allow, source: .paused, reason: "Protection is paused \(until), so every connection is allowed")
         }
         var best: Candidate?
-        for rule in applicableRules(for: request, now: now) {
-            let c = Candidate(rule: rule, spec: rule.condition.specificity)
-            if best == nil || c.beats(best!) { best = c }
+        var programChanged = false
+        forEachCandidate(for: request) { rule in
+            guard !rule.lifetime.isExpired(at: now) else { return }
+            if matches(rule.condition, request) && rule.isScheduled(at: now, in: timeZone) {
+                let c = Candidate.rule(rule)
+                if best == nil || c.beats(best!) { best = c }
+            } else if best == nil, !programChanged, case .app(var ref) = rule.condition.app,
+                      ref.isChangedProgram(request.app) {
+                // Explain a default verdict only if the previous build would have matched.
+                ref.pinnedHash = nil
+                var condition = rule.condition
+                condition.app = .app(ref)
+                programChanged = matches(condition, request) && rule.isScheduled(at: now, in: timeZone)
+            }
         }
         if request.direction == .outgoing, let hit = blocklistIndex.match(host: request.host, ip: request.ip) {
-            let c = Candidate(blocklist: hit)
+            let c = Candidate.blocklist(hit)
             if best == nil || c.beats(best!) { best = c }
         }
         if let best {
-            switch best.kind {
+            switch best {
             case .rule(let rule):
                 return Verdict(action: rule.action, source: .rule(rule.id), reason: rule.title(appGroups: cfg.appGroups))
             case .blocklist(let hit):
@@ -138,7 +184,7 @@ public struct RuleEngine: Sendable {
             }
         }
         // A pinned path rule that would have matched the earlier build: say so, the program at that path changed.
-        let changed = hasChangedProgramRule(request, now: now) ? "The program changed since its rule was made. " : ""
+        let changed = programChanged ? "The program changed since its rule was made. " : ""
         if request.direction == .incoming {
             if cfg.allowIncomingFromLocalNetwork && request.isFromLocalNetwork {
                 return Verdict(action: .allow, source: .localNetworkIncoming,
@@ -155,18 +201,6 @@ public struct RuleEngine: Sendable {
         case .silentDeny: reason = "No rule matched: Silent Deny blocks it"
         }
         return Verdict(action: cfg.mode.defaultAction, source: .modeDefault(cfg.mode), reason: changed + reason)
-    }
-
-    /// An applicable rule identifies the app by a path pinned to other code, and would match otherwise.
-    private func hasChangedProgramRule(_ request: ConnectionRequest, now: Date) -> Bool {
-        configuration.rules.contains { rule in
-            guard case .app(var ref) = rule.condition.app, ref.isChangedProgram(request.app), rule.isEnabled,
-                  activeGroupIDs.contains(rule.groupID), !rule.lifetime.isExpired(at: now) else { return false }
-            ref.pinnedHash = nil
-            var condition = rule.condition
-            condition.app = .app(ref)
-            return matches(condition, request) && rule.isScheduled(at: now, in: timeZone)
-        }
     }
 
     static let systemDHCPClientPath = "/usr/libexec/configd"
@@ -205,28 +239,33 @@ public struct RuleEngine: Sendable {
         return c.port.matches(r.port) && c.transport.matches(r.transport) && c.direction.matches(r.direction) && c.interface.matches(r.interface)
     }
 
-    private struct Candidate {
-        enum Kind { case rule(Rule), blocklist(BlocklistIndex.Hit) }
-        var kind: Kind
-        var spec: Specificity
+    private enum Candidate {
+        case rule(Rule)
+        case blocklist(BlocklistIndex.Hit)
 
-        init(rule: Rule, spec: Specificity) { kind = .rule(rule); self.spec = spec }
-        init(blocklist hit: BlocklistIndex.Hit) { kind = .blocklist(hit); spec = hit.specificity }
+        // No need to count domain labels or rank conditions unless two candidates compete.
+        var spec: Specificity {
+            switch self {
+            case .rule(let rule): rule.condition.specificity
+            case .blocklist(let hit): hit.specificity
+            }
+        }
 
-        var isUser: Bool { if case .rule = kind { true } else { false } }
-        var isPriority: Bool { if case .rule(let r) = kind { r.isPriority } else { false } }
+        var isUser: Bool { if case .rule = self { true } else { false } }
+        var isPriority: Bool { if case .rule(let r) = self { r.isPriority } else { false } }
         var actionRank: Int {
-            switch kind {
+            switch self {
             case .blocklist: 2
             case .rule(let r): r.action == .deny ? 2 : (r.action == .ask ? 1 : 0)
             }
         }
-        var created: Date { if case .rule(let r) = kind { r.createdAt } else { .distantPast } }
-        var tieID: String { if case .rule(let r) = kind { r.id.uuidString } else { "" } }
+        var created: Date { if case .rule(let r) = self { r.createdAt } else { .distantPast } }
+        var tieID: String { if case .rule(let r) = self { r.id.uuidString } else { "" } }
 
         func beats(_ o: Candidate) -> Bool {
             if isPriority != o.isPriority { return isPriority }
-            if spec != o.spec { return spec > o.spec }
+            let lhs = spec, rhs = o.spec
+            if lhs != rhs { return lhs > rhs }
             if isUser != o.isUser { return isUser }
             if actionRank != o.actionRank { return actionRank > o.actionRank }
             if created != o.created { return created > o.created }

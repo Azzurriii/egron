@@ -83,7 +83,7 @@ Egron itself only connects to:
 - **Polar** (`api.polar.sh`), to activate and check a Pro license. Without a license, never.
 - **GitHub** (`github.com`, `release-assets.githubusercontent.com`), to check for and download updates. Egron asks before checking automatically. Builds from source never do this.
 - **DB-IP** (`download.db-ip.com`), only if you download the city database for the Map, and monthly if you turn on its updates.
-- **Blocklists you subscribe to**, once when added and then weekly.
+- **Blocklists you subscribe to**, once when added and then weekly. Egron can send a list’s ETag back to its original address to check for changes. It removes the tag on redirects.
 - **Your encrypted DNS server**, only once you turn it on. It sees the names you look up, the same way your network's DNS would.
 
 The Map uses Apple Maps by default, which loads map tiles from Apple. Pick the Outlines style to keep it fully offline. "You" on the Map comes from your Language & Region country unless you pin a spot or opt in to Location Services, which Egron rounds to about a kilometer and never stores.

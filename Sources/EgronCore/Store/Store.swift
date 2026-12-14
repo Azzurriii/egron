@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 
 /// Everything persisted, loaded in one go at startup.
 public struct StoreSnapshot: Sendable {
@@ -58,6 +59,19 @@ public actor Store {
             "CREATE INDEX connections_last_seen ON connections(last_seen)",
             "CREATE TABLE traffic_buckets (resolution INTEGER NOT NULL, bucket_start INTEGER NOT NULL, app_id TEXT NOT NULL, bytes_in INTEGER NOT NULL, bytes_out INTEGER NOT NULL, connections INTEGER NOT NULL, denied INTEGER NOT NULL, PRIMARY KEY (resolution, bucket_start, app_id)) WITHOUT ROWID",
             "CREATE TABLE apps (id TEXT PRIMARY KEY, json BLOB NOT NULL)",
+        ],
+        [
+            // One UUID per list instead of repeating its 36 bytes on every entry. The view and triggers
+            // preserve reads and writes by builds that still use the original table.
+            "CREATE TABLE list_keys (key INTEGER PRIMARY KEY, list_id TEXT NOT NULL UNIQUE REFERENCES blocklists(id) ON DELETE CASCADE)",
+            "INSERT INTO list_keys (list_id) SELECT id FROM blocklists",
+            "CREATE TRIGGER new_list_key AFTER INSERT ON blocklists BEGIN INSERT INTO list_keys (list_id) VALUES (NEW.id); END",
+            "CREATE TABLE list_values (key INTEGER NOT NULL REFERENCES list_keys(key) ON DELETE CASCADE, value TEXT NOT NULL, PRIMARY KEY (key, value)) WITHOUT ROWID",
+            "INSERT INTO list_values SELECT key, value FROM blocklist_entries JOIN list_keys USING (list_id)",
+            "DROP TABLE blocklist_entries",
+            "CREATE VIEW blocklist_entries AS SELECT list_id, value FROM list_keys JOIN list_values USING (key)",
+            "CREATE TRIGGER add_entry INSTEAD OF INSERT ON blocklist_entries BEGIN INSERT INTO list_values VALUES ((SELECT key FROM list_keys WHERE list_id = NEW.list_id), NEW.value); END",
+            "CREATE TRIGGER remove_entry INSTEAD OF DELETE ON blocklist_entries BEGIN DELETE FROM list_values WHERE key = (SELECT key FROM list_keys WHERE list_id = OLD.list_id) AND value = OLD.value; END",
         ],
     ]
 
@@ -132,7 +146,9 @@ public actor Store {
         var lists = try db.query("SELECT json FROM blocklists ORDER BY sort_order, rowid", []) { try decoder.decode(Blocklist.self, from: $0.data(0)) }
         for i in lists.indices {
             let id = lists[i].id.uuidString
-            lists[i].entries = try db.query("SELECT value FROM blocklist_entries WHERE list_id = ? ORDER BY value", [.text(id)]) { BlocklistEntry($0.text(0)) }.compactMap { $0 }
+            lists[i].entries = try db.compactQuery("SELECT value FROM blocklist_entries WHERE list_id = ? ORDER BY value", [.text(id)]) {
+                BlocklistEntry($0.text(0))
+            }
         }
         s.blocklists = lists
         s.connections = try db.query("SELECT json FROM connections WHERE last_seen >= ? ORDER BY last_seen DESC", [.date(connectionsSince)]) {
@@ -151,9 +167,8 @@ public actor Store {
 
     public func saveApps(_ apps: [AppIdentity]) throws {
         try db.transaction {
-            for a in apps {
-                try db.run("INSERT INTO apps (id, json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json",
-                           [.text(a.id), .blob(try encoder.encode(a))])
+            try db.runMany("INSERT INTO apps (id, json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json", apps) { a in
+                [.text(a.id), .blob(try encoder.encode(a))]
             }
         }
     }
@@ -162,9 +177,8 @@ public actor Store {
 
     public func save(rules: [Rule]) throws {
         try db.transaction {
-            for r in rules {
-                try db.run("INSERT INTO rules (id, group_id, sort_order, enabled, json) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET group_id = excluded.group_id, sort_order = excluded.sort_order, enabled = excluded.enabled, json = excluded.json",
-                           [.text(r.id.uuidString), .text(r.groupID.uuidString), .int(r.sortOrder), .bool(r.isEnabled), .blob(try encoder.encode(r))])
+            try db.runMany("INSERT INTO rules (id, group_id, sort_order, enabled, json) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET group_id = excluded.group_id, sort_order = excluded.sort_order, enabled = excluded.enabled, json = excluded.json", rules) { r in
+                [.text(r.id.uuidString), .text(r.groupID.uuidString), .int(r.sortOrder), .bool(r.isEnabled), .blob(try encoder.encode(r))]
             }
         }
     }
@@ -219,9 +233,12 @@ public actor Store {
             try db.run("INSERT INTO blocklists (id, sort_order, enabled, json) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET sort_order = excluded.sort_order, enabled = excluded.enabled, json = excluded.json",
                        [.text(list.id.uuidString), .int(list.sortOrder), .bool(list.isEnabled), .blob(json)])
             if replacingEntries {
-                try db.run("DELETE FROM blocklist_entries WHERE list_id = ?", [.text(list.id.uuidString)])
-                for e in list.entries {
-                    try db.run("INSERT OR IGNORE INTO blocklist_entries (list_id, value) VALUES (?, ?)", [.text(list.id.uuidString), .text(e.value)])
+                guard let key = try db.query("SELECT key FROM list_keys WHERE list_id = ?", [.text(list.id.uuidString)], { $0.int(0) }).first else {
+                    throw SQLiteError(code: SQLITE_CORRUPT, message: "Missing blocklist key", sql: "list_keys")
+                }
+                try db.run("DELETE FROM list_values WHERE key = ?", [.int(key)])
+                try db.runMany("INSERT OR IGNORE INTO list_values (key, value) VALUES (?, ?)", list.entries) {
+                    [.int(key), .text($0.value)]
                 }
             }
         }
@@ -233,11 +250,10 @@ public actor Store {
 
     public func save(connections: [Connection]) throws {
         try db.transaction {
-            for c in connections {
-                try db.run("INSERT INTO connections (id, app_id, host, country_code, action, connection_count, bytes_in, bytes_out, last_seen, json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET action = excluded.action, connection_count = excluded.connection_count, bytes_in = excluded.bytes_in, bytes_out = excluded.bytes_out, last_seen = excluded.last_seen, country_code = excluded.country_code, json = excluded.json",
-                           [.text(c.id), .text(c.app.id), .text(c.endpoint.displayHost), .optionalText(c.endpoint.geo?.countryCode),
-                            .text(c.verdict.action.rawValue), .int(c.connectionCount), .int(Int64(clamping: c.bytesReceived)),
-                            .int(Int64(clamping: c.bytesSent)), .date(c.lastSeen), .blob(try encoder.encode(c))])
+            try db.runMany("INSERT INTO connections (id, app_id, host, country_code, action, connection_count, bytes_in, bytes_out, last_seen, json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET action = excluded.action, connection_count = excluded.connection_count, bytes_in = excluded.bytes_in, bytes_out = excluded.bytes_out, last_seen = excluded.last_seen, country_code = excluded.country_code, json = excluded.json", connections) { c in
+                [.text(c.id), .text(c.app.id), .text(c.endpoint.displayHost), .optionalText(c.endpoint.geo?.countryCode),
+                 .text(c.verdict.action.rawValue), .int(c.connectionCount), .int(Int64(clamping: c.bytesReceived)),
+                 .int(Int64(clamping: c.bytesSent)), .date(c.lastSeen), .blob(try encoder.encode(c))]
             }
         }
     }
@@ -248,10 +264,9 @@ public actor Store {
 
     public func save(trafficRows rows: [TrafficLedger.Row]) throws {
         try db.transaction {
-            for r in rows {
-                try db.run("INSERT INTO traffic_buckets (resolution, bucket_start, app_id, bytes_in, bytes_out, connections, denied) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(resolution, bucket_start, app_id) DO UPDATE SET bytes_in = excluded.bytes_in, bytes_out = excluded.bytes_out, connections = excluded.connections, denied = excluded.denied",
-                           [.int(r.resolution.rawValue), .int(r.bucketStart), .text(r.appID), .int(Int64(clamping: r.cell.bytesIn)),
-                            .int(Int64(clamping: r.cell.bytesOut)), .int(r.cell.connections), .int(r.cell.denied)])
+            try db.runMany("INSERT INTO traffic_buckets (resolution, bucket_start, app_id, bytes_in, bytes_out, connections, denied) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(resolution, bucket_start, app_id) DO UPDATE SET bytes_in = excluded.bytes_in, bytes_out = excluded.bytes_out, connections = excluded.connections, denied = excluded.denied", rows) { r in
+                [.int(r.resolution.rawValue), .int(r.bucketStart), .text(r.appID), .int(Int64(clamping: r.cell.bytesIn)),
+                 .int(Int64(clamping: r.cell.bytesOut)), .int(r.cell.connections), .int(r.cell.denied)]
             }
         }
     }

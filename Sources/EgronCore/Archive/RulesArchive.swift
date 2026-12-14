@@ -80,6 +80,14 @@ public enum BlocklistParser {
         public var duplicates: Int
         /// The text holds more than `maxEntries` entries. `entries` stops at the limit and the list must not be used.
         public var isOverLimit = false
+
+        /// Parsed lists are unique. Avoid building two sets when the provider reorders a list.
+        public func hasSameEntries(as previous: [BlocklistEntry]) -> Bool {
+            guard entries.count == previous.count else { return false }
+            if entries == previous { return true }
+            var remaining = Set(previous)
+            return entries.allSatisfy { remaining.remove($0) != nil }
+        }
     }
     public static let maxBytes = 64 * 1024 * 1024
     /// The most entries one list may hold. The app and the filter extension each keep every entry in memory, and the
@@ -95,7 +103,38 @@ public enum BlocklistParser {
 
     public static func parse(_ text: String, maxEntries: Int = BlocklistParser.maxEntries) -> Result {
         var seen = Set<String>(), entries: [BlocklistEntry] = [], rejected = 0, dupes = 0
-        for rawLine in text.split(whereSeparator: \.isNewline) {
+        func record(_ entry: BlocklistEntry) -> Bool {
+            guard seen.insert(entry.value).inserted else { dupes += 1; return true }
+            guard entries.count < maxEntries else { return false }
+            entries.append(entry)
+            return true
+        }
+        // Stream lines so the entry limit also bounds work on a file with millions of lines.
+        var remaining = text[...]
+        var overLimit = false
+        lines: while !remaining.isEmpty {
+            // Scan ASCII a byte at a time. Keep Character's CRLF and Unicode newline semantics.
+            let boundary = remaining.utf8.firstIndex { (10...13).contains($0) || $0 >= 128 }
+            let end: String.Index
+            if let boundary, remaining.utf8[boundary] >= 128 {
+                end = remaining.firstIndex(where: \.isNewline) ?? remaining.endIndex
+            } else {
+                end = boundary ?? remaining.endIndex
+            }
+            let rawLine = remaining[..<end]
+            remaining = remaining[end...].dropFirst()
+            if rawLine.utf8.count <= 255, let entry = BlocklistEntry(canonicalName: rawLine) {
+                if !record(entry) { overLimit = true; break }
+                continue
+            }
+            // The common hosts-file line is a target, one space or tab, and one canonical name.
+            if let space = rawLine.utf8.firstIndex(where: { $0 == 32 || $0 == 9 }),
+               rawLine[..<space].utf8.count <= 16, rawLine[space] == " " || rawLine[space] == "\t",
+               hostsFileTargets.contains(String(rawLine[..<space])),
+               let entry = BlocklistEntry(canonicalName: rawLine[space...].dropFirst()) {
+                if !hostsFileLocalNames.contains(entry.value), !record(entry) { overLimit = true; break }
+                continue
+            }
             var fields = rawLine.split(whereSeparator: { $0 == " " || $0 == "\t" })
             if let first = fields.first?.first, first == "!" || first == "[" { continue }
             if let comment = fields.firstIndex(where: { $0.hasPrefix("#") }) { fields.removeSubrange(comment...) }
@@ -112,15 +151,11 @@ public enum BlocklistParser {
             var invalid = false
             for candidate in candidates {
                 guard let entry = BlocklistEntry(candidate) else { invalid = true; continue }
-                guard seen.insert(entry.value).inserted else { dupes += 1; continue }
-                if entries.count == maxEntries {
-                    return Result(entries: entries, rejectedLines: rejected, duplicates: dupes, isOverLimit: true)
-                }
-                entries.append(entry)
+                if !record(entry) { overLimit = true; break lines }
             }
             if invalid { rejected += 1 }
         }
-        return Result(entries: entries, rejectedLines: rejected, duplicates: dupes)
+        return Result(entries: entries, rejectedLines: rejected, duplicates: dupes, isOverLimit: overLimit)
     }
 
     /// The domain of `||example.com^`, or `nil` for a rule with options or a path.

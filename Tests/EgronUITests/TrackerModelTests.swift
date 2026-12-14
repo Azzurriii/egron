@@ -180,7 +180,7 @@ import EgronCore
         await m.start()
         let i = try #require(m.blocklists.firstIndex { $0.id == list.id })
 
-        m.apply(.success(BlocklistParser.parse("b.example\na.example\nnot a domain")), toListAt: i, at: t0.addingTimeInterval(60))
+        m.apply(.success(.downloaded(BlocklistParser.parse("b.example\na.example\nnot a domain"), eTag: "\"v1\"")), toListAt: i, at: t0.addingTimeInterval(60))
         #expect(m.blocklists[i].updatedAt == t0, "same entries, so the filter is not sent the list again")
         #expect(m.blocklists[i].checkedAt == t0.addingTimeInterval(60) && m.blocklists[i].skippedLines == 1)
 
@@ -189,7 +189,12 @@ import EgronCore
         #expect(m.blocklists[i].lastError == BlocklistDownload.Failure.http(503).localizedDescription)
         #expect(m.blocklists[i].statusTitle == "Update failed")
 
-        m.apply(.success(BlocklistParser.parse("c.example")), toListAt: i, at: t0.addingTimeInterval(180))
+        m.apply(.success(.notModified), toListAt: i, at: t0.addingTimeInterval(150))
+        #expect(m.blocklists[i].checkedAt == t0.addingTimeInterval(150) && m.blocklists[i].lastError == nil)
+        #expect(m.blocklists[i].updatedAt == t0 && m.blocklists[i].eTag == "\"v1\"")
+        #expect(m.blocklists[i].entries.count == 2 && m.blocklists[i].skippedLines == 1)
+
+        m.apply(.success(.downloaded(BlocklistParser.parse("c.example"), eTag: nil)), toListAt: i, at: t0.addingTimeInterval(180))
         #expect(m.blocklists[i].entries.map(\.value) == ["c.example"] && m.blocklists[i].updatedAt == t0.addingTimeInterval(180))
         #expect(m.blocklists[i].lastError == nil)
         await m.flushPersistence(); await m.stop()
@@ -197,6 +202,7 @@ import EgronCore
         let again = model(store)
         await again.start()
         let saved = try #require(again.blocklists.first { $0.id == list.id })
+        #expect(saved.eTag == nil)
         #expect(saved.entries.map(\.value) == ["c.example"] && saved.remoteURL == url && saved.checkedAt == t0.addingTimeInterval(180))
         await again.stop()
     }

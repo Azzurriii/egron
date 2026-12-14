@@ -5,6 +5,42 @@ import Testing
 @Suite("RuleEngine precedence") struct RuleEnginePrecedenceTests {
     typealias F = Fx
 
+    @Test func indexedVerdictsAgreeWithScanningEveryTrackerRule() {
+        let domains = TrackerListTests.catalog.trackers.filter { !$0.isNeeded }.flatMap(\.domains)
+        let rules = domains.map { F.rule(.deny, app: .app(F.safari.ref()), server: .domain($0)) }
+        let engine = F.engine(rules)
+        let hosts = TrackerListTests.catalog.trackers.flatMap { $0.domains + $0.offListDomains }
+        #expect(!rules.isEmpty)
+        for host in hosts {
+            let request = F.req(F.safari, host: host)
+            let matches = engine.applicableRules(for: request, now: F.t0)
+            // In this corpus only the domain varies. Unrelated rules must never reach the matcher.
+            var visited: [UUID] = []
+            engine.forEachCandidate(for: request) { visited.append($0.id) }
+            #expect(visited.count == matches.count && Set(visited) == Set(matches.map(\.id)))
+            let winner = matches.max { $0.condition.specificity < $1.condition.specificity }
+            let expected = winner.map { Verdict(action: $0.action, source: .rule($0.id), reason: $0.title()) }
+                ?? F.engine([]).evaluate(request, now: F.t0)
+            #expect(engine.evaluate(request, now: F.t0) == expected)
+        }
+    }
+
+    @Test func indexedCandidatesIncludeAllSuffixesAndRetainPinChecks() {
+        var app = F.node
+        app.signing.cdhash = "original"
+        var priority = F.rule(.deny, app: .app(app.ref()), server: .domain(" SLACK.COM. "))
+        priority.isPriority = true
+        let exact = F.rule(.allow, server: .host("WSS-PRIMARY.SLACK.COM."))
+        let engine = F.engine([exact, priority])
+        #expect(engine.evaluate(F.req(app)).matchedRuleID == priority.id)
+        #expect(engine.evaluate(F.req(app, host: "notslack.com")).matchedRuleID == nil)
+        #expect(engine.evaluate(F.req(app, host: String(repeating: "a.", count: 130) + "slack.com")).matchedRuleID == priority.id)
+        app.signing.cdhash = "replacement"
+        #expect(engine.evaluate(F.req(app)).matchedRuleID == exact.id)
+        #expect(engine.evaluate(F.req(app, host: "slack.com")).reason.contains("program changed"))
+        #expect(!engine.evaluate(F.req(app, host: nil)).reason.contains("program changed"))
+    }
+
     @Test func specificServerBeatsBroader() {
         let any = F.rule(.deny)
         let cidr = F.rule(.allow, server: .cidr(CIDR("203.0.113.0/24")!))
