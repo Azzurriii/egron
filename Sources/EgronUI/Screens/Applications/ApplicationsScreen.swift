@@ -70,7 +70,7 @@ struct ApplicationsScreen: View {
                 HStack(spacing: Theme.Spacing.s) {
                     if let app = apps[row.id] { AppIconTile(app: app, size: 24) }
                     Text(row.name).lineLimit(1)
-                    if row.isLive { LiveDot(size: 6, pulses: false) }
+                    if row.isLive { LiveDot(size: 6) }
                 }
             }
             .width(min: 150, ideal: 220)

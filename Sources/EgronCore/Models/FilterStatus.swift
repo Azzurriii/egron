@@ -10,7 +10,7 @@ public enum FilterStatus: Sendable, Codable, Hashable {
     case unavailable(reason: String)
 
     public var isFiltering: Bool { self == .active }
-    /// True when the green live dot may pulse.
+    /// True when Egron is filtering or monitoring connections.
     public var isLive: Bool {
         switch self { case .active, .monitoringOnly: true; case .off, .unavailable: false }
     }
