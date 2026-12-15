@@ -4,6 +4,8 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+## [1.7.5] - 2026-12-15
+
 ### Added
 
 - **Update Selected** and **Update All** in Tidy Up, to re-pin several rules at once after their programs were updated.
