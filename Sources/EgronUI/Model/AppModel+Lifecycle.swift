@@ -471,7 +471,13 @@ extension AppModel {
         let now = Date()
         let dt = max(0.25, now.timeIntervalSince(lastTick))
         lastTick = now
-        let inRate = accumulatedIn / dt, outRate = accumulatedOut / dt
+        // The whole-Mac rate comes from the interface counters when they are available, so connections that were
+        // open before Egron (which the filter never reports) count too. Per-app rates stay with the backend's reports.
+        var bytesIn = accumulatedIn, bytesOut = accumulatedOut
+        if let counters = interfaceCounters?(), let moved = interfaceMeter.bytesSinceLast(counters) {
+            bytesIn = Double(moved.received); bytesOut = Double(moved.sent)
+        }
+        let inRate = bytesIn / dt, outRate = bytesOut / dt
         let rates = accumulatedByApp.mapValues { $0 / dt }
         if liveInRate != inRate { liveInRate = inRate }
         if liveOutRate != outRate { liveOutRate = outRate }

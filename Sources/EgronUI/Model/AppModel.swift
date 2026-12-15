@@ -204,6 +204,10 @@ public final class AppModel {
     /// When the Mac started (`kern.boottime`), which unlike `now - systemUptime` does not move while it sleeps.
     @ObservationIgnored var systemBoot: () -> Date = SystemBoot.time
     @ObservationIgnored var loginSession: () -> String? = LoginSession.id
+    /// The Mac's interface byte counters, which also count connections opened before Egron. Injected by the app;
+    /// without it (previews, tests) the whole-Mac rate is the sum of the backend's traffic reports.
+    @ObservationIgnored public var interfaceCounters: (() -> InterfaceCounters.Snapshot?)?
+    @ObservationIgnored var interfaceMeter = InterfaceRateMeter()
     @ObservationIgnored var accumulatedIn: Double = 0
     @ObservationIgnored var accumulatedOut: Double = 0
     @ObservationIgnored var accumulatedByApp: [String: Double] = [:]
