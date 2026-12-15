@@ -35,18 +35,20 @@ struct InspectorLayoutTests {
         defaults.set(true, forKey: key)
         let host = NSHostingView(rootView: RootView().environment(model)
             .defaultAppStorage(defaults))
-        let window = NSWindow(contentRect: NSRect(x: -4000, y: 0, width: 1100, height: 800),
+        // Exercise the real split view without ordering a window onto the CI runner's desktop.
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 800),
                               styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.contentView = host
-        window.orderBack(nil)
-        defer { window.orderOut(nil) }
+        defer { window.contentView = nil }
 
         func settle() async throws {
             for _ in 0..<4 {
                 try await Task.sleep(for: .milliseconds(20))
                 window.updateConstraintsIfNeeded()
                 window.layoutIfNeeded()
+                host.layoutSubtreeIfNeeded()
             }
+            if model.isLoaded { #expect(window.title == model.route.title) }
             #expect(window.contentMinSize.width <= 1100)
             #expect(host.frame.width == 1100)
         }
