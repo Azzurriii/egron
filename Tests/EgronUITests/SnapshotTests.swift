@@ -185,6 +185,15 @@ import EgronCore
             try Self.render(MapScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-map-collapsed-\(name).png"))
             UserDefaults.standard.removeObject(forKey: "map.connectionsPanel")
             try Self.render(RulesScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-rules-\(name).png"))
+            // The sidebar on its own: inside the split view `cacheDisplay` leaves it blank. Selected rows draw black here.
+            let sidebar = CGSize(width: 240, height: 520)
+            for (item, tag) in [(SidebarItem.route(.rules), "rules"), (.route(.applications), "applications")]
+                + model.groups.prefix(1).map({ (SidebarItem.ruleGroup($0.id), "group") }) {
+                model.select(item)
+                try Self.render(SidebarView().environment(model).background(.background), size: sidebar, appearance: scheme,
+                                to: out.appendingPathComponent("data-sidebar-\(tag)-\(name).png"))
+            }
+            model.select(.route(.rules))
             try Self.render(ApplicationsScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-applications-\(name).png"))
             try Self.render(ProfilesScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-profiles-\(name).png"))
             try Self.render(BlocklistsScreen().environment(model), size: size, appearance: scheme, to: out.appendingPathComponent("data-blocklists-\(name).png"))
@@ -267,16 +276,22 @@ import EgronCore
             sidebar.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         }
         var reached: Set<Route> = [.traffic]
+        var items: Set<SidebarItem> = []
         for row in 0..<sidebar.numberOfRows {
             model.select(.traffic); spin(0.5)
             if model.route != .traffic { model.select(.map); spin(0.5) }
+            // A group left picked from before: clicking Rules itself must go back to every rule.
+            if let first = model.groups.first { model.rulesScope = .group(first.id) }
             let before = model.route
             click(row: row)
             spin(1.0)
-            print("click row \(row): \(before.rawValue) -> \(model.route.rawValue)")
+            print("click row \(row): \(before.rawValue) -> \(model.route.rawValue) \(model.sidebarItem)")
             reached.insert(model.route)
+            items.insert(model.sidebarItem)
         }
         #expect(reached.isSuperset(of: [.networkMonitor, .traffic, .map, .rules, .applications, .profiles, .blocklists]))
+        #expect(items.contains(.route(.rules)))
+        #expect(items.isSuperset(of: model.groups.map { SidebarItem.ruleGroup($0.id) }))
         window.orderOut(nil)
     }
 }

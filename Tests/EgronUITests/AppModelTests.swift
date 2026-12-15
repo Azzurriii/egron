@@ -259,6 +259,20 @@ struct NoLoginItem: LoginItemControlling {
         #expect(m.deleteGroup(g.id) && m.groups.count == 1)
     }
 
+    @Test func sidebarSelectsRuleGroups() {
+        let m = AppModel.preview
+        let g = m.addGroup(name: "Dev", color: .purple)
+        m.select(.ruleGroup(g.id))
+        #expect(m.route == .rules && m.rulesScope == .group(g.id) && m.sidebarItem == .ruleGroup(g.id))
+        m.select(.route(.applications))
+        #expect(m.sidebarItem == .route(.applications))
+        m.select(.route(.rules))
+        #expect(m.rulesScope == .all && m.sidebarItem == .route(.rules))
+        m.select(.ruleGroup(g.id))
+        #expect(m.deleteGroup(g.id))
+        #expect(m.route == .rules && m.rulesScope == .all && m.sidebarItem == .route(.rules))
+    }
+
     @Test func networkChangeSwitchesProfiles() {
         let m = AppModel.preview
         var home = m.addProfile(name: "Home")

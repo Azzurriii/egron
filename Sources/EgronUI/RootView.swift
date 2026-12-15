@@ -25,6 +25,8 @@ public struct RootView: View {
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         }
         .frame(minWidth: 1100, minHeight: 700)
+        // On the window, not the sidebar, so they still appear while the sidebar is collapsed.
+        .modifier(RuleGroupPrompts())
         .sheet(item: $model.proPrompt) { feature in ProUpgradeSheet(feature: feature) }
         .sheet(isPresented: Binding(get: { model.isLoaded && model.onboardingPlan != nil },
                                     set: { if !$0 && model.onboardingPlan != nil { model.closeOnboarding() } })) {

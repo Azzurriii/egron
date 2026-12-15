@@ -6,7 +6,6 @@ import EgronCore
 struct RulesScreen: View {
     @Environment(AppModel.self) var model
 
-    @State var scope: RulesScope = .all
     @State var actionFilter: ActionFilter = .all
     @State var quickFilter: QuickFilter = .none
     @State var sortOrder: [KeyPathComparator<RuleRow>] = []
@@ -15,9 +14,6 @@ struct RulesScreen: View {
     @State var showInspector = true
     @State var showTidyUp = false
     @State var pendingDelete: DeleteRequest?
-    @State var groupPrompt: GroupPrompt?
-    @State var groupNameDraft = ""
-    @State var groupToDelete: RuleGroup?
     @State var pendingImport: PendingImport?
     @State var importResult: String?
 
@@ -26,22 +22,18 @@ struct RulesScreen: View {
         var ids: [UUID]
     }
 
-    enum GroupPrompt: Identifiable {
-        case new
-        case rename(RuleGroup)
-        var id: String {
-            switch self { case .new: "new"; case .rename(let g): g.id.uuidString }
-        }
-        var title: String { if case .new = self { "New Rule Group" } else { "Rename Group" } }
-        var confirmTitle: String { if case .new = self { "Create" } else { "Rename" } }
-    }
-
     struct PendingImport: Identifiable {
         let id = UUID()
         var data: Data
         var fileName: String
         var ruleCount: Int
         var groupCount: Int
+    }
+
+    /// Picked in the sidebar, under Rules.
+    var scope: RulesScope {
+        get { model.rulesScope }
+        nonmutating set { model.rulesScope = newValue }
     }
 
     var effectiveScope: RulesScope {
@@ -76,28 +68,19 @@ struct RulesScreen: View {
         let suggestions = model.suggestionKinds
         let allRows = model.ruleRows(suggestions: suggestions)
         let rows = displayedRows(from: allRows)
-        HSplitView {
-            RuleGroupList(scope: $scope, ruleCounts: Dictionary(grouping: allRows, by: { $0.rule.groupID }).mapValues(\.count),
-                          totalCount: allRows.count,
-                          onNewGroup: { beginGroupPrompt(.new) },
-                          onRename: { beginGroupPrompt(.rename($0)) },
-                          onDelete: { groupToDelete = $0 },
-                          onDropRules: { ids, group in moveRules(ids, to: group) })
-                .frame(minWidth: 140, idealWidth: 150, maxWidth: 240, minHeight: 0, maxHeight: .infinity)
-            VStack(spacing: 0) {
-                suggestionBanner(suggestions)
-                rulesTable(rows: rows, allCount: allRows.count)
-            }
-            // Leave room for the 300-point sidebar and 280-point inspector at 1100.
-            .frame(minWidth: 360, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+        VStack(spacing: 0) {
+            suggestionBanner(suggestions)
+            rulesTable(rows: rows, allCount: allRows.count)
         }
+        // Leave room for the 300-point sidebar and 280-point inspector at 1100.
+        .frame(minWidth: 360, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         .inspector(isPresented: $showInspector) {
             inspectorContent(suggestions: suggestions)
                 // Keep the same sizing contract for empty, single and multiple selections.
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 .inspectorColumnWidth(min: 280, ideal: 300, max: 440)
         }
-        .navigationTitle(Route.rules.title)
+        .navigationTitle(screenTitle)
         .navigationSubtitle(subtitle(shown: rows.count, total: allRows.count, suggestionCount: suggestions.count))
         .toolbar { toolbarContent(shown: rows.count, total: allRows.count, suggestionCount: suggestions.count) }
         .background { keyboardShortcuts }
@@ -108,21 +91,6 @@ struct RulesScreen: View {
             Button("Cancel", role: .cancel) {}
         } message: { request in
             Text(deleteMessage(request))
-        }
-        .alert(groupPrompt?.title ?? "", isPresented: Binding(get: { groupPrompt != nil }, set: { if !$0 { groupPrompt = nil } }),
-               presenting: groupPrompt) { prompt in
-            TextField("Group name", text: $groupNameDraft)
-            Button(prompt.confirmTitle) { commitGroupPrompt(prompt) }
-            Button("Cancel", role: .cancel) {}
-        }
-        .confirmationDialog("Delete the group “\(groupToDelete?.name ?? "")”?",
-                            isPresented: Binding(get: { groupToDelete != nil }, set: { if !$0 { groupToDelete = nil } }),
-                            titleVisibility: .visible, presenting: groupToDelete) { group in
-            Button("Delete Group and Its Rules", role: .destructive) { model.deleteGroup(group.id); if scope == .group(group.id) { scope = .all } }
-            Button("Cancel", role: .cancel) {}
-        } message: { group in
-            let n = model.rules.filter { $0.groupID == group.id }.count
-            Text(n == 0 ? "The group is empty. This can’t be undone." : "This also deletes its \(n) \(n == 1 ? "rule" : "rules"). This can’t be undone.")
         }
         .confirmationDialog("Import “\(pendingImport?.fileName ?? "")”?",
                             isPresented: Binding(get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } }),
@@ -220,7 +188,7 @@ struct RulesScreen: View {
                 Button("Import Rules…", systemImage: "square.and.arrow.down") { chooseImport() }
                 Button("Export Rules…", systemImage: "square.and.arrow.up") { exportRules() }.disabled(model.rules.isEmpty)
                 Divider()
-                Button("New Rule Group…", systemImage: "folder.badge.plus") { beginGroupPrompt(.new) }
+                Button("New Rule Group…", systemImage: "folder.badge.plus") { model.ruleGroupPrompt = .new }
             } label: {
                 Label("Import, Export and Groups", systemImage: "ellipsis.circle")
             }
@@ -238,7 +206,7 @@ struct RulesScreen: View {
 
     var screenTitle: String {
         if case .group(let id) = effectiveScope, let g = model.group(id: id) { return g.name }
-        return "All Rules"
+        return Route.rules.title
     }
 
     func subtitle(shown: Int, total: Int, suggestionCount: Int) -> String {

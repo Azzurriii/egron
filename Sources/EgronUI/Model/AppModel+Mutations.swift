@@ -179,6 +179,7 @@ extension AppModel {
         let doomed = rules.filter { $0.groupID == id }.map(\.id)
         rules.removeAll { $0.groupID == id }
         groups.removeAll { $0.id == id }
+        if rulesScope == .group(id) { rulesScope = .all }
         for i in profiles.indices where profiles[i].enabledGroupIDs.remove(id) != nil { persist(.profiles([profiles[i]])) }
         persist(.deleteRules(doomed)); persist(.deleteGroup(id))
         pushConfiguration()
@@ -556,6 +557,24 @@ extension AppModel {
         if self.route != route { searchText = "" }
         self.route = route
         rememberRoute()
+    }
+
+    /// The sidebar row for the current screen: a rule group while the Rules screen shows one, otherwise the route.
+    var sidebarItem: SidebarItem {
+        if route == .rules, case .group(let id) = rulesScope, group(id: id) != nil { return .ruleGroup(id) }
+        return .route(route)
+    }
+
+    /// Picking Rules itself lists every rule; picking a group under it lists that group's rules.
+    func select(_ item: SidebarItem) {
+        switch item {
+        case .route(let r):
+            if r == .rules { rulesScope = .all }
+            select(r)
+        case .ruleGroup(let id):
+            rulesScope = .group(id)
+            select(.rules)
+        }
     }
 
     func rememberRoute() { UserDefaults.standard.set(route.rawValue, forKey: AppModel.lastRouteKey) }

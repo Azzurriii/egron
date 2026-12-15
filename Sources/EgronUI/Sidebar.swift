@@ -3,9 +3,10 @@ import EgronCore
 
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("sidebarRuleGroupsExpanded") private var ruleGroupsExpanded = true
 
     var body: some View {
-        List(selection: Binding<Route?>(get: { model.route }, set: { if let r = $0 { model.select(r) } })) {
+        List(selection: Binding<SidebarItem?>(get: { model.sidebarItem }, set: { if let item = $0 { model.select(item) } })) {
             Section("Monitor") {
                 row(.networkMonitor, badge: model.connectionCount)
                 row(.traffic)
@@ -13,7 +14,15 @@ struct SidebarView: View {
                 row(.trackers)
             }
             Section("Firewall") {
-                row(.rules, badge: model.ruleCount)
+                if model.groups.isEmpty {
+                    rulesRow
+                } else {
+                    DisclosureGroup(isExpanded: $ruleGroupsExpanded) {
+                        RuleGroupRows()
+                    } label: {
+                        rulesRow
+                    }
+                }
                 row(.applications)
                 row(.profiles)
                 row(.blocklists)
@@ -23,12 +32,21 @@ struct SidebarView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { SidebarFooter() }
     }
 
+    private var rulesRow: some View {
+        Label(Route.rules.title, systemImage: Route.rules.symbolName)
+            .badge(model.ruleCount)
+            .contextMenu {
+                Button("New Rule Group…", systemImage: "folder.badge.plus") { model.ruleGroupPrompt = .new }
+            }
+            .tag(SidebarItem.route(.rules))
+    }
+
     /// One sidebar row. The tag must be the outermost modifier: inside `.badge` or a conditional the list
     /// does not see it and the row cannot be selected. A badge of 0 draws nothing.
     private func row(_ route: Route, badge: Int = 0) -> some View {
         Label(route.title, systemImage: route.symbolName)
             .badge(badge)
-            .tag(route)
+            .tag(SidebarItem.route(route))
     }
 }
 

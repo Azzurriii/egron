@@ -6,6 +6,16 @@ enum RulesScope: Hashable {
     case group(UUID)
 }
 
+enum RuleGroupPrompt: Identifiable {
+    case new
+    case rename(RuleGroup)
+    var id: String {
+        switch self { case .new: "new"; case .rename(let g): g.id.uuidString }
+    }
+    var title: String { if case .new = self { "New Rule Group" } else { "Rename Group" } }
+    var confirmTitle: String { if case .new = self { "Create" } else { "Rename" } }
+}
+
 enum ActionFilter: String, CaseIterable, Identifiable {
     case all, allow, deny, ask
     var id: String { rawValue }

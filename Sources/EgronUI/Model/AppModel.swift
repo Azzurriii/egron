@@ -101,6 +101,12 @@ public final class AppModel {
     public var searchFocusToken = 0
     public var selectedConnectionID: String?
     public var selectedRuleID: UUID?
+    /// What the Rules screen lists: every rule, or one group picked under Rules in the sidebar.
+    var rulesScope: RulesScope = .all
+    /// Creating or renaming a rule group. The main window presents it, so it works from any screen.
+    var ruleGroupPrompt: RuleGroupPrompt?
+    /// A rule group waiting for the user to confirm its deletion; presented by the main window.
+    var ruleGroupToDelete: RuleGroup?
     public var selectedProfileID: UUID?
     public var selectedBlocklistID: UUID?
     public var selectedCountryCode: String? {
