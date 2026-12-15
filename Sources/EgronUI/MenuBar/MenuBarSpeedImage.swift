@@ -38,7 +38,7 @@ enum MenuBarSpeedImage {
 
     private static let height: CGFloat = 22
     private static let rowHeight: CGFloat = 11
-    private static let graphWidth: CGFloat = 36
+    private static let graphWidth: CGFloat = 56
     private static let symbolWidth: CGFloat = 16
     private static let gap: CGFloat = 4
     private static let barCount = 15
@@ -169,14 +169,15 @@ enum MenuBarSpeedImage {
         let up = halfHeightScale(history.map(\.sent)), down = halfHeightScale(history.map(\.received))
         let padded = Array(repeating: RatePoint(received: 0, sent: 0), count: max(0, historyLength - history.count)) + history.suffix(historyLength)
         let pitch = graphWidth / CGFloat(barCount)
+        let barWidth = (pitch * 0.62).rounded(.toNearestOrEven)
         for bar in 0..<barCount {
             let pair = padded[bar * 2 ..< bar * 2 + 2]
-            let left = x + CGFloat(bar) * pitch + (pitch - 1.6) / 2
+            let left = x + CGFloat(bar) * pitch + (pitch - barWidth) / 2
             let sent = up(pair.map(\.sent).max() ?? 0), received = down(pair.map(\.received).max() ?? 0)
             outgoing.setFill()
-            if sent > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center - 0.6 - sent, width: 1.6, height: sent), xRadius: 0.5, yRadius: 0.5).fill() }
+            if sent > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center - 0.6 - sent, width: barWidth, height: sent), xRadius: 0.5, yRadius: 0.5).fill() }
             incoming.setFill()
-            if received > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center + 0.6, width: 1.6, height: received), xRadius: 0.5, yRadius: 0.5).fill() }
+            if received > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center + 0.6, width: barWidth, height: received), xRadius: 0.5, yRadius: 0.5).fill() }
         }
         if !filtering { centerLine(x: x, y: center, width: 0.8, alpha: 1, filtering: false) }
     }
