@@ -70,7 +70,7 @@ public final class AppModel {
     public internal(set) var liveOutRate: Double = 0
     public internal(set) var appRates: [String: Double] = [:]
     /// The last `MenuBarSpeedImage.historyLength` seconds of whole system rates, oldest first, for the menu bar
-    /// traces. Recorded only while the menu bar shows network speed.
+    /// graph. Recorded only while the menu bar shows details.
     public internal(set) var speedHistory: [RatePoint] = []
     /// Bucketed history. Not observed because it changes on every sample; read it through `trafficSeries(for:)` and
     /// `trafficReport(...)`, which refresh observers once a second.

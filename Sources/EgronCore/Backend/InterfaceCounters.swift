@@ -15,9 +15,10 @@ public enum InterfaceCounters {
         public init(received: UInt64, sent: UInt64) { self.received = received; self.sent = sent }
     }
 
-    /// Counters by interface index, or nil when the interfaces could not be listed.
+    /// Counters by interface index.
     public typealias Snapshot = [UInt32: Sample]
 
+    /// The counters of every interface that is up, or nil when the interfaces could not be listed.
     public static func read() -> Snapshot? {
         guard let list = if_nameindex() else { return nil }
         defer { if_freenameindex(list) }

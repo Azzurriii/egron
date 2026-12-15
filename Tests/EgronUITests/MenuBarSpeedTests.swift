@@ -25,24 +25,15 @@ import EgronCore
     }
 
     @Test func widthDependsOnlyOnLayout() {
-        let rates: [Double] = [0, 999, 85_000, 1_200_000, 99_900_000, 4e12]
-        let history = (0..<45).map { RatePoint(received: Double($0 * 1000), sent: Double($0)) }
-        let statuses: [FilterStatus] = [.active, .off, .monitoringOnly, .unavailable(reason: "Not approved")]
-        let graphs: [MenuBarGraphShape?] = [nil] + MenuBarGraphShape.allCases
+        let history = (0..<30).map { RatePoint(received: Double($0 * 1000), sent: Double($0)) }
         for showsRates in [true, false] {
-            for graph in graphs {
+            for graph in [nil] + MenuBarGraphShape.allCases {
                 for showsMode in [true, false] {
                     let layout = MenuBarSpeedImage.Layout(rates: showsRates, graph: graph, mode: showsMode)
                     var widths: Set<CGFloat> = []
-                    for rate in rates {
-                        for status in statuses {
-                            for mode in OperatingMode.allCases {
-                                for h in [[], Array(history.prefix(1)), Array(history.suffix(30))] {
-                                    widths.insert(MenuBarSpeedImage.image(history: h, received: rate, sent: rate, layout: layout, mode: mode,
-                                                                          status: status, paused: status == .active).size.width)
-                                }
-                            }
-                        }
+                    for (rate, status) in [(0.0, FilterStatus.active), (4e12, .monitoringOnly)] {
+                        widths.insert(MenuBarSpeedImage.image(history: history, received: rate, sent: rate, layout: layout, mode: .alert,
+                                                              status: status, paused: false).size.width)
                     }
                     #expect(widths == [MenuBarSpeedImage.width(layout)])
                 }

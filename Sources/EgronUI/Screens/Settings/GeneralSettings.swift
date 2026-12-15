@@ -49,18 +49,8 @@ struct GeneralSettings: View {
             }
             .pickerStyle(.segmented)
             .disabled(!s.showMenuBarIcon)
-            Group {
-                Toggle("Speed", isOn: model.setting(\.menuBarShowsRates))
-                    .disabled(s.menuBarShowsRates && !s.menuBarShowsGraph)
-                Toggle("Graph", isOn: model.setting(\.menuBarShowsGraph))
-                    .disabled(s.menuBarShowsGraph && !s.menuBarShowsRates)
-                Picker("Graph shape", selection: model.setting(\.menuBarGraphShape)) {
-                    ForEach(MenuBarGraphShape.allCases) { Text($0.title).tag($0) }
-                }
-                .disabled(!s.menuBarShowsGraph)
-                Toggle("Mode", isOn: model.setting(\.menuBarShowsMode))
-            }
-            .disabled(!s.showMenuBarIcon || !s.showNetworkSpeed)
+            MenuBarDetailOptions()
+                .disabled(!s.showMenuBarIcon || !s.showNetworkSpeed)
         }
     }
 

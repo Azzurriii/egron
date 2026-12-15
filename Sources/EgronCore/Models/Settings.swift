@@ -11,7 +11,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var menuBarShowsGraph: Bool = true
     /// With details shown: the filter mode symbol (Alert, Silent Allow, Silent Deny).
     public var menuBarShowsMode: Bool = true
-    /// Stream by default; settings saved with details on before this option existed keep Lines, the earlier look.
+    /// The menu bar graph's shape; Stream by default.
     public var menuBarGraphShape: MenuBarGraphShape = .stream
     /// Keep the Dock icon even with no window open. It also shows while a window is open, or the menu bar icon is hidden.
     public var showDockIcon: Bool = false

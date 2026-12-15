@@ -399,27 +399,33 @@ struct MenuBarItemMenu: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let s = model.settings
         Menu("Menu Bar") {
             Picker("Show", selection: model.setting(\.showNetworkSpeed)) {
                 Text("Icon").tag(false)
                 Text("Details").tag(true)
             }
-            .pickerStyle(.inline)
-            Section {
-                Toggle("Speed", isOn: model.setting(\.menuBarShowsRates))
-                    .disabled(!s.showNetworkSpeed || (s.menuBarShowsRates && !s.menuBarShowsGraph))
-                Toggle("Graph", isOn: model.setting(\.menuBarShowsGraph))
-                    .disabled(!s.showNetworkSpeed || (s.menuBarShowsGraph && !s.menuBarShowsRates))
-                Toggle("Mode", isOn: model.setting(\.menuBarShowsMode))
-                    .disabled(!s.showNetworkSpeed)
-            }
-            Picker("Graph Shape", selection: model.setting(\.menuBarGraphShape)) {
-                ForEach(MenuBarGraphShape.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.inline)
-            .disabled(!s.showNetworkSpeed || !s.menuBarShowsGraph)
+            Section { MenuBarDetailOptions() }
+                .disabled(!model.settings.showNetworkSpeed)
         }
+        .pickerStyle(.inline)
+    }
+}
+
+/// What the menu bar item shows while details are on, in the gear menu and in Settings. Speed or graph stays on.
+struct MenuBarDetailOptions: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let s = model.settings
+        Toggle("Speed", isOn: model.setting(\.menuBarShowsRates))
+            .disabled(s.menuBarShowsRates && !s.menuBarShowsGraph)
+        Toggle("Graph", isOn: model.setting(\.menuBarShowsGraph))
+            .disabled(s.menuBarShowsGraph && !s.menuBarShowsRates)
+        Toggle("Mode", isOn: model.setting(\.menuBarShowsMode))
+        Picker("Graph shape", selection: model.setting(\.menuBarGraphShape)) {
+            ForEach(MenuBarGraphShape.allCases) { Text($0.title).tag($0) }
+        }
+        .disabled(!s.menuBarShowsGraph)
     }
 }
 
