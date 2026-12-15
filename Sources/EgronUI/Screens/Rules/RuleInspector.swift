@@ -172,7 +172,7 @@ struct RuleInspector: View {
 
     /// What `AppleServices.contains` leaves out, and why; those follow the operating mode like any other software.
     static let appleServicesExclusions: [(String, String)] = [
-        ("nsurlsessiond", "Runs background downloads and uploads for any app, so an app you deny could send through it"),
+        ("nsurlsessiond", "Included only for Apple domains: it runs background downloads and uploads for any app, so an app you deny could send through it"),
         ("Apps", "Safari, Mail, Messages and every other app, with their widgets"),
         ("Web content", "WebKit networking, which carries the traffic of Safari and every app that shows web pages"),
         ("Command line tools", "curl, ssh and anything else in a bin folder"),

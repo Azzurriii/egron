@@ -93,12 +93,16 @@ blocklist and an any-app exception for the same domain. A host exception (what "
 specific than the domain, so it still lets that one host through, and a priority rule beats them.
 
 ## 4. Apple Services
-`AppMatcher.appleServices` matches macOS background services (`AppleServices.contains`, EgronCore/Models/AppleServices.swift):
+`AppMatcher.appleServices` matches macOS background services (`AppleServices.matches`, EgronCore/Models/AppleServices.swift):
 the code signature validates as Apple system software (`CodeSigning.Kind.appleSystem`) **and** the executable is under
 `/usr/libexec`, `/usr/sbin`, `/System/Library` or `/Library/Apple` (also inside the OS cryptex). Excluded even when Apple signed:
 anything in an `Applications` folder (Safari, Mail, Messages, their widgets), `/usr/bin`, `/bin` and `/sbin` tools (`curl`, `ssh`,
 interpreters), Safari's cryptex (`Cryptexes/App`), WebKit's networking process (it carries web traffic for every app),
-`nsurlsessiond` (it runs background transfers for any app) and `/Library/Developer` (Simulator runtimes). An ad hoc or unsigned binary at a system path never matches.
+and `/Library/Developer` (Simulator runtimes). An ad hoc or unsigned binary at a system path never matches.
+Software update's helpers (`com.apple.MobileSoftwareUpdate.UpdateBrainService`, `com.apple.NRD.UpdateBrainService`) are downloaded
+as assets and staged outside those locations, so they match by executable name, still only when Apple signed.
+Apple-signed `/usr/libexec/nsurlsessiond` runs background transfers for any app, so it matches only connections to
+`AppleServices.domains` (below); a connection to any other server, or by address alone, falls to the next rule or the mode.
 
 New installs get a built-in group **Apple Services** (fixed id `AppleServices.groupID`) with one rule,
 `Allow Apple services → any server`, outgoing only, enabled in every profile. It is an ordinary group and rule: it can be turned off,
@@ -107,7 +111,7 @@ Because the rule names no server, any blocklist entry and any user rule naming a
 
 **Only Apple domains** (inspector toggle on an Apple services rule, also in the group's context menu, off by default) switches
 the rule's server from any server to `ServerMatcher.appleDomains`: `AppleServices.domains` (`apple`, `apple.com`,
-`apple-cloudkit.com`, `apple-mapkit.com`, `cdn-apple.com`, `mzstatic.com`, `apple.news`, `icloud.com`, `icloud-content.com`)
+`apple-cloudkit.com`, `apple-mapkit.com`, `cdn-apple.com`, `mzstatic.com`, `apple.news`, `icloud.com`, `icloud-content.com`, `aaplimg.com`)
 and their subdomains. It ranks like any server, so it only narrows what the rule matches: everything that beat the broad rule
 still beats it. It needs a host name like a domain rule, so a connection by address alone falls to the next rule or the mode.
 It is stored as `{"kind":"any","only":"appleDomains"}`, so a filter extension older than the app keeps the broad rule
