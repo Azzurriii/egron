@@ -55,7 +55,7 @@ struct MonitorTable: View {
             .alignment(.numeric)
             .customizationID("received")
             TableColumn("Last", value: \.lastSeen) { row in
-                MonitorLastCell(row: row, now: vm.now)
+                MonitorLastCell(row: row, vm: vm)
             }
             .width(min: 56, ideal: 84)
             .alignment(.trailing)
@@ -149,16 +149,17 @@ private struct MonitorNameCell: View {
 
 private struct MonitorLastCell: View {
     let row: MonitorRow
-    let now: Date
+    let vm: MonitorViewModel
 
     var body: some View {
+        let time = Formatting.relativeTime(from: row.lastSeen, to: vm.now)
         HStack(spacing: 5) {
             if row.isLive && !row.isGroup { LiveDot(size: 6) }
-            Text(Formatting.relativeTime(from: row.lastSeen, to: now))
+            Text(time)
                 .foregroundStyle(row.isGroup ? .primary : .secondary).tabularNumbers()
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(row.isLive ? "Live, last activity \(Formatting.relativeTime(from: row.lastSeen, to: now))" : "Last activity \(Formatting.relativeTime(from: row.lastSeen, to: now))")
+        .accessibilityLabel(row.isLive ? "Live, last activity \(time)" : "Last activity \(time)")
     }
 }
 

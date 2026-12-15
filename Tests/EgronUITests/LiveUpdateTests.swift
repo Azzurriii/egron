@@ -122,6 +122,35 @@ private final class Flag: @unchecked Sendable {
         #expect(m.trafficRevision == next + 1 && m.connections.contains { $0.endpoint.host == "late.example" })
     }
 
+    @Test func monitorClockUpdatesLabelsWithoutRebuildingUntilRowsExpire() async {
+        let m = AppModel.preview
+        m.monitorRange = .m5
+        let flow = T.flow(T.slack, host: "chat.example", ip: "203.0.113.1")
+        m.handle(.opened(flow))
+        m.refreshConnections()
+        m.clock = { flow.lastSeen }
+        let vm = MonitorViewModel()
+        vm.start(model: m)
+        defer { vm.stop() }
+        let changed = Flag()
+        withObservationTracking {
+            _ = (vm.groups, vm.rowsByID)
+        } onChange: { changed.set() }
+
+        let boundary = flow.lastSeen.addingTimeInterval(TrafficRange.m5.duration)
+        m.clock = { boundary }
+        vm.updateTime()
+        await Task.yield()
+        #expect(vm.now == boundary && !changed.isSet)
+        #expect(vm.rowsByID[flow.id] != nil)
+
+        m.clock = { boundary.addingTimeInterval(1) }
+        vm.updateTime()
+        for _ in 0..<100 where !changed.isSet { await Task.yield() }
+        #expect(changed.isSet && vm.groups.isEmpty && vm.rowsByID.isEmpty)
+        #expect(vm.emptyReason == .outOfRange(.m5))
+    }
+
     @Test func monitorRowsKeepTheirPlaceWhileHeld() async throws {
         let m = AppModel.preview
         let now = Date()
@@ -199,6 +228,24 @@ private final class Flag: @unchecked Sendable {
         #expect(m.rule(id: rule.id)?.lastMatchedAt == at.addingTimeInterval(2))
         #expect(m.dirtyRuleIDs.contains(rule.id))
         #expect(m.analysisRevision == revision)
+    }
+
+    @Test func defaultMonitorOrderPreservesTiesInsideASelectedRange() throws {
+        let m = AppModel.preview
+        let at = Date()
+        for host in ["z.chat.example", "a.chat.example", "b.chat.example"] {
+            var flow = T.flow(T.slack, host: host, ip: "203.0.113.1")
+            flow.lastSeen = host == "b.chat.example" ? at.addingTimeInterval(1) : at
+            m.handle(.opened(flow))
+        }
+        m.refreshConnections()
+        m.timeSelection = at...at.addingTimeInterval(2)
+        let vm = MonitorViewModel()
+        vm.start(model: m)
+        defer { vm.stop() }
+        let group = try #require(vm.groups.first)
+        #expect(group.servers.map(\.title) == ["b.chat.example", "a.chat.example", "z.chat.example"])
+        #expect(group.lastSeen == at.addingTimeInterval(1))
     }
 
     @Test func monitorSortsEachColumnAndSettlesEqualValuesById() {
