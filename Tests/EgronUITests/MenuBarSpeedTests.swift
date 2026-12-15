@@ -23,17 +23,62 @@ import EgronCore
         #expect(m.speedHistory.isEmpty)
     }
 
-    @Test func widthNeverChanges() {
+    @Test func widthDependsOnlyOnLayout() {
         let rates: [Double] = [0, 999, 85_000, 1_200_000, 99_900_000, 4e12]
-        let widths = Set(OperatingMode.allCases.flatMap { mode in
-            rates.map { MenuBarSpeedImage.image(history: [], received: $0, sent: $0, mode: mode, paused: false).size.width }
-        })
-        #expect(widths == [MenuBarSpeedImage.width])
+        let history = (0..<45).map { RatePoint(received: Double($0 * 1000), sent: Double($0)) }
+        let statuses: [FilterStatus] = [.active, .off, .monitoringOnly, .unavailable(reason: "Not approved")]
+        let graphs: [MenuBarGraphShape?] = [nil] + MenuBarGraphShape.allCases
+        for showsRates in [true, false] {
+            for graph in graphs {
+                let layout = MenuBarSpeedImage.Layout(rates: showsRates, graph: graph)
+                var widths: Set<CGFloat> = []
+                for rate in rates {
+                    for status in statuses {
+                        for paused in [false, true] {
+                            for h in [[], Array(history.prefix(1)), Array(history.suffix(30))] {
+                                widths.insert(MenuBarSpeedImage.image(history: h, received: rate, sent: rate, layout: layout,
+                                                                      status: status, paused: paused).size.width)
+                            }
+                        }
+                    }
+                }
+                #expect(widths == [MenuBarSpeedImage.width(layout)])
+            }
+        }
     }
 
-    @Test func accessibilityNamesModeAndBothDirections() {
-        let text = MenuBarSpeedImage.accessibilityText(received: 1_200_000, sent: 85_000, mode: .silentDeny, paused: true)
-        #expect(text == "Egron, Silent Deny, protection paused, upload 85 KB/s, download 1.2 MB/s")
+    @Test func layoutIsNeverEmptyAndAllShapesShareOneWidth() {
+        #expect(MenuBarSpeedImage.Layout(rates: false, graph: nil).rates)
+        let widths = Set(MenuBarGraphShape.allCases.map { MenuBarSpeedImage.width(.init(rates: true, graph: $0)) })
+        #expect(widths.count == 1)
+        #expect(MenuBarSpeedImage.width(.init(rates: false, graph: .stream)) < MenuBarSpeedImage.width(.init(rates: true, graph: .stream)))
+    }
+
+    @Test func layoutFollowsSettings() {
+        var settings = AppSettings()
+        settings.menuBarShowsGraph = false
+        #expect(MenuBarSpeedImage.Layout(settings) == .init(rates: true, graph: nil))
+        settings.menuBarShowsGraph = true
+        settings.menuBarShowsRates = false
+        settings.menuBarGraphShape = .bars
+        #expect(MenuBarSpeedImage.Layout(settings) == .init(rates: false, graph: .bars))
+    }
+
+    @Test func accessibilityNamesStatusAndBothDirections() {
+        let paused = MenuBarSpeedImage.accessibilityText(received: 1_200_000, sent: 85_000, status: .active, paused: true)
+        #expect(paused == "Egron, Protection paused, upload 85 KB/s, download 1.2 MB/s")
+        let off = MenuBarSpeedImage.accessibilityText(received: 0, sent: 0, status: .off, paused: false)
+        #expect(off == "Egron, \(FilterStatus.off.text), upload \(Formatting.rate(0)), download \(Formatting.rate(0))")
+    }
+
+    @Test func graphShapeDefaultsToStreamAndEarlierSettingsKeepLines() throws {
+        #expect(AppSettings().menuBarGraphShape == .stream)
+        let earlier = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"showNetworkSpeed":true}"#.utf8))
+        #expect(earlier.showNetworkSpeed)
+        #expect(earlier.menuBarGraphShape == .lines)
+        #expect(earlier.menuBarShowsRates && earlier.menuBarShowsGraph)
+        let unknown = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"menuBarGraphShape":"spiral"}"#.utf8))
+        #expect(unknown.menuBarGraphShape == .lines)
     }
 
     @Test func settingIsOffByDefaultAndSurvivesEncoding() throws {
@@ -41,8 +86,12 @@ import EgronCore
         #expect(settings.showNetworkSpeed == false)
 
         settings.showNetworkSpeed = true
+        settings.menuBarShowsRates = false
+        settings.menuBarGraphShape = .bars
         let data = try JSONEncoder().encode(settings)
         let decoded = try JSONDecoder().decode(AppSettings.self, from: data)
         #expect(decoded.showNetworkSpeed == true)
+        #expect(decoded.menuBarShowsRates == false)
+        #expect(decoded.menuBarGraphShape == .bars)
     }
 }

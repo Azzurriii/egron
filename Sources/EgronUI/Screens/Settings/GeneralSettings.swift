@@ -24,9 +24,6 @@ struct GeneralSettings: View {
                         Button("Open Login Items…") { model.openLoginItemSettings() }
                     }
                 }
-                Toggle("Show menu bar icon", isOn: model.setting(\.showMenuBarIcon))
-                Toggle("Show network speed in menu bar", isOn: model.setting(\.showNetworkSpeed))
-                    .disabled(!model.settings.showMenuBarIcon)
                 Toggle("Show Dock icon", isOn: model.setting(\.showDockIcon))
                     .disabled(!model.settings.showMenuBarIcon)
                     .help("With the menu bar icon hidden, the Dock icon always shows. It also shows while an Egron window is open.")
@@ -34,11 +31,36 @@ struct GeneralSettings: View {
                 Button("Open Setup Assistant…") { model.showOnboarding() }
                 if model.uninstaller != nil { Button("Uninstall Egron…") { model.uninstall() } }
             }
+            menuBarSection
             if let updater = model.softwareUpdater { updatesSection(updater) }
             aboutSection
         }
         .formStyle(.grouped)
         .onAppear { model.syncLoginItem() }
+    }
+
+    private var menuBarSection: some View {
+        let s = model.settings
+        return Section("Menu Bar") {
+            Toggle("Show menu bar icon", isOn: model.setting(\.showMenuBarIcon))
+            Picker("Show", selection: model.setting(\.showNetworkSpeed)) {
+                Text("Icon").tag(false)
+                Text("Details").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .disabled(!s.showMenuBarIcon)
+            Group {
+                Toggle("Speed", isOn: model.setting(\.menuBarShowsRates))
+                    .disabled(s.menuBarShowsRates && !s.menuBarShowsGraph)
+                Toggle("Graph", isOn: model.setting(\.menuBarShowsGraph))
+                    .disabled(s.menuBarShowsGraph && !s.menuBarShowsRates)
+                Picker("Graph shape", selection: model.setting(\.menuBarGraphShape)) {
+                    ForEach(MenuBarGraphShape.allCases) { Text($0.title).tag($0) }
+                }
+                .disabled(!s.menuBarShowsGraph)
+            }
+            .disabled(!s.showMenuBarIcon || !s.showNetworkSpeed)
+        }
     }
 
     private func updatesSection(_ updater: any SoftwareUpdater) -> some View {

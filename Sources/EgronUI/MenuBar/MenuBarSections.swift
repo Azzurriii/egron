@@ -394,6 +394,33 @@ struct MenuBarMostActive: View {
 
 // MARK: - Footer
 
+/// What the menu bar item shows: the same choices as the Menu Bar section in Settings.
+struct MenuBarItemMenu: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let s = model.settings
+        Menu("Menu Bar") {
+            Picker("Show", selection: model.setting(\.showNetworkSpeed)) {
+                Text("Icon").tag(false)
+                Text("Details").tag(true)
+            }
+            .pickerStyle(.inline)
+            Section {
+                Toggle("Speed", isOn: model.setting(\.menuBarShowsRates))
+                    .disabled(!s.showNetworkSpeed || (s.menuBarShowsRates && !s.menuBarShowsGraph))
+                Toggle("Graph", isOn: model.setting(\.menuBarShowsGraph))
+                    .disabled(!s.showNetworkSpeed || (s.menuBarShowsGraph && !s.menuBarShowsRates))
+            }
+            Picker("Graph Shape", selection: model.setting(\.menuBarGraphShape)) {
+                ForEach(MenuBarGraphShape.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+            .disabled(!s.showNetworkSpeed || !s.menuBarShowsGraph)
+        }
+    }
+}
+
 struct MenuBarFooter: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
@@ -408,6 +435,7 @@ struct MenuBarFooter: View {
                     openSettings()
                 }
                 .keyboardShortcut(",", modifiers: .command)
+                MenuBarItemMenu()
                 ReportProblemMenu(model: model)
                 Divider()
                 Button("Quit Egron") { model.quit() }
@@ -420,8 +448,8 @@ struct MenuBarFooter: View {
             .glassButton()
             .buttonBorderShape(.circle)
             .fixedSize()
-            .help("Settings, report a problem and quit")
-            .accessibilityLabel("Settings, report a problem and quit")
+            .help("Settings, menu bar, report a problem and quit")
+            .accessibilityLabel("Settings, menu bar, report a problem and quit")
         }
         .frame(height: MenuBarMetrics.footer)
     }
