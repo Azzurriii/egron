@@ -47,6 +47,15 @@ struct SystemObserverTests {
         #expect(merged[1].bytesIn == 7)
     }
 
+    @Test func nettopWaitsForInputBetweenSamples() throws {
+        let process = SystemObserverBackend.makeNettopProcess(output: Pipe())
+        let input = try #require(process.standardInput as? Pipe)
+        // A closed writer makes the read end immediately report EOF, waking nettop continuously.
+        var descriptor = pollfd(fd: input.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
+        #expect(poll(&descriptor, 1, 0) == 0)
+        #expect(process.arguments?.contains("-c") == true)
+    }
+
     @Test func observesThisMachine() async {
         let backend = SystemObserverBackend()
         await backend.start()

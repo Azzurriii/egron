@@ -30,7 +30,8 @@ public struct ProcessSample: Sendable, Hashable {
 /// Parses the CSV printed by `nettop -L <n> -x -n -J interface,state,bytes_in,bytes_out`: a header line, then per process `name.pid,,,in,out,` followed by its socket lines, e.g.
 /// `tcp4 192.168.1.2:51294<->17.57.145.140:5223,en0,Established,701563,202272,`.
 public enum NettopParser {
-    public static let arguments = ["-L", "0", "-s", "1", "-x", "-n", "-J", "interface,state,bytes_in,bytes_out"]
+    // Gentle mode reduces CPU while the explicit interval keeps CSV samples one second apart.
+    public static let arguments = ["-L", "0", "-s", "1", "-c", "-x", "-n", "-J", "interface,state,bytes_in,bytes_out"]
 
     public enum Line: Sendable, Hashable {
         case header
