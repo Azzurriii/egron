@@ -124,28 +124,36 @@ enum MenuBarSpeedImage {
 
     // MARK: Graph shapes
 
-    /// Upload over download, each scaled to its own peak, above a faint baseline.
+    /// Upload over download, each its own row: a trace with a light fill under it. The row's baseline is drawn,
+    /// dashed, only while the filter is not active.
     private static func drawLines(x: CGFloat, history: [RatePoint], filtering: Bool) {
-        let traceHeight: CGFloat = 7
+        let traceHeight: CGFloat = 9
         for (top, values, color) in [(CGFloat(0), history.map(\.sent), outgoing), (rowHeight, history.map(\.received), incoming)] {
-            let baseline = top + (rowHeight + traceHeight) / 2
-            centerLine(x: x, y: baseline, width: 0.5, alpha: 0.35, filtering: filtering)
-            let peak = max(1, values.max() ?? 0)
-            let path = NSBezierPath()
-            for (i, value) in values.enumerated() {
-                let point = NSPoint(x: slotX(x, i, count: values.count), y: baseline - traceHeight * CGFloat(max(0, value) / peak))
-                if i == 0 { path.move(to: point) } else { path.line(to: point) }
-            }
-            stroke(path, color: color, width: 1.2)
+            let baseline = top + rowHeight - 0.75
+            if !filtering { centerLine(x: x, y: baseline, width: 0.6, alpha: 0.6, filtering: false) }
+            guard !values.isEmpty else { continue }
+            let scale = scale(values, height: traceHeight)
+            let points = values.enumerated().map { i, v in NSPoint(x: slotX(x, i, count: values.count), y: baseline - scale(v)) }
+            let area = NSBezierPath()
+            area.move(to: NSPoint(x: points[0].x, y: baseline))
+            points.forEach { area.line(to: $0) }
+            area.line(to: NSPoint(x: points[points.count - 1].x, y: baseline))
+            area.close()
+            color.withAlphaComponent(0.22).setFill()
+            area.fill()
+            let trace = NSBezierPath()
+            trace.move(to: points[0])
+            points.dropFirst().forEach { trace.line(to: $0) }
+            stroke(trace, color: color, width: 1.2)
         }
     }
 
-    /// Upload above the center line and download below it as filled areas, each scaled to its own peak like Lines,
-    /// so a small upload keeps its shape next to a large download.
+    /// Upload above the center line and download below it as filled areas, each scaled to its own peak, so a small
+    /// upload keeps its shape next to a large download.
     private static func drawStream(x: CGFloat, history: [RatePoint], filtering: Bool) {
         let center = height / 2
         for (values, sign, color) in [(history.map(\.sent), CGFloat(-1), outgoing), (history.map(\.received), CGFloat(1), incoming)] where !values.isEmpty {
-            let scale = halfHeightScale(values)
+            let scale = scale(values, height: height / 2 - 2)
             let points = values.enumerated().map { i, v in NSPoint(x: slotX(x, i, count: values.count), y: center + sign * scale(v)) }
             let area = NSBezierPath()
             area.move(to: NSPoint(x: points[0].x, y: center))
@@ -166,7 +174,7 @@ enum MenuBarSpeedImage {
     /// each direction scaled to its own peak.
     private static func drawBars(x: CGFloat, history: [RatePoint], filtering: Bool) {
         let center = height / 2
-        let up = halfHeightScale(history.map(\.sent)), down = halfHeightScale(history.map(\.received))
+        let up = scale(history.map(\.sent), height: height / 2 - 2), down = scale(history.map(\.received), height: height / 2 - 2)
         let padded = Array(repeating: RatePoint(received: 0, sent: 0), count: max(0, historyLength - history.count)) + history.suffix(historyLength)
         let pitch = graphWidth / CGFloat(barCount)
         let barWidth = (pitch * 0.62).rounded(.toNearestOrEven)
@@ -182,11 +190,14 @@ enum MenuBarSpeedImage {
         if !filtering { centerLine(x: x, y: center, width: 0.8, alpha: 1, filtering: false) }
     }
 
-    /// Height above or below the center line for a rate: its share of the peak of its own direction.
-    private static func halfHeightScale(_ values: [Double]) -> (Double) -> CGFloat {
-        let peak = max(1, values.max() ?? 0)
-        let half = height / 2 - 2
-        return { half * CGFloat(max(0, $0) / peak) }
+    /// Below this peak a direction counts as idle, so background chatter of a few hundred bytes a second stays near the baseline.
+    private static let quietPeak: Double = 10_240
+
+    /// Height for a rate: the square root of its share of the peak of its own direction (at least `quietPeak`).
+    /// The square root keeps steady small traffic visible next to a burst, which a straight share flattens.
+    private static func scale(_ values: [Double], height: CGFloat) -> (Double) -> CGFloat {
+        let peak = max(quietPeak, values.max() ?? 0)
+        return { height * CGFloat((max(0, $0) / peak).squareRoot()) }
     }
 
     /// The x of history entry `i` of `count`, right aligned so the newest second is always at the right edge.
