@@ -21,9 +21,6 @@ import Testing
         "/Library/Apple/System/Library/PrivateFrameworks/RemotePairing.framework/Versions/A/XPCServices/remotepairingd.xpc/Contents/MacOS/remotepairingd",
         "/System/Volumes/Preboot/Cryptexes/OS/System/Library/PrivateFrameworks/SafariPlatformSupport.framework/Versions/A/XPCServices/com.apple.SafariPlatformSupport.Helper.xpc/Contents/MacOS/com.apple.SafariPlatformSupport.Helper",
         "/System/Library/AssetsV2/com_apple_MobileAsset_MobileSoftwareUpdate_MacUpdateBrain/a9a59d6bb81b285fdb068b24387245fbeecdffe4.asset/AssetData/com.apple.MobileSoftwareUpdate.UpdateBrainService.xpc/Contents/MacOS/com.apple.MobileSoftwareUpdate.UpdateBrainService",
-        // The update brains run from a staged copy outside the system locations.
-        "/private/var/db/com.apple.xpc.roleaccountd.staging/com.apple.MobileSoftwareUpdate.UpdateBrainService.xpc/Contents/MacOS/com.apple.MobileSoftwareUpdate.UpdateBrainService",
-        "/private/var/db/com.apple.xpc.roleaccountd.staging/com.apple.NRD.UpdateBrainService.xpc/Contents/MacOS/com.apple.NRD.UpdateBrainService",
     ])
     func verifiedSystemServicesAreIncluded(path: String) {
         #expect(AppleServices.contains(Self.apple(path)))
@@ -69,7 +66,6 @@ import Testing
     @Test func anythingNotSignedByAppleIsExcludedEvenAtASystemPath() {
         for signing in [CodeSigning.adHoc, CodeSigning(kind: .unsigned), .developer("Someone", team: "TEAM1")] {
             #expect(!AppleServices.contains(Self.apple("/usr/libexec/trustd", signing)))
-            #expect(!AppleServices.contains(Self.apple("/tmp/com.apple.MobileSoftwareUpdate.UpdateBrainService", signing)))
             #expect(!AppleServices.matches(Self.apple("/usr/libexec/nsurlsessiond", signing), host: "apple.com"))
         }
     }

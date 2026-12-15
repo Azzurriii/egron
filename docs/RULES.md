@@ -99,8 +99,6 @@ the code signature validates as Apple system software (`CodeSigning.Kind.appleSy
 anything in an `Applications` folder (Safari, Mail, Messages, their widgets), `/usr/bin`, `/bin` and `/sbin` tools (`curl`, `ssh`,
 interpreters), Safari's cryptex (`Cryptexes/App`), WebKit's networking process (it carries web traffic for every app),
 and `/Library/Developer` (Simulator runtimes). An ad hoc or unsigned binary at a system path never matches.
-Software update's helpers (`com.apple.MobileSoftwareUpdate.UpdateBrainService`, `com.apple.NRD.UpdateBrainService`) are downloaded
-as assets and staged outside those locations, so they match by executable name, still only when Apple signed.
 Apple-signed `/usr/libexec/nsurlsessiond` runs background transfers for any app, so it matches only connections to
 `AppleServices.domains` (below); a connection to any other server, or by address alone, falls to the next rule or the mode.
 

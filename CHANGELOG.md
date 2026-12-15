@@ -11,9 +11,7 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Changed
 
-- Apple Services now covers software update's helpers (`com.apple.MobileSoftwareUpdate.UpdateBrainService`), which
-  macOS updates need, and `nsurlsessiond` for Apple domains only. `aaplimg.com` joins the Apple
-  domains list.
+- Apple Services now covers `nsurlsessiond` for Apple domains only, and `aaplimg.com` joins the Apple domains list.
 - Reduced the work Egron does when updating rule matches and refreshing Network Monitor. Tidy Up checks fewer
   rule pairs on large lists, and Settings stops updating when its window closes.
 - **Rule groups moved into the sidebar.** They are listed under Rules with their rule counts, instead of in a second
