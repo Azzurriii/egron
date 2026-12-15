@@ -6,6 +6,8 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Changed
 
+- Reduced the work Egron does when updating rule matches and refreshing Network Monitor. Tidy Up checks fewer
+  rule pairs on large lists, and Settings stops updating when its window closes.
 - **Rule groups moved into the sidebar.** They are listed under Rules with their rule counts, instead of in a second
   column inside the Rules screen. Pick a group to see only its rules; rename, recolor, turn off or delete it from its
   context menu, and drop rules onto it to move them.

@@ -18,8 +18,8 @@ final class MonitorViewModel {
     var appDecision: AppDecisionRequest?
 
     // MARK: - Derived state
-    private(set) var groups: [MonitorRow] = []
-    private(set) var rowsByID: [String: MonitorRow] = [:]
+    private(set) var rowsByID = MonitorRowIndex()
+    var groups: [MonitorRow] { rowsByID.groups }
     private(set) var emptyReason: MonitorEmptyReason?
     private(set) var hasLoaded = false
     private(set) var now = Date()
@@ -196,24 +196,23 @@ final class MonitorViewModel {
         else { reason = nil }
 
         if baseDomains.count > 50_000 { baseDomains.removeAll(keepingCapacity: true) }
-        var built = Self.makeGroups(from: visible, grouping: grouping, sortOrder: sortOrder, baseDomains: &baseDomains)
+        var built = Self.makeGroups(from: visible, grouping: grouping, sortOrder: sortOrder, baseDomains: &baseDomains,
+                                    previous: shownOrder.index)
         let basis = ShownOrder.Basis(grouping: grouping, range: range, selection: selection, filters: filters, term: term,
                                      sortOrder: sortOrder)
         if hold, shownOrder.basis == basis { built = shownOrder.applied(to: built) }
-        shownOrder = ShownOrder(basis: basis, rows: built)
-        var rows: [String: MonitorRow] = [:]
-        for g in built { rows[g.id] = g; for s in g.servers { rows[s.id] = s } }
+        let index = MonitorRowIndex(built, serverCount: visible.count)
+        shownOrder = ShownOrder(basis: basis, index: index)
 
         self.now = now
-        self.groups = built
-        self.rowsByID = rows
+        self.rowsByID = index
         self.emptyReason = reason
         self.hasLoaded = true
         return RebuildPass(term: term)
     }
 
     private static func makeGroups(from list: ArraySlice<Connection>, grouping: ConnectionGrouping, sortOrder: [KeyPathComparator<MonitorRow>],
-                                   baseDomains: inout [String: String]) -> [MonitorRow] {
+                                   baseDomains: inout [String: String], previous: MonitorRowIndex) -> [MonitorRow] {
         func key(_ c: Connection) -> String {
             switch grouping {
             case .apps: return c.app.id
@@ -226,30 +225,51 @@ final class MonitorViewModel {
             case .countries: return c.endpoint.geo?.countryCode ?? "??"
             }
         }
-        var buckets: [String: [Connection]] = [:]
-        for c in list { buckets[key(c), default: []].append(c) }
+        // Bucket positions instead of copying every Connection into temporary arrays.
+        var buckets: [String: [Int]] = [:]
+        for i in list.indices { buckets[key(list[i]), default: []].append(i) }
 
         // Filtering and bucketing preserve AppModel's newest-first order, including the id tie-break.
         let needsServerSort = sortOrder != defaultSortOrder
-        let groups = buckets.map { k, cs -> MonitorRow in
-            let first = cs[0]
+        let groups = buckets.map { k, indices -> MonitorRow in
+            let id = "\(grouping.rawValue):\(k)"
+            // A group is reusable only when every connection and its display order still match.
+            // Comparing full values also catches verdict, location and live-state changes.
+            if !needsServerSort, let prior = previous[id], prior.servers.count == indices.count,
+               indices.enumerated().allSatisfy({ prior.servers[$0.offset].connection == list[$0.element] }) {
+                return prior
+            }
+            let first = list[indices[0]]
             let title: String
             switch grouping {
             case .apps: title = first.app.name
             case .domains: title = k
             case .countries: title = first.endpoint.geo?.country ?? "Unknown Location"
             }
-            let location = GroupLocation.text(for: cs, groupedByCountry: grouping == .countries)
-            let denied = cs.filter(\.isDenied).count
-            let servers = cs.map { serverRow($0, grouping: grouping) }
+            // Fold summaries into the same pass that builds the changed group's server rows.
+            var location = GroupLocation(groupedByCountry: grouping == .countries)
+            var interface = first.interface.displayName
+            var live = false
+            var denied = 0, sent: UInt64 = 0, received: UInt64 = 0
+            let servers = indices.map { i -> MonitorRow in
+                let c = list[i]
+                if c.isDenied { denied += 1 }
+                sent += c.bytesSent
+                received += c.bytesReceived
+                live = live || c.isLive
+                location.include(c.endpoint.geo)
+                let server = serverRow(c, grouping: grouping)
+                if interface != server.interface { interface = "Multiple" }
+                return server
+            }
             return MonitorRow(
-                id: "\(grouping.rawValue):\(k)", kind: .group, grouping: grouping, title: title, subtitle: nil,
+                id: id, kind: .group, grouping: grouping, title: title, subtitle: nil,
                 app: grouping == .apps ? first.app : nil, countryCode: grouping == .countries ? k : nil,
-                verdict: denied == 0 ? .allowed : (denied == cs.count ? .denied : .mixed), location: location,
-                interface: Set(cs.map(\.interface.displayName)).count == 1 ? first.interface.displayName : "Multiple",
-                port: 0, portText: "", sent: cs.reduce(0) { $0 + $1.bytesSent }, received: cs.reduce(0) { $0 + $1.bytesReceived },
-                lastSeen: first.lastSeen, isLive: cs.contains { $0.isLive }, isIncoming: false,
-                childCount: cs.count, servers: needsServerSort ? MonitorRowOrder.sorted(servers, using: sortOrder) : servers, connection: nil)
+                verdict: denied == 0 ? .allowed : (denied == indices.count ? .denied : .mixed), location: location.text,
+                interface: interface,
+                port: 0, portText: "", sent: sent, received: received,
+                lastSeen: first.lastSeen, isLive: live, isIncoming: false,
+                childCount: indices.count, servers: needsServerSort ? MonitorRowOrder.sorted(servers, using: sortOrder) : servers, connection: nil)
         }
         return MonitorRowOrder.sorted(groups, using: sortOrder)
     }
@@ -324,6 +344,35 @@ nonisolated enum MonitorRowOrder {
     }
 }
 
+/// Keep each large row only in its table array. Lookups store two offsets instead of a second row.
+struct MonitorRowIndex {
+    let groups: [MonitorRow]
+    private var positions: [String: (group: Int, server: Int?)] = [:]
+    var isEmpty: Bool { groups.isEmpty }
+
+    init(_ groups: [MonitorRow] = [], serverCount: Int = 0) {
+        self.groups = groups
+        positions.reserveCapacity(groups.count + serverCount)
+        for (i, group) in groups.enumerated() {
+            positions[group.id] = (i, nil)
+            for (j, server) in group.servers.enumerated() { positions[server.id] = (i, j) }
+        }
+    }
+
+    func position(of id: String, in groupID: String?) -> Int? {
+        guard let position = positions[id] else { return nil }
+        guard let groupID else { return position.group }
+        return groups[position.group].id == groupID ? position.server : nil
+    }
+
+    subscript(id: String) -> MonitorRow? {
+        guard let position = positions[id] else { return nil }
+        let group = groups[position.group]
+        if let server = position.server { return group.servers[server] }
+        return group
+    }
+}
+
 private struct ShownOrder {
     struct Basis: Equatable {
         var grouping: ConnectionGrouping
@@ -335,38 +384,25 @@ private struct ShownOrder {
     }
 
     var basis: Basis?
-    /// The rows as shown. Their positions are worked out only when rows are held, not on every rebuild.
-    private var rows: [MonitorRow] = []
-
-    init() {}
-
-    init(basis: Basis, rows: [MonitorRow]) {
-        self.basis = basis
-        self.rows = rows
-    }
+    var index = MonitorRowIndex()
 
     func applied(to sorted: [MonitorRow]) -> [MonitorRow] {
-        let shown = Dictionary(rows.map { ($0.id, $0.servers) }, uniquingKeysWith: { first, _ in first })
-        return Self.held(sorted, positions: Self.positions(of: rows)).map { g in
-            guard let servers = shown[g.id] else { return g }
+        held(sorted, in: nil).map { g in
+            guard index[g.id] != nil else { return g }
             var g = g
-            g.servers = Self.held(g.servers, positions: Self.positions(of: servers))
+            g.servers = held(g.servers, in: g.id)
             return g
         }
     }
 
-    private static func positions(of rows: [MonitorRow]) -> [String: Int] {
-        var positions: [String: Int] = [:]
-        positions.reserveCapacity(rows.count)
-        for (i, row) in rows.enumerated() { positions[row.id] = i }
-        return positions
-    }
-
-    private static func held(_ rows: [MonitorRow], positions: [String: Int]) -> [MonitorRow] {
+    private func held(_ rows: [MonitorRow], in groupID: String?) -> [MonitorRow] {
         var known: [(position: Int, index: Int)] = []
         var added: [Int] = []
         for i in rows.indices {
-            if let position = positions[rows[i].id] { known.append((position, i)) } else { added.append(i) }
+            if let position = index.position(of: rows[i].id, in: groupID) { known.append((position, i)) } else { added.append(i) }
+        }
+        if known.enumerated().allSatisfy({ $0.offset == $0.element.index && $0.offset == $0.element.position }) {
+            return rows
         }
         known.sort { $0.position < $1.position }
         return known.map { rows[$0.index] } + added.map { rows[$0] }

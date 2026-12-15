@@ -228,6 +228,127 @@ private final class Flag: @unchecked Sendable {
         #expect(vm.groups[2].servers.map(\.title) == ["c.chat.example", "a.chat.example", "b.chat.example"])
     }
 
+    @Test func ruleIndexAndRowsFollowEditsAndPendingDeletes() async throws {
+        let m = AppModel.preview
+        let first = try #require(m.addRule(Rule(action: .deny, condition: RuleCondition(server: .host("first.example")), groupID: m.groups[0].id)))
+        let second = try #require(m.addRule(Rule(action: .deny, condition: RuleCondition(server: .host("second.example")), groupID: m.groups[0].id)))
+        let original = m.ruleRows(suggestions: [:])
+        let now = Date()
+        m.pendingRuleMatches[first.id] = (2, now)
+        m.applyMatchCounts()
+        #expect(original.first?.matchCount == 2)
+        #expect(m.deleteRule(first.id))
+        m.pendingRuleMatches = [first.id: (9, now), second.id: (3, now)]
+        await m.flushPersistence()
+        let saved = try await m.store.loadSnapshot().rules
+        #expect(saved.count == 1 && saved.first?.id == second.id && saved.first?.matchCount == 3)
+        m.groups[0].name = "Renamed"
+        let rows = m.ruleRows(suggestions: [second.id: .unused])
+        #expect(rows.count == 1 && rows.first?.groupName == "Renamed" && rows.first?.suggestion == .unused)
+        #expect(m.ruleRows(suggestions: [:]).first?.suggestion == nil)
+    }
+
+    @Test func mergingRulesAppendsInEachGroupAndRefreshesTheIndex() async throws {
+        let m = AppModel.preview
+        let group = m.groups[0]
+        let existing = try #require(m.addRule(Rule(action: .deny, condition: RuleCondition(server: .host("original.example")), groupID: group.id)))
+        m.pendingRuleMatches[existing.id] = (1, Date())
+        m.applyMatchCounts()
+        let imported = RuleGroup(name: group.name)
+        let extra = RuleGroup(name: "Additional")
+        let rules = [imported, extra, imported].enumerated().map { i, g in
+            Rule(action: .deny, condition: RuleCondition(server: .host("import\(i).example")), groupID: g.id)
+        }
+        let data = try RulesArchive(groups: [imported, extra], rules: rules).encoded()
+        let summary = try m.importRules(from: data, mode: .merge)
+        #expect(summary.addedRules == 3)
+        #expect(m.rules(in: group).map(\.id) == [existing.id, rules[0].id, rules[2].id])
+        #expect(m.rules(in: extra).map(\.sortOrder) == [0])
+        m.pendingRuleMatches[rules[2].id] = (7, Date())
+        await m.flushPersistence()
+        let saved = try await m.store.loadSnapshot().rules
+        let last = try #require(saved.first { $0.id == rules[2].id })
+        #expect(last.matchCount == 7 && last.sortOrder == 2 && last.groupID == group.id)
+    }
+
+    @Test func monitorReusesOnlyExactMatchesAcrossChanges() throws {
+        let m = T.model()
+        let vm = MonitorViewModel()
+        vm.start(model: m)
+        defer { vm.stop() }
+        let id = m.connections[0].id
+        for grouping in [ConnectionGrouping.apps, .domains, .countries, .apps] {
+            m.monitorGrouping = grouping
+            vm.refresh()
+            m.connections[0].bytesReceived += 7
+            m.connections[0].endpoint.geo?.countryCode = "CA"
+            m.connections[0].endpoint.geo?.city = "Toronto"
+            m.connections[0].verdict = Verdict(action: .deny, source: .modeDefault(.alert), reason: "changed")
+            vm.refresh()
+            let fresh = MonitorViewModel()
+            fresh.start(model: m)
+            defer { fresh.stop() }
+            #expect(vm.groups.map(\.id) == fresh.groups.map(\.id))
+            for group in fresh.groups {
+                let reused = try #require(vm.rowsByID[group.id])
+                #expect(reused.received == group.received && reused.location == group.location && reused.verdict == group.verdict)
+                #expect(reused.servers.map(\.connection) == group.servers.map(\.connection))
+            }
+            let row = try #require(vm.rowsByID[id])
+            #expect(row.grouping == grouping && row.connection == m.connections[0])
+        }
+        m.connections.removeFirst()
+        vm.refresh()
+        #expect(vm.rowsByID[id] == nil)
+    }
+
+    @Test func matchingOneRuleOnlyInvalidatesItsStats() throws {
+        let m = AppModel.preview
+        let rule = try #require(m.addRule(Rule(action: .deny, condition: RuleCondition(app: .app(T.slack.ref())), groupID: m.groups[0].id)))
+        let other = try #require(m.duplicateRule(rule.id))
+        let list = Flag(), matched = Flag(), untouched = Flag()
+        let rows = withObservationTracking {
+            m.ruleRows(suggestions: m.suggestionKinds)
+        } onChange: { list.set() }
+        let row = try #require(rows.first { $0.id == rule.id })
+        let second = try #require(rows.first { $0.id == other.id })
+        _ = withObservationTracking { row.matchCount } onChange: { matched.set() }
+        _ = withObservationTracking { second.matchCount } onChange: { untouched.set() }
+        let at = Date()
+        m.pendingRuleMatches[rule.id] = (4, at)
+        m.applyMatchCounts()
+        #expect(matched.isSet && !untouched.isSet && !list.isSet)
+        #expect(row.matchCount == 4 && row.lastMatchedSort == at)
+        #expect(rows.sorted { $0.matchCount > $1.matchCount }.first?.id == rule.id)
+
+        var edited = row.rule
+        edited.name = "Updated"
+        m.updateRule(edited)
+        #expect(list.isSet)
+        #expect(m.rule(id: rule.id)?.matchCount == 4)
+        m.clearHistory()
+        #expect(m.ruleRows(suggestions: [:]).allSatisfy { $0.matchCount == 0 && $0.stats.lastMatch == nil })
+    }
+
+    @Test func tidyUpRechecksUsageAndExpiryWithoutEditingRules() {
+        let m = AppModel.preview
+        let start = Date()
+        let group = m.groups[0].id
+        let broad = Rule(action: .allow, condition: RuleCondition(), lifetime: .until(start.addingTimeInterval(60)), groupID: group)
+        let narrow = Rule(action: .allow, condition: RuleCondition(server: .host("chat.example")),
+                          lastMatchedAt: start.addingTimeInterval(-90 * 86400 + 10), matchCount: 1, groupID: group)
+        m.rules = [broad, narrow]
+        m.clock = { start }
+        #expect(m.suggestion(for: narrow) == .redundant)
+        m.clock = { start.addingTimeInterval(31) }
+        #expect(m.suggestion(for: narrow) == .unused)
+        m.pendingRuleMatches[narrow.id] = (1, m.clock())
+        m.applyMatchCounts()
+        #expect(m.suggestion(for: narrow) == .redundant)
+        m.clock = { start.addingTimeInterval(60) }
+        #expect(m.suggestion(for: narrow) == nil)
+    }
+
     @Test func matchCountersAreWrittenOncePerTickAndAreNotARuleEdit() throws {
         let m = AppModel.preview
         let rule = try #require(m.addRule(Rule(action: .deny, condition: RuleCondition(app: .app(T.slack.ref())), groupID: m.groups[0].id)))

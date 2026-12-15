@@ -24,19 +24,64 @@ public struct RuleSuggestion: Sendable, Hashable, Identifiable {
 
 /// Housekeeping analysis behind "Tidy Up", plus the plain-language "How this rule is evaluated" text.
 public enum RuleAnalyzer {
+    /// Pairwise coverage depends on rule definitions and which rules have expired.
+    /// App installation, program hashes and recent matches can change independently.
+    public static func redundantRuleIDs(in rules: [Rule], now: Date) -> Set<UUID> {
+        // Only an exact host or a parent domain can cover a named server, apart
+        // from wildcard and Apple rules. Keep covers() as the final authority.
+        var hosts: [String: [Int]] = [:], domains: [String: [Int]] = [:]
+        var general: [Int] = [], networks: [Int] = []
+        for (i, rule) in rules.enumerated() where rule.isEnabled && rule.exceptionForBlocklistID == nil && !rule.lifetime.isExpired(at: now) {
+            switch rule.condition.server {
+            case .host(let host): hosts[host, default: []].append(i)
+            case .domain(let name): domains[DomainName.normalize(name), default: []].append(i)
+            case .cidr: networks.append(i)
+            case .any, .appleDomains: general.append(i)
+            }
+        }
+        func redundant(_ rule: Rule) -> Bool {
+            func matches(_ indices: [Int]?) -> Bool {
+                indices?.contains { rules[$0].id != rule.id && covers(rules[$0], rule) } == true
+            }
+            if matches(general) { return true }
+            let name: String
+            switch rule.condition.server {
+            case .any, .appleDomains: return false
+            case .cidr: return matches(networks)
+            case .host(let host):
+                if matches(hosts[host]) { return true }
+                name = host
+            case .domain(let domain): name = domain
+            }
+            guard !domains.isEmpty else { return false }
+            if name.utf8.count > 253 { return domains.values.contains(where: matches) }
+            var suffix = DomainName.normalize(name)[...]
+            while !suffix.isEmpty {
+                if matches(domains[String(suffix)]) { return true }
+                guard let dot = suffix.firstIndex(of: ".") else { break }
+                suffix = suffix[suffix.index(after: dot)...]
+            }
+            return false
+        }
+        return Set(rules.compactMap { rule in
+            rule.isEnabled && rule.exceptionForBlocklistID == nil && redundant(rule) ? rule.id : nil
+        })
+    }
+
     /// `appInstalled` reports whether a rule's app still exists, and `codeHash` the code directory hash of the file
     /// at a path now; both injectable for tests.
     public static func suggestions(rules: [Rule], groups: [RuleGroup], now: Date = Date(),
+                                   redundantIDs: Set<UUID>? = nil,
                                    appInstalled: (AppRef) -> Bool = defaultAppInstalled,
                                    codeHash: (String) -> String? = AppIdentityResolver.codeHash(executablePath:)) -> [RuleSuggestion] {
-        let active = rules.filter { $0.isEnabled && !$0.lifetime.isExpired(at: now) }
+        let redundant = redundantIDs ?? redundantRuleIDs(in: rules, now: now)
         var out: [RuleSuggestion] = []
         for r in rules {
             if case .app(let ref) = r.condition.app, !appInstalled(ref) { out.append(.init(ruleID: r.id, kind: .appMissing)) }
             else if case .app(let ref) = r.condition.app, ref.identifyBy == .path, let pin = ref.pinnedHash, let path = ref.path,
                     codeHash(path) != pin { out.append(.init(ruleID: r.id, kind: .programChanged)) }
             else if let last = r.lastMatchedAt, now.timeIntervalSince(last) > 90 * 86_400 { out.append(.init(ruleID: r.id, kind: .unused)) }
-            else if r.isEnabled, r.exceptionForBlocklistID == nil, active.contains(where: { $0.id != r.id && covers($0, r) }) { out.append(.init(ruleID: r.id, kind: .redundant)) }
+            else if redundant.contains(r.id) { out.append(.init(ruleID: r.id, kind: .redundant)) }
         }
         return out
     }

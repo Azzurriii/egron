@@ -139,7 +139,8 @@ struct ApplicationInspector: View {
         var parts: [String] = []
         if let g = group { parts.append(g.isEnabled ? g.name : "\(g.name) (off)") }
         parts.append(rule.lifetime.title)
-        parts.append("\(Formatting.count(rule.matchCount)) \(rule.matchCount == 1 ? "match" : "matches")")
+        let count = model.stats(for: rule).count
+        parts.append("\(Formatting.count(count)) \(count == 1 ? "match" : "matches")")
         return parts.joined(separator: ", ")
     }
 

@@ -151,11 +151,21 @@ extension AppModel {
     public func ruleTitle(_ rule: Rule) -> String { rule.displayName(appGroups: appGroups) }
     public func ruleSentence(_ rule: Rule) -> String { rule.title(appGroups: appGroups) }
 
-    /// Cached per rules revision and for at most 30 seconds, since expiry depends on the clock.
+    /// Recheck dynamic suggestions without repeating pairwise comparisons every 30 seconds.
     public var ruleSuggestions: [RuleSuggestion] {
         refreshAnalysisCache()
+        _ = unusedRuleRevision
         if let cached = analysisCache.suggestions { return cached }
-        let fresh = RuleAnalyzer.suggestions(rules: rules, groups: groups, appInstalled: appInstalled)
+        let now = clock()
+        if analysisCache.redundantIDs == nil {
+            analysisCache.redundantIDs = RuleAnalyzer.redundantRuleIDs(in: rules, now: now)
+            analysisCache.nextExpiry = rules.compactMap { rule -> Date? in
+                guard rule.isEnabled, case .until(let end) = rule.lifetime, end > now else { return nil }
+                return end
+            }.min() ?? .distantFuture
+        }
+        let fresh = RuleAnalyzer.suggestions(rules: rules, groups: groups, now: now,
+                                             redundantIDs: analysisCache.redundantIDs, appInstalled: appInstalled)
         analysisCache.suggestions = fresh
         analysisCache.byRule = Dictionary(fresh.map { ($0.ruleID, $0.kind) }, uniquingKeysWith: { a, _ in a })
         return fresh
@@ -174,9 +184,14 @@ extension AppModel {
 
     private func refreshAnalysisCache() {
         _ = (rules, groups, appGroups)   // subscribe the caller to rule changes even on a cache hit
-        let now = Date()
-        guard analysisCache.revision != analysisRevision || now.timeIntervalSince(analysisCache.computedAt) > 30 else { return }
-        analysisCache = AnalysisCache(revision: analysisRevision, computedAt: now)
+        let now = clock()
+        if analysisCache.revision != analysisRevision || now >= analysisCache.nextExpiry || now < analysisCache.computedAt {
+            analysisCache = AnalysisCache(revision: analysisRevision, computedAt: now)
+        } else if now.timeIntervalSince(analysisCache.computedAt) >= 30 {
+            analysisCache.computedAt = now
+            analysisCache.suggestions = nil
+            analysisCache.explanations.removeAll(keepingCapacity: true)
+        }
     }
     public func profilesIncluding(group: RuleGroup) -> [Profile] { profiles.filter { $0.enabledGroupIDs.contains(group.id) } }
     public func profileSummary(for group: RuleGroup) -> String {
@@ -200,7 +215,7 @@ extension AppModel {
         let v = c.verdict
         if let id = v.matchedRuleID, let r = rule(id: id) {
             let g = group(id: r.groupID)?.name ?? "Rules"
-            return MatchedRuleInfo(title: ruleSentence(r), meta: "\(g), \(Formatting.count(r.matchCount)) matches, since \(Formatting.shortDate(r.createdAt))",
+            return MatchedRuleInfo(title: ruleSentence(r), meta: "\(g), \(Formatting.count(stats(for: r).count)) matches, since \(Formatting.shortDate(r.createdAt))",
                                    ruleID: r.id, blocklistID: nil, action: r.action)
         }
         if let id = v.matchedBlocklistID, let b = blocklists.first(where: { $0.id == id }) {
