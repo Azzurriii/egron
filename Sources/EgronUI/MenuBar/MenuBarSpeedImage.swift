@@ -41,7 +41,9 @@ enum MenuBarSpeedImage {
     private static let graphWidth: CGFloat = 56
     private static let symbolWidth: CGFloat = 16
     private static let gap: CGFloat = 4
-    private static let barCount = 10
+    /// Every shape draws ten steps, each the busiest second of three.
+    private static let stepCount = 10
+    private static let secondsPerStep = historyLength / stepCount
     private static let dash: [CGFloat] = [2, 1.6]
     private static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
     private static let unitFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
@@ -128,7 +130,7 @@ enum MenuBarSpeedImage {
     /// dashed, only while the filter is not active.
     private static func drawLines(x: CGFloat, history: [RatePoint], filtering: Bool) {
         let traceHeight: CGFloat = 9
-        for (top, values, color) in [(CGFloat(0), history.map(\.sent), outgoing), (rowHeight, history.map(\.received), incoming)] {
+        for (top, values, color) in [(CGFloat(0), steps(history).map(\.sent), outgoing), (rowHeight, steps(history).map(\.received), incoming)] {
             let baseline = top + rowHeight - 0.75
             if !filtering { centerLine(x: x, y: baseline, width: 0.6, alpha: 0.6, filtering: false) }
             guard !values.isEmpty else { continue }
@@ -152,7 +154,7 @@ enum MenuBarSpeedImage {
     /// upload keeps its shape next to a large download.
     private static func drawStream(x: CGFloat, history: [RatePoint], filtering: Bool) {
         let center = height / 2
-        for (values, sign, color) in [(history.map(\.sent), CGFloat(-1), outgoing), (history.map(\.received), CGFloat(1), incoming)] where !values.isEmpty {
+        for (values, sign, color) in [(steps(history).map(\.sent), CGFloat(-1), outgoing), (steps(history).map(\.received), CGFloat(1), incoming)] where !values.isEmpty {
             let scale = scale(values, height: height / 2 - 2)
             let points = values.enumerated().map { i, v in NSPoint(x: slotX(x, i, count: values.count), y: center + sign * scale(v)) }
             let area = NSBezierPath()
@@ -170,19 +172,17 @@ enum MenuBarSpeedImage {
         centerLine(x: x, y: center, width: 1, alpha: 1, filtering: filtering)
     }
 
-    /// Upload above the center line and download below it as columns, one for every three seconds (the highest),
-    /// each direction scaled to its own peak.
+    /// Upload above the center line and download below it as columns, one per step, each direction scaled to its
+    /// own peak.
     private static func drawBars(x: CGFloat, history: [RatePoint], filtering: Bool) {
         let center = height / 2
         let up = scale(history.map(\.sent), height: height / 2 - 2), down = scale(history.map(\.received), height: height / 2 - 2)
-        let padded = Array(repeating: RatePoint(received: 0, sent: 0), count: max(0, historyLength - history.count)) + history.suffix(historyLength)
-        let pitch = graphWidth / CGFloat(barCount)
-        let perBar = historyLength / barCount
+        let steps = steps(history)
+        let pitch = graphWidth / CGFloat(stepCount)
         let barWidth = (pitch * 0.7).rounded()
-        for bar in 0..<barCount {
-            let slice = padded[bar * perBar ..< (bar + 1) * perBar]
-            let left = x + CGFloat(bar) * pitch + (pitch - barWidth) / 2
-            let sent = up(slice.map(\.sent).max() ?? 0), received = down(slice.map(\.received).max() ?? 0)
+        for (i, step) in steps.enumerated() {
+            let left = x + CGFloat(stepCount - steps.count + i) * pitch + (pitch - barWidth) / 2
+            let sent = up(step.sent), received = down(step.received)
             outgoing.setFill()
             if sent > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center - 0.6 - sent, width: barWidth, height: sent), xRadius: 1, yRadius: 1).fill() }
             incoming.setFill()
@@ -201,9 +201,22 @@ enum MenuBarSpeedImage {
         return { height * CGFloat((max(0, $0) / peak).squareRoot()) }
     }
 
-    /// The x of history entry `i` of `count`, right aligned so the newest second is always at the right edge.
+    /// The history in steps of `secondsPerStep`, oldest first, counted back from the newest second so the last step
+    /// is always complete: each step holds the highest rate of its seconds in each direction.
+    private static func steps(_ history: [RatePoint]) -> [RatePoint] {
+        var steps: [RatePoint] = []
+        var end = history.count
+        while end > 0, steps.count < stepCount {
+            let slice = history[max(0, end - secondsPerStep) ..< end]
+            steps.append(RatePoint(received: slice.map(\.received).max() ?? 0, sent: slice.map(\.sent).max() ?? 0))
+            end -= secondsPerStep
+        }
+        return steps.reversed()
+    }
+
+    /// The x of step `i` of `count`, right aligned so the newest step is always at the right edge.
     private static func slotX(_ x: CGFloat, _ i: Int, count: Int) -> CGFloat {
-        x + graphWidth * CGFloat(historyLength - count + i) / CGFloat(historyLength - 1)
+        x + graphWidth * CGFloat(stepCount - count + i) / CGFloat(stepCount - 1)
     }
 
     /// The graph's center or base line: solid while filtering, dashed while the filter is not active.
