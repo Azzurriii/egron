@@ -140,8 +140,9 @@ struct RuleInspector: View {
             Section("Activity") {
                 Grid(horizontalSpacing: Theme.Spacing.m) {
                     GridRow {
-                        stat("Matches", Formatting.count(rule.matchCount))
-                        stat("Last match", rule.lastMatchedAt == nil ? "Never" : Formatting.relativeTime(from: rule.lastMatchedAt))
+                        let stats = model.stats(for: rule)
+                        stat("Matches", Formatting.count(stats.count))
+                        stat("Last match", stats.lastMatch == nil ? "Never" : Formatting.relativeTime(from: stats.lastMatch))
                         stat("Created", Formatting.shortDate(rule.createdAt))
                     }
                 }
@@ -225,7 +226,7 @@ struct RuleSelectionInspector: View {
                 LabeledContent("Deny", value: "\(rules.filter { $0.action == .deny }.count)")
                 LabeledContent("Ask", value: "\(rules.filter { $0.action == .ask }.count)")
                 LabeledContent("Turned off", value: "\(rules.filter { !$0.isEnabled }.count)")
-                LabeledContent("Matches", value: Formatting.count(rules.reduce(0) { $0 + $1.matchCount }))
+                LabeledContent("Matches", value: Formatting.count(rules.reduce(0) { $0 + model.stats(for: $1).count }))
             }
             .tabularNumbers()
             Section("Actions") {

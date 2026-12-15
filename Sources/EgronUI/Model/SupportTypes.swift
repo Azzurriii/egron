@@ -151,6 +151,8 @@ public struct MonitorFilter: Equatable, Sendable {
 struct AnalysisCache {
     var revision = -1
     var computedAt = Date.distantPast
+    var redundantIDs: Set<UUID>?
+    var nextExpiry = Date.distantFuture
     var suggestions: [RuleSuggestion]?
     var byRule: [UUID: RuleSuggestionKind] = [:]
     var explanations: [UUID: String] = [:]
@@ -164,27 +166,50 @@ struct TrafficCache {
 }
 
 /// The location column of a group of connections: one city when they all share it, else the country, else a count.
-nonisolated enum GroupLocation {
+nonisolated struct GroupLocation {
     /// What `GeoLocation.id` tells apart, without building that string for every connection.
     private struct CityKey: Hashable {
         var countryCode: String, region: String?, city: String
         init(_ geo: GeoLocation) { countryCode = geo.countryCode; region = geo.region; city = geo.city }
     }
 
-    static func text(for connections: [Connection], groupedByCountry: Bool) -> String {
-        let geos = connections.compactMap(\.endpoint.geo)
-        let cities = Set(geos.lazy.filter(\.hasCity).map(CityKey.init))
+    let groupedByCountry: Bool
+    private var first: GeoLocation?
+    private var sameCity = true
+    private var countries = Set<String>()
+    private var cities = Set<CityKey>()
+    private var count = 0
+
+    init(groupedByCountry: Bool) { self.groupedByCountry = groupedByCountry }
+
+    mutating func include(_ geo: GeoLocation?) {
+        count += 1
+        guard let geo else { sameCity = false; return }
         if groupedByCountry {
-            let n = connections.count
-            var text = "\(n) \(n == 1 ? "server" : "servers")"
+            if geo.hasCity { cities.insert(CityKey(geo)) }
+        } else if let first {
+            if geo.countryCode != first.countryCode { countries.insert(geo.countryCode) }
+            if sameCity && CityKey(geo) != CityKey(first) { sameCity = false }
+        } else {
+            first = geo
+        }
+    }
+
+    var text: String {
+        if groupedByCountry {
+            var text = "\(count) \(count == 1 ? "server" : "servers")"
             if cities.count > 1 { text += ", \(cities.count) cities" }
             return text
         }
-        let countries = Set(geos.map(\.countryCode))
-        if countries.count > 1 { return "\(countries.count) countries" }
-        guard let first = geos.first else { return "Unknown" }
+        guard let first else { return "Unknown" }
+        if !countries.isEmpty { return "\(countries.count + 1) countries" }
         if first.isLocal { return "Local network" }
-        if cities.count == 1, geos.count == connections.count, geos.allSatisfy({ CityKey($0) == CityKey(first) }) { return first.shortName }
-        return first.country
+        return sameCity && first.hasCity ? first.shortName : first.country
+    }
+
+    static func text(for connections: [Connection], groupedByCountry: Bool) -> String {
+        var location = GroupLocation(groupedByCountry: groupedByCountry)
+        for connection in connections { location.include(connection.endpoint.geo) }
+        return location.text
     }
 }

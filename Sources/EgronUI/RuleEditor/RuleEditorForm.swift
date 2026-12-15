@@ -388,13 +388,8 @@ struct RuleEditorForm: View {
 
     private func save(_ built: Result<Rule, DraftErrors>) {
         guard case .success(var rule) = built, model.validate(rule).isEmpty else { return }
-        if !request.isNew, let current = model.rule(id: rule.id) {
-            // The editor may have been open for a while: keep the live statistics, not the snapshot's.
-            rule.matchCount = current.matchCount
-            rule.lastMatchedAt = current.lastMatchedAt
-            if current.groupID != rule.groupID {
-                rule.sortOrder = (model.rules.filter { $0.groupID == rule.groupID }.map(\.sortOrder).max() ?? -1) + 1
-            }
+        if !request.isNew, let current = model.rule(id: rule.id), current.groupID != rule.groupID {
+            rule.sortOrder = (model.rules.filter { $0.groupID == rule.groupID }.map(\.sortOrder).max() ?? -1) + 1
         }
         // Keep everything else about the request (the alert it came from), only the rule changes.
         var committed = request

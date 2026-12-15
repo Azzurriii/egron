@@ -77,6 +77,10 @@ extension AppModel {
     public func updateRule(_ rule: Rule) {
         guard let i = rules.firstIndex(where: { $0.id == rule.id }) else { return }
         if let issue = validate(rule).first { fail("Can’t save the rule", issue); return }
+        // An editor or table action can hold a snapshot from before the latest tick.
+        var rule = rule
+        rule.matchCount = rules[i].matchCount
+        rule.lastMatchedAt = rules[i].lastMatchedAt
         rules[i] = rule
         persist(.rules([rule]))
         pushConfiguration()
@@ -690,7 +694,13 @@ extension AppModel {
         ledger.removeAll()
         pendingRuleMatches.removeAll(); pendingBlocklistMatches.removeAll()
         for i in blocklists.indices { blocklists[i].blockedToday = 0; dirtyBlocklistIDs.insert(blocklists[i].id) }
-        for i in rules.indices { rules[i].matchCount = 0; rules[i].lastMatchedAt = nil; dirtyRuleIDs.insert(rules[i].id) }
+        var reset = rules
+        for i in reset.indices {
+            reset[i].matchCount = 0
+            reset[i].lastMatchedAt = nil
+            dirtyRuleIDs.insert(reset[i].id)
+        }
+        rules = reset
         selectedConnectionID = nil
         persist(.clearHistory)
     }
@@ -741,11 +751,19 @@ extension AppModel {
                 var n = r; n.groupID = idMap[r.groupID] ?? r.groupID; return n
             }
             for g in archive.appGroups where !appGroups.contains(where: { $0.id == g.id }) { appGroups.append(g); persist(.appGroups([g])) }
-            for var r in importedRules {
-                r.sortOrder = (rules.filter { $0.groupID == r.groupID }.map(\.sortOrder).max() ?? -1) + 1
-                rules.append(r); summary.addedRules += 1
+            if !importedRules.isEmpty {
+                var lastOrder = Dictionary(rules.map { ($0.groupID, $0.sortOrder) }, uniquingKeysWith: max)
+                for i in importedRules.indices {
+                    let id = importedRules[i].groupID
+                    let last = lastOrder[id] ?? -1
+                    let order = last == Int.max ? last : last + 1
+                    importedRules[i].sortOrder = order
+                    lastOrder[id] = order
+                }
+                rules.append(contentsOf: importedRules)
+                summary.addedRules = importedRules.count
+                persist(.rules(importedRules))
             }
-            persist(.rules(rules.filter { r in importedRules.contains { $0.id == r.id } }))
         }
         pushConfiguration()
         return summary

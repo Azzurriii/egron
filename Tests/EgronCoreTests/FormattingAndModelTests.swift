@@ -106,6 +106,31 @@ import Testing
 }
 
 @Suite("Rule analysis") struct AnalyzerTests {
+    @Test func indexedRedundancyAgreesWithExhaustiveCoverage() throws {
+        let servers: [ServerMatcher] = [
+            .any, .appleDomains, .domain("Apple.COM."), .host("api.apple.com"),
+            .domain("chat.example"), .domain("cdn.chat.example"), .host("CDN.chat.example."),
+            .host("notchat.example"), .host(String(repeating: "a", count: 254) + ".chat.example"),
+            .cidr(try #require(CIDR("192.0.2.0/24"))), .cidr(try #require(CIDR("192.0.2.4")))
+        ]
+        for server in servers {
+            var rules = [Fx.rule(.deny, server: server)]
+            for target in servers {
+                rules.append(Fx.rule(.deny, app: .app(Fx.slack.ref()), server: target))
+                rules.append(Fx.rule(.allow, server: target, enabled: false))
+                rules.append(Fx.rule(.allow, server: target, lifetime: .until(Fx.t0)))
+            }
+            rules[3].isPriority = true
+            rules[4].exceptionForBlocklistID = UUID()
+            let active = rules.filter { $0.isEnabled && !$0.lifetime.isExpired(at: Fx.t0) }
+            let expected = rules.filter { r in
+                r.isEnabled && r.exceptionForBlocklistID == nil &&
+                    active.contains { $0.id != r.id && RuleAnalyzer.covers($0, r) }
+            }
+            #expect(RuleAnalyzer.redundantRuleIDs(in: rules, now: Fx.t0) == Set(expected.map(\.id)))
+        }
+    }
+
     @Test func suggestionsFlagRedundantMissingAndUnused() {
         let now = Fx.t0
         let broad = Fx.rule(.allow, app: .app(Fx.slack.ref()))

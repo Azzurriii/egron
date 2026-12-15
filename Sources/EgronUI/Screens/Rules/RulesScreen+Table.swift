@@ -10,6 +10,16 @@ enum RuleDrag {
     }
 }
 
+private struct RuleStatCell: View {
+    let stats: RuleStats
+    let showDate: Bool
+
+    var body: some View {
+        Text(showDate ? Formatting.relativeTime(from: stats.lastMatch) : Formatting.count(stats.count))
+            .tabularNumbers().foregroundStyle(.secondary)
+    }
+}
+
 extension RulesScreen {
     @ViewBuilder
     func rulesTable(rows: [RuleRow], allCount: Int) -> some View {
@@ -84,14 +94,14 @@ extension RulesScreen {
             .customizationID("group")
 
             TableColumn("Last Match", value: \.lastMatchedSort) { row in
-                Text(Formatting.relativeTime(from: row.rule.lastMatchedAt)).tabularNumbers().foregroundStyle(.secondary)
+                RuleStatCell(stats: row.stats, showDate: true)
                     .opacity(row.isInert ? 0.5 : 1)
             }
             .width(min: 60, ideal: 72)
             .customizationID("lastMatch")
 
             TableColumn("Matches", value: \.matchCount) { row in
-                Text(Formatting.count(row.rule.matchCount)).tabularNumbers().foregroundStyle(.secondary)
+                RuleStatCell(stats: row.stats, showDate: false)
                     .frame(maxWidth: .infinity, alignment: .trailing).opacity(row.isInert ? 0.5 : 1)
             }
             .width(min: 56, ideal: 76)

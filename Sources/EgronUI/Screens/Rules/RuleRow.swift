@@ -57,6 +57,7 @@ enum QuickFilter: String, CaseIterable, Identifiable {
 
 struct RuleRow: Identifiable {
     let rule: Rule
+    let stats: RuleStats
     let groupName: String
     let groupColor: GroupColor
     let groupIsEnabled: Bool
@@ -70,8 +71,8 @@ struct RuleRow: Identifiable {
     var enabledSort: Int { rule.isEnabled ? 1 : 0 }
     var actionSort: String { rule.action.rawValue }
     var directionSort: String { rule.condition.direction.rawValue }
-    var matchCount: Int { rule.matchCount }
-    var lastMatchedSort: Date { rule.lastMatchedAt ?? .distantPast }
+    var matchCount: Int { stats.count }
+    var lastMatchedSort: Date { stats.lastMatch ?? .distantPast }
     /// Soonest to end first: timed rules by expiry, then Until Quit, Until Logout, Until Restart, then Forever.
     var lifetimeSort: Date {
         switch rule.lifetime {
@@ -96,21 +97,33 @@ struct RuleRow: Identifiable {
 extension AppModel {
     /// Every rule in manual order (group order, then each group's own order), with display values.
     func ruleRows(suggestions: [UUID: RuleSuggestionKind]) -> [RuleRow] {
+        // Read the observed inputs even on a cache hit. Live counters are read from row.stats.
+        _ = (rules, groups, appGroups)
+        if let cached = rowCache, cached.revision == analysisRevision, cached.suggestions == suggestions {
+            return cached.rows
+        }
         let orderedGroups = groups.sorted { $0.sortOrder != $1.sortOrder ? $0.sortOrder < $1.sortOrder : $0.name < $1.name }
-        var ordered: [Rule] = orderedGroups.flatMap { rules(in: $0) }
-        let known = Set(ordered.map(\.id))
-        ordered += rules.filter { !known.contains($0.id) }
         let byID = Dictionary(groups.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        return ordered.map { r in
+        let buckets = Dictionary(grouping: rules, by: \.groupID)
+        var ordered = orderedGroups.flatMap { group in
+            buckets[group.id, default: []].sorted {
+                $0.sortOrder != $1.sortOrder ? $0.sortOrder < $1.sortOrder : $0.createdAt < $1.createdAt
+            }
+        }
+        ordered += rules.filter { byID[$0.groupID] == nil }
+        let rows = ordered.map { r in
             let g = byID[r.groupID]
-            return RuleRow(rule: r, groupName: g?.name ?? "No group", groupColor: g?.color ?? .gray, groupIsEnabled: g?.isEnabled ?? false,
+            return RuleRow(rule: r, stats: stats(for: r), groupName: g?.name ?? "No group", groupColor: g?.color ?? .gray, groupIsEnabled: g?.isEnabled ?? false,
                            appName: RuleText.appName(r.condition.app, appGroups: appGroups),
                            serverText: r.condition.server.phrase, portText: RuleText.port(r.condition),
                            lifetimeText: r.lifetime.title, suggestion: suggestions[r.id])
         }
+        rowCache = (analysisRevision, suggestions, rows)
+        return rows
     }
 
     var suggestionKinds: [UUID: RuleSuggestionKind] {
-        Dictionary(ruleSuggestions.map { ($0.ruleID, $0.kind) }, uniquingKeysWith: { a, _ in a })
+        _ = ruleSuggestions
+        return analysisCache.byRule
     }
 }

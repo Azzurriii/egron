@@ -374,23 +374,8 @@ extension AppModel {
         }
     }
 
-    /// Writes the collected match counters: one change to `rules` and one to `blocklists`, however many connections
-    /// matched. The counters do not count as a rule edit, so the Tidy Up analysis is not thrown away for them (it
-    /// is redone every 30 seconds anyway, which is when a rule stops reading as unused).
     func applyMatchCounts() {
-        if !pendingRuleMatches.isEmpty {
-            var updated = rules
-            for i in updated.indices {
-                guard let match = pendingRuleMatches[updated[i].id] else { continue }
-                updated[i].matchCount += match.count
-                updated[i].lastMatchedAt = max(updated[i].lastMatchedAt ?? match.at, match.at)
-                dirtyRuleIDs.insert(updated[i].id)
-            }
-            pendingRuleMatches.removeAll(keepingCapacity: true)
-            let revision = analysisRevision
-            rules = updated
-            analysisRevision = revision
-        }
+        applyRuleMatches()
         if !pendingBlocklistMatches.isEmpty {
             for i in blocklists.indices {
                 guard let count = pendingBlocklistMatches[blocklists[i].id] else { continue }

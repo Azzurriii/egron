@@ -5,13 +5,81 @@ import Observation
 import EgronCore
 import os
 
+@Observable
+final class RuleStats {
+    private(set) var count: Int
+    private(set) var lastMatch: Date?
+
+    init(_ rule: Rule) {
+        count = rule.matchCount
+        lastMatch = rule.lastMatchedAt
+    }
+
+    func update(_ rule: Rule) {
+        count = rule.matchCount
+        lastMatch = rule.lastMatchedAt
+    }
+}
+
 /// The one object screens talk to. It owns the `Store`, the `FilterBackend` and the rule engine configuration,
 /// and exposes everything the UI shows as synchronous, observable state.
 @MainActor @Observable
 public final class AppModel {
     // MARK: - Data
 
-    public internal(set) var rules: [Rule] = [] { didSet { analysisRevision &+= 1 } }
+    // Rule edits invalidate the list. Counter writes update the same storage for persistence
+    // and exports, but notify only readers of the matching rule's stats.
+    @ObservationIgnored private var storedRules: [Rule] = []
+    @ObservationIgnored private var statsByID: [UUID: RuleStats] = [:]
+    @ObservationIgnored private var ruleIndices: [UUID: Int]?
+    @ObservationIgnored var rowCache: (revision: Int, suggestions: [UUID: RuleSuggestionKind], rows: [RuleRow])?
+    private var rulesRevision = 0
+    private(set) var unusedRuleRevision = 0
+    public internal(set) var rules: [Rule] {
+        get { _ = rulesRevision; return storedRules }
+        _modify {
+            rulesRevision &+= 1
+            analysisRevision &+= 1
+            ruleIndices = nil
+            rowCache = nil
+            statsByID.removeAll(keepingCapacity: true)
+            yield &storedRules
+        }
+    }
+
+    /// Rebuild lazily after edits, so a bulk import or reorder only pays for one index.
+    private func ruleIndex(for id: UUID) -> Int? {
+        if ruleIndices == nil {
+            var indices = [UUID: Int](minimumCapacity: storedRules.count)
+            for i in storedRules.indices { indices[storedRules[i].id] = i }
+            ruleIndices = indices
+        }
+        return ruleIndices?[id]
+    }
+
+    func stats(for rule: Rule) -> RuleStats {
+        if let stats = statsByID[rule.id] { return stats }
+        let stats = RuleStats(rule)
+        statsByID[rule.id] = stats
+        return stats
+    }
+
+    func applyRuleMatches() {
+        guard !pendingRuleMatches.isEmpty else { return }
+        for (id, match) in pendingRuleMatches {
+            guard let i = ruleIndex(for: id) else { continue }
+            storedRules[i].matchCount += match.count
+            storedRules[i].lastMatchedAt = max(storedRules[i].lastMatchedAt ?? match.at, match.at)
+            statsByID[id]?.update(storedRules[i])
+            if analysisCache.suggestions != nil, analysisCache.byRule[id] == .unused {
+                analysisCache.suggestions = nil
+                unusedRuleRevision &+= 1
+            }
+            dirtyRuleIDs.insert(id)
+        }
+        pendingRuleMatches.removeAll(keepingCapacity: true)
+    }
+
     public internal(set) var groups: [RuleGroup] = [] { didSet { analysisRevision &+= 1 } }
     public internal(set) var appGroups: [AppGroup] = [] { didSet { analysisRevision &+= 1 } }
     public internal(set) var profiles: [Profile] = []
@@ -373,7 +441,7 @@ extension AppModel {
             dirtyFlowIDs.removeAll()
         }
         if !dirtyRuleIDs.isEmpty {
-            let changed = rules.filter { dirtyRuleIDs.contains($0.id) }
+            let changed = dirtyRuleIDs.compactMap { id in ruleIndex(for: id).map { storedRules[$0] } }
             persist(.rules(changed))
             dirtyRuleIDs.removeAll()
         }
