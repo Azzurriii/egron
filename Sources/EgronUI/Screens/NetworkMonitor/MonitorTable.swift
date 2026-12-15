@@ -153,7 +153,7 @@ private struct MonitorLastCell: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            if row.isLive && !row.isGroup { LiveDot(size: 6, pulses: false) }
+            if row.isLive && !row.isGroup { LiveDot(size: 6) }
             Text(Formatting.relativeTime(from: row.lastSeen, to: now))
                 .foregroundStyle(row.isGroup ? .primary : .secondary).tabularNumbers()
         }
