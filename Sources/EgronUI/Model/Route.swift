@@ -60,3 +60,9 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
     public static let monitorRoutes: [Route] = [.networkMonitor, .traffic, .map, .trackers]
     public static let firewallRoutes: [Route] = [.rules, .applications, .profiles, .blocklists]
 }
+
+/// A selectable sidebar row: a screen, or a rule group nested under Rules.
+enum SidebarItem: Hashable {
+    case route(Route)
+    case ruleGroup(UUID)
+}

@@ -103,30 +103,6 @@ extension RulesScreen {
         model.moveRules(in: group, fromOffsets: sources, toOffset: destination)
     }
 
-    func beginGroupPrompt(_ prompt: GroupPrompt) {
-        if case .rename(let g) = prompt { groupNameDraft = g.name } else { groupNameDraft = "" }
-        groupPrompt = prompt
-    }
-
-    func commitGroupPrompt(_ prompt: GroupPrompt) {
-        let name = groupNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        switch prompt {
-        case .new:
-            let g = model.addGroup(name: name, color: nextGroupColor())
-            scope = .group(g.id)
-        case .rename(let g):
-            guard var current = model.group(id: g.id) else { return }
-            current.name = name
-            model.updateGroup(current)
-        }
-    }
-
-    func nextGroupColor() -> GroupColor {
-        let used = model.groups.map(\.color)
-        return GroupColor.allCases.first { !used.contains($0) } ?? GroupColor.allCases[model.groups.count % GroupColor.allCases.count]
-    }
-
     func chooseImport() {
         guard model.requirePro(.rulesTransfer) else { return }
         let panel = NSOpenPanel()

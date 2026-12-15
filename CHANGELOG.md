@@ -4,6 +4,12 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+### Changed
+
+- **Rule groups moved into the sidebar.** They are listed under Rules with their rule counts, instead of in a second
+  column inside the Rules screen. Pick a group to see only its rules; rename, recolor, turn off or delete it from its
+  context menu, and drop rules onto it to move them.
+
 ### Fixed
 
 - Stabilized split view sizing when Network Monitor opens with its inspector visible and when switching to
