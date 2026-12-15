@@ -33,33 +33,31 @@ struct InspectorLayoutTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let key = "egron.monitor.showInspector"
         defaults.set(true, forKey: key)
-        let host = NSHostingView(rootView: RootView().environment(model)
+        // Exercise the same split view through every transition without installing
+        // app menus or window toolbars in the SwiftPM test process.
+        let host = NSHostingController(rootView: RootView().environment(model)
             .defaultAppStorage(defaults))
-        // Exercise the real split view without ordering a window onto the CI runner's desktop.
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 800),
-                              styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.contentView = host
-        defer { window.contentView = nil }
+        let proposal = CGSize(width: 1100, height: 800)
+        host.view.frame = CGRect(origin: .zero, size: proposal)
 
         func settle() async throws {
             for _ in 0..<4 {
                 try await Task.sleep(for: .milliseconds(20))
-                window.updateConstraintsIfNeeded()
-                window.layoutIfNeeded()
-                host.layoutSubtreeIfNeeded()
+                host.view.layoutSubtreeIfNeeded()
             }
-            if model.isLoaded { #expect(window.title == model.route.title) }
-            #expect(window.contentMinSize.width <= 1100)
-            #expect(host.frame.width == 1100)
+            #expect(host.sizeThatFits(in: proposal).width == proposal.width)
+            #expect(host.sizeThatFits(in: CGSize(width: 0, height: 800)).width == proposal.width)
         }
         try await settle()
         model.isLoaded = true
         try await settle()
+        #expect(model.monitorExpansionSeeded)
         for shown in [false, true] {
             defaults.set(shown, forKey: key)
             try await settle()
             model.route = .rules
             try await settle()
+            #expect(model.rowCache?.rows.contains { $0.id == rule.id } == true)
             model.selectedRuleID = rule.id
             try await settle()
             model.selectedRuleID = nil
