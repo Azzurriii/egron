@@ -411,6 +411,8 @@ struct MenuBarItemMenu: View {
                     .disabled(!s.showNetworkSpeed || (s.menuBarShowsRates && !s.menuBarShowsGraph))
                 Toggle("Graph", isOn: model.setting(\.menuBarShowsGraph))
                     .disabled(!s.showNetworkSpeed || (s.menuBarShowsGraph && !s.menuBarShowsRates))
+                Toggle("Mode", isOn: model.setting(\.menuBarShowsMode))
+                    .disabled(!s.showNetworkSpeed)
             }
             Picker("Graph Shape", selection: model.setting(\.menuBarGraphShape)) {
                 ForEach(MenuBarGraphShape.allCases) { Text($0.title).tag($0) }

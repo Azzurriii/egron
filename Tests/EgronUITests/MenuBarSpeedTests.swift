@@ -31,19 +31,21 @@ import EgronCore
         let graphs: [MenuBarGraphShape?] = [nil] + MenuBarGraphShape.allCases
         for showsRates in [true, false] {
             for graph in graphs {
-                let layout = MenuBarSpeedImage.Layout(rates: showsRates, graph: graph)
-                var widths: Set<CGFloat> = []
-                for rate in rates {
-                    for status in statuses {
-                        for paused in [false, true] {
-                            for h in [[], Array(history.prefix(1)), Array(history.suffix(30))] {
-                                widths.insert(MenuBarSpeedImage.image(history: h, received: rate, sent: rate, layout: layout,
-                                                                      status: status, paused: paused).size.width)
+                for showsMode in [true, false] {
+                    let layout = MenuBarSpeedImage.Layout(rates: showsRates, graph: graph, mode: showsMode)
+                    var widths: Set<CGFloat> = []
+                    for rate in rates {
+                        for status in statuses {
+                            for mode in OperatingMode.allCases {
+                                for h in [[], Array(history.prefix(1)), Array(history.suffix(30))] {
+                                    widths.insert(MenuBarSpeedImage.image(history: h, received: rate, sent: rate, layout: layout, mode: mode,
+                                                                          status: status, paused: status == .active).size.width)
+                                }
                             }
                         }
                     }
+                    #expect(widths == [MenuBarSpeedImage.width(layout)])
                 }
-                #expect(widths == [MenuBarSpeedImage.width(layout)])
             }
         }
     }
@@ -53,22 +55,24 @@ import EgronCore
         let widths = Set(MenuBarGraphShape.allCases.map { MenuBarSpeedImage.width(.init(rates: true, graph: $0)) })
         #expect(widths.count == 1)
         #expect(MenuBarSpeedImage.width(.init(rates: false, graph: .stream)) < MenuBarSpeedImage.width(.init(rates: true, graph: .stream)))
+        #expect(MenuBarSpeedImage.width(.init(rates: true, graph: .stream)) < MenuBarSpeedImage.width(.init(rates: true, graph: .stream, mode: true)))
     }
 
     @Test func layoutFollowsSettings() {
         var settings = AppSettings()
         settings.menuBarShowsGraph = false
-        #expect(MenuBarSpeedImage.Layout(settings) == .init(rates: true, graph: nil))
+        #expect(MenuBarSpeedImage.Layout(settings) == .init(rates: true, graph: nil, mode: true))
         settings.menuBarShowsGraph = true
         settings.menuBarShowsRates = false
+        settings.menuBarShowsMode = false
         settings.menuBarGraphShape = .bars
-        #expect(MenuBarSpeedImage.Layout(settings) == .init(rates: false, graph: .bars))
+        #expect(MenuBarSpeedImage.Layout(settings) == .init(rates: false, graph: .bars, mode: false))
     }
 
     @Test func accessibilityNamesStatusAndBothDirections() {
-        let paused = MenuBarSpeedImage.accessibilityText(received: 1_200_000, sent: 85_000, status: .active, paused: true)
-        #expect(paused == "Egron, Protection paused, upload 85 KB/s, download 1.2 MB/s")
-        let off = MenuBarSpeedImage.accessibilityText(received: 0, sent: 0, status: .off, paused: false)
+        let paused = MenuBarSpeedImage.accessibilityText(received: 1_200_000, sent: 85_000, mode: .silentDeny, status: .active, paused: true)
+        #expect(paused == "Egron, Silent Deny, Protection paused, upload 85 KB/s, download 1.2 MB/s")
+        let off = MenuBarSpeedImage.accessibilityText(received: 0, sent: 0, mode: nil, status: .off, paused: false)
         #expect(off == "Egron, \(FilterStatus.off.text), upload \(Formatting.rate(0)), download \(Formatting.rate(0))")
     }
 
@@ -77,24 +81,13 @@ import EgronCore
         let earlier = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"showNetworkSpeed":true}"#.utf8))
         #expect(earlier.showNetworkSpeed)
         #expect(earlier.menuBarGraphShape == .lines)
-        #expect(earlier.menuBarShowsRates && earlier.menuBarShowsGraph)
+        #expect(earlier.menuBarShowsRates && earlier.menuBarShowsGraph && earlier.menuBarShowsMode)
         let iconOnly = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"showNetworkSpeed":false}"#.utf8))
         #expect(!iconOnly.showNetworkSpeed)
         #expect(iconOnly.menuBarGraphShape == .stream)
         let unknown = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"showNetworkSpeed":true,"menuBarGraphShape":"spiral"}"#.utf8))
         #expect(unknown.menuBarGraphShape == .lines)
 
-    }
-
-    @Test func iconNamesFilterStatus() {
-        #expect(MenuBarIcon.accessibilityText(status: .active, paused: false) == "Egron, Filter active")
-        #expect(MenuBarIcon.accessibilityText(status: .active, paused: true) == "Egron, Protection paused")
-        #expect(MenuBarIcon.accessibilityText(status: .monitoringOnly, paused: false) == "Egron, \(FilterStatus.monitoringOnly.text)")
-        for (paused, filtering) in [(false, true), (true, true), (false, false)] {
-            let image = MenuBarIcon.image(paused: paused, filtering: filtering)
-            #expect(image.isTemplate)
-            #expect(image.size == MenuBarIcon.image(paused: false, filtering: true).size)
-        }
     }
 
     @Test func wholeMacRateComesFromInterfaceCountersWhenInjected() {

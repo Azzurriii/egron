@@ -54,9 +54,7 @@ struct MenuBarPanel: View {
     }
 }
 
-/// The menu bar item: the Egron mark, or the details image (`MenuBarSpeedImage`). The mark is dimmed while
-/// protection is paused, and its egress line is dashed while the filter is not active. Same size either way, so
-/// nothing shifts.
+/// The Egron mark in the menu bar, dimmed while protection is paused. Same size either way, so nothing shifts.
 public struct MenuBarIcon: View {
     @Environment(AppModel.self) private var model: AppModel?
 
@@ -65,44 +63,34 @@ public struct MenuBarIcon: View {
     private var isPaused: Bool { model.map { $0.pause != nil && $0.status.isFiltering } ?? false }
 
     public var body: some View {
-        let paused = isPaused
-        let status = model?.status ?? .active
         if let model, model.settings.showNetworkSpeed {
+            let paused = isPaused
+            let layout = MenuBarSpeedImage.Layout(model.settings)
             Image(nsImage: MenuBarSpeedImage.image(history: model.speedHistory, received: model.liveInRate, sent: model.liveOutRate,
-                                                   layout: .init(model.settings), status: status, paused: paused))
+                                                   layout: layout, mode: model.mode, status: model.status, paused: paused))
                 .accessibilityLabel(MenuBarSpeedImage.accessibilityText(received: model.liveInRate, sent: model.liveOutRate,
-                                                                        status: status, paused: paused))
+                                                                        mode: layout.mode ? model.mode : nil, status: model.status, paused: paused))
         } else {
-            Image(nsImage: Self.image(paused: paused, filtering: status.isFiltering))
-                .accessibilityLabel(Self.accessibilityText(status: status, paused: paused))
+            Image(nsImage: Self.image(paused: isPaused))
+                .accessibilityLabel(isPaused ? "Egron, protection paused" : "Egron")
         }
     }
 
-    static func accessibilityText(status: FilterStatus, paused: Bool) -> String {
-        "Egron, \(paused ? "Protection paused" : status.text)"
-    }
-
-    static func image(paused: Bool, filtering: Bool) -> NSImage {
+    private static func image(paused: Bool) -> NSImage {
+        guard paused else { return EgronMark.menuBarImage(height: 15) }
         let height: CGFloat = 15
-        guard paused || !filtering else { return EgronMark.menuBarImage(height: height) }
         let size = NSSize(width: height * EgronMark.viewBox.width / EgronMark.viewBox.height, height: height)
-        let lineWidth = EgronMark.strokeWidth * height / EgronMark.viewBox.height
         let image = NSImage(size: size, flipped: true) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            ctx.setStrokeColor(NSColor.black.withAlphaComponent(paused ? 0.4 : 1).cgColor)
-            ctx.setLineWidth(lineWidth)
+            ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.4).cgColor)
+            ctx.setLineWidth(EgronMark.strokeWidth * height / EgronMark.viewBox.height)
             ctx.setLineJoin(.round)
-            ctx.addPath(EgronMark(includesEgress: filtering).path(in: rect).cgPath)
+            ctx.addPath(EgronMark().path(in: rect).cgPath)
             ctx.strokePath()
-            if !filtering {
-                ctx.setLineDash(phase: lineWidth * 0.4, lengths: [lineWidth * 0.4, lineWidth * 0.4])
-                ctx.addPath(EgronMark().egressPath(in: rect).cgPath)
-                ctx.strokePath()
-            }
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "Egron"
+        image.accessibilityDescription = "Egron, protection paused"
         return image
     }
 }

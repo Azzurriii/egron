@@ -7,37 +7,22 @@ nonisolated public struct EgronMark: Shape {
     public static let viewBox = CGRect(x: 0, y: 15, width: 120, height: 90)
     public static let strokeWidth: CGFloat = 20
 
-    /// When false the path stops where the strands meet, without the egress line to the right (see `egressPath`).
-    public var includesEgress: Bool
-
-    public init(includesEgress: Bool = true) { self.includesEgress = includesEgress }
+    public init() {}
 
     public func path(in rect: CGRect) -> Path {
-        let p = Self.point(in: rect)
+        let vb = Self.viewBox
+        let s = min(rect.width / vb.width, rect.height / vb.height)
+        let ox = rect.minX + (rect.width - vb.width * s) / 2
+        let oy = rect.minY + (rect.height - vb.height * s) / 2
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + (x - vb.minX) * s, y: oy + (y - vb.minY) * s) }
         var path = Path()
         path.move(to: p(4, 61)); path.addLine(to: p(78, 61))
         path.move(to: p(4, 30)); path.addLine(to: p(22, 30))
         path.addCurve(to: p(76, 61), control1: p(49, 30), control2: p(49, 61))
         path.move(to: p(4, 92)); path.addLine(to: p(24, 92))
         path.addCurve(to: p(78, 61), control1: p(51, 92), control2: p(51, 61))
-        if includesEgress { path.addLine(to: p(114, 61)) }
+        path.addLine(to: p(114, 61))
         return path
-    }
-
-    /// The egress line alone: where the strands leave to the right.
-    public func egressPath(in rect: CGRect) -> Path {
-        let p = Self.point(in: rect)
-        var path = Path()
-        path.move(to: p(78, 61)); path.addLine(to: p(114, 61))
-        return path
-    }
-
-    private static func point(in rect: CGRect) -> (CGFloat, CGFloat) -> CGPoint {
-        let vb = viewBox
-        let s = min(rect.width / vb.width, rect.height / vb.height)
-        let ox = rect.minX + (rect.width - vb.width * s) / 2
-        let oy = rect.minY + (rect.height - vb.height * s) / 2
-        return { x, y in CGPoint(x: ox + (x - vb.minX) * s, y: oy + (y - vb.minY) * s) }
     }
 }
 

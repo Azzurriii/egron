@@ -58,6 +58,7 @@ struct GeneralSettings: View {
                     ForEach(MenuBarGraphShape.allCases) { Text($0.title).tag($0) }
                 }
                 .disabled(!s.menuBarShowsGraph)
+                Toggle("Mode", isOn: model.setting(\.menuBarShowsMode))
             }
             .disabled(!s.showMenuBarIcon || !s.showNetworkSpeed)
         }

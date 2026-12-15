@@ -8,26 +8,29 @@ public struct RatePoint: Sendable, Hashable {
     public var sent: Double
 }
 
-/// The menu bar item while details are on: the upload and download rates, the graph of the last 30 seconds in the
-/// chosen shape, or both. While the filter is not active the graph's center line and the rates' color keys are
-/// dashed; while protection is paused the whole item is dimmed.
+/// The menu bar item while details are on: the graph of the last 30 seconds in the chosen shape, the upload and
+/// download rates, and the filter mode symbol, each optional. While the filter is not active the graph's center line
+/// is dashed and the mode symbol is gray; while protection is paused the whole item is dimmed.
 ///
 /// `MenuBarExtra` keeps a single image of its label, so the whole item is one image. Its drawing handler runs when
 /// the menu bar draws it, so system colors resolve against the menu bar's own appearance. Every column has a fixed
 /// width, so the item never changes size as the numbers change.
 enum MenuBarSpeedImage {
-    /// What the item shows. Rates are drawn whenever there is no graph, so the item is never empty.
+    /// What the item shows. Rates are drawn whenever there is no graph, so the item always shows traffic.
     struct Layout: Hashable {
         var rates: Bool
         var graph: MenuBarGraphShape?
+        var mode: Bool
 
-        init(rates: Bool, graph: MenuBarGraphShape?) {
+        init(rates: Bool, graph: MenuBarGraphShape?, mode: Bool = false) {
             self.rates = rates || graph == nil
             self.graph = graph
+            self.mode = mode
         }
 
         init(_ settings: AppSettings) {
-            self.init(rates: settings.menuBarShowsRates, graph: settings.menuBarShowsGraph ? settings.menuBarGraphShape : nil)
+            self.init(rates: settings.menuBarShowsRates, graph: settings.menuBarShowsGraph ? settings.menuBarGraphShape : nil,
+                      mode: settings.menuBarShowsMode)
         }
     }
 
@@ -35,72 +38,88 @@ enum MenuBarSpeedImage {
 
     private static let height: CGFloat = 22
     private static let rowHeight: CGFloat = 11
-    private static let keyWidth: CGFloat = 2
     private static let graphWidth: CGFloat = 36
-    private static let gap: CGFloat = 6
+    private static let symbolWidth: CGFloat = 16
+    private static let gap: CGFloat = 4
     private static let barCount = 15
     private static let dash: [CGFloat] = [2, 1.6]
     private static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
     private static let unitFont = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .regular)
     private static let valueWidth = widest(["999", "99.9"], font: valueFont)
     private static let unitWidth = widest(["B/s", "KB/s", "MB/s", "GB/s", "TB/s", "PB/s"], font: unitFont)
-    private static var ratesWidth: CGFloat { keyWidth + 3 + valueWidth + 2 + unitWidth }
+    private static var ratesWidth: CGFloat { valueWidth + 2 + unitWidth }
 
-    /// The image's width for a layout, which no rate, status or history changes.
-    static func width(_ layout: Layout) -> CGFloat {
-        let rates = layout.rates ? ratesWidth : 0
-        guard layout.graph != nil else { return rates }
-        return rates + (layout.rates ? gap : 0) + graphWidth
+    /// Left edges of the shown columns, left to right: graph, rates, mode symbol.
+    private static func columns(_ layout: Layout) -> (graph: CGFloat?, rates: CGFloat?, mode: CGFloat?, width: CGFloat) {
+        var x: CGFloat = 0
+        func place(_ shown: Bool, _ width: CGFloat) -> CGFloat? {
+            guard shown else { return nil }
+            if x > 0 { x += gap }
+            defer { x += width }
+            return x
+        }
+        let graph = place(layout.graph != nil, graphWidth)
+        let rates = place(layout.rates, ratesWidth)
+        let mode = place(layout.mode, symbolWidth)
+        return (graph, rates, mode, x)
     }
 
-    static func image(history: [RatePoint], received: Double, sent: Double, layout: Layout, status: FilterStatus, paused: Bool) -> NSImage {
-        let size = NSSize(width: width(layout), height: height)
+    /// The image's width for a layout, which no rate, status, mode or history changes.
+    static func width(_ layout: Layout) -> CGFloat { columns(layout).width }
+
+    static func image(history: [RatePoint], received: Double, sent: Double, layout: Layout, mode: OperatingMode,
+                      status: FilterStatus, paused: Bool) -> NSImage {
+        let columns = columns(layout)
         let filtering = status.isFiltering
-        let image = NSImage(size: size, flipped: true) { _ in
+        let image = NSImage(size: NSSize(width: columns.width, height: height), flipped: true) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             if paused { ctx.setAlpha(0.4) }
             ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-            if layout.rates {
-                drawRate(top: 0, rate: sent, color: outgoing, filtering: filtering)
-                drawRate(top: rowHeight, rate: received, color: incoming, filtering: filtering)
-            }
-            if let shape = layout.graph {
-                let x = size.width - graphWidth
+            if let x = columns.graph, let shape = layout.graph {
                 switch shape {
                 case .lines: drawLines(x: x, history: history, filtering: filtering)
                 case .stream: drawStream(x: x, history: history, filtering: filtering)
                 case .bars: drawBars(x: x, history: history, filtering: filtering)
                 }
             }
+            if let x = columns.rates {
+                drawRate(x: x, top: 0, rate: sent)
+                drawRate(x: x, top: rowHeight, rate: received)
+            }
+            if let x = columns.mode { drawSymbol(mode, x: x, filtering: filtering) }
             ctx.endTransparencyLayer()
             return true
         }
-        image.accessibilityDescription = accessibilityText(received: received, sent: sent, status: status, paused: paused)
+        image.accessibilityDescription = accessibilityText(received: received, sent: sent, mode: layout.mode ? mode : nil,
+                                                           status: status, paused: paused)
         return image
     }
 
-    static func accessibilityText(received: Double, sent: Double, status: FilterStatus, paused: Bool) -> String {
-        "Egron, \(paused ? "Protection paused" : status.text), upload \(Formatting.rate(sent)), download \(Formatting.rate(received))"
+    static func accessibilityText(received: Double, sent: Double, mode: OperatingMode?, status: FilterStatus, paused: Bool) -> String {
+        let parts = ["Egron", mode?.title, paused ? "Protection paused" : status.text,
+                     "upload \(Formatting.rate(sent))", "download \(Formatting.rate(received))"]
+        return parts.compactMap { $0 }.joined(separator: ", ")
     }
 
     private static var outgoing: NSColor { NSColor(Theme.outgoing) }
     private static var incoming: NSColor { NSColor(Theme.incoming) }
 
-    // MARK: Rates
+    // MARK: Rates and mode
 
-    /// One row: the color key, then the rate. The key is dashed while the filter is not active, so the status shows
-    /// even with no graph.
-    private static func drawRate(top: CGFloat, rate: Double, color: NSColor, filtering: Bool) {
-        color.setFill()
-        if filtering {
-            NSBezierPath(roundedRect: NSRect(x: 0, y: top + 2, width: keyWidth, height: rowHeight - 4), xRadius: 1, yRadius: 1).fill()
-        } else {
-            for piece in 0..<3 { NSRect(x: 0, y: top + 2 + CGFloat(piece) * 2.5, width: keyWidth, height: 1.5).fill() }
-        }
+    private static func drawRate(x: CGFloat, top: CGFloat, rate: Double) {
         let parts = Formatting.rateParts(rate)
-        let valueX = keyWidth + 3
-        draw(parts.value, font: valueFont, color: .labelColor, x: valueX + valueWidth - width(parts.value, font: valueFont), top: top)
-        draw(parts.unit, font: unitFont, color: .secondaryLabelColor, x: valueX + valueWidth + 2, top: top)
+        draw(parts.value, font: valueFont, color: .labelColor, x: x + valueWidth - width(parts.value, font: valueFont), top: top)
+        draw(parts.unit, font: unitFont, color: .secondaryLabelColor, x: x + valueWidth + 2, top: top)
+    }
+
+    /// The filter mode symbol in its color, or gray while the filter is not active.
+    private static func drawSymbol(_ mode: OperatingMode, x: CGFloat, filtering: Bool) {
+        let color = filtering ? NSColor(mode.tint) : .secondaryLabelColor
+        let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+        guard let symbol = NSImage(systemSymbolName: mode.symbolName, accessibilityDescription: nil)?.withSymbolConfiguration(config) else { return }
+        symbol.draw(in: NSRect(x: x + (symbolWidth - symbol.size.width) / 2, y: (height - symbol.size.height) / 2,
+                               width: symbol.size.width, height: symbol.size.height))
     }
 
     // MARK: Graph shapes
