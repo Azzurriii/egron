@@ -85,7 +85,7 @@ public enum MenuBarGraphShape: String, Sendable, Codable, Hashable, CaseIterable
     case lines
     /// Upload above a center line, download below it, as filled areas.
     case stream
-    /// Columns of total traffic over the full height, download at the bottom and upload on top.
+    /// Upload above a center line, download below it, as columns.
     case bars
 
     public var id: String { rawValue }

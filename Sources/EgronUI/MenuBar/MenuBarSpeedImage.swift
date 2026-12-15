@@ -41,7 +41,7 @@ enum MenuBarSpeedImage {
     private static let graphWidth: CGFloat = 56
     private static let symbolWidth: CGFloat = 16
     private static let gap: CGFloat = 4
-    private static let barCount = 10
+    private static let barCount = 15
     private static let dash: [CGFloat] = [2, 1.6]
     private static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
     private static let unitFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
@@ -109,7 +109,7 @@ enum MenuBarSpeedImage {
     private static func drawRate(x: CGFloat, top: CGFloat, rate: Double) {
         let parts = Formatting.rateParts(rate)
         draw(parts.value, font: valueFont, color: .labelColor, x: x + valueWidth - width(parts.value, font: valueFont), top: top)
-        draw(parts.unit, font: unitFont, color: .secondaryLabelColor, x: x + valueWidth + 2, top: top)
+        draw(parts.unit, font: unitFont, color: .labelColor, x: x + valueWidth + 2, top: top)
     }
 
     /// The filter mode symbol in its color, or gray while the filter is not active.
@@ -170,32 +170,24 @@ enum MenuBarSpeedImage {
         centerLine(x: x, y: center, width: 1, alpha: 1, filtering: filtering)
     }
 
-    /// Thick columns over the full height, one for every three seconds (the busiest one): the column's height is the
-    /// total traffic, split into download at the bottom and upload on top by their shares. The baseline is drawn,
-    /// dashed, only while the filter is not active.
+    /// Upload above the center line and download below it as columns, one for every two seconds (the higher one),
+    /// each direction scaled to its own peak.
     private static func drawBars(x: CGFloat, history: [RatePoint], filtering: Bool) {
-        let bottom = height - 1
-        let totals = history.map { $0.sent + $0.received }
-        let scale = scale(totals, height: height - 2)
+        let center = height / 2
+        let up = scale(history.map(\.sent), height: height / 2 - 2), down = scale(history.map(\.received), height: height / 2 - 2)
         let padded = Array(repeating: RatePoint(received: 0, sent: 0), count: max(0, historyLength - history.count)) + history.suffix(historyLength)
-        let perBar = historyLength / barCount
         let pitch = graphWidth / CGFloat(barCount)
-        let barWidth = (pitch * 0.7).rounded()
+        let barWidth = (pitch * 0.62).rounded(.toNearestOrEven)
         for bar in 0..<barCount {
-            guard let busiest = padded[bar * perBar ..< (bar + 1) * perBar].max(by: { $0.sent + $0.received < $1.sent + $1.received }) else { continue }
-            let total = busiest.sent + busiest.received
-            guard total > 0 else { continue }
-            let columnHeight = max(1, scale(total))
-            let uploadHeight = columnHeight * CGFloat(busiest.sent / total)
+            let pair = padded[bar * 2 ..< bar * 2 + 2]
             let left = x + CGFloat(bar) * pitch + (pitch - barWidth) / 2
+            let sent = up(pair.map(\.sent).max() ?? 0), received = down(pair.map(\.received).max() ?? 0)
+            outgoing.setFill()
+            if sent > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center - 0.6 - sent, width: barWidth, height: sent), xRadius: 0.5, yRadius: 0.5).fill() }
             incoming.setFill()
-            NSBezierPath(roundedRect: NSRect(x: left, y: bottom - columnHeight, width: barWidth, height: columnHeight), xRadius: 1, yRadius: 1).fill()
-            if uploadHeight >= 0.5 {
-                outgoing.setFill()
-                NSBezierPath(roundedRect: NSRect(x: left, y: bottom - columnHeight, width: barWidth, height: uploadHeight), xRadius: 1, yRadius: 1).fill()
-            }
+            if received > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center + 0.6, width: barWidth, height: received), xRadius: 0.5, yRadius: 0.5).fill() }
         }
-        if !filtering { centerLine(x: x, y: bottom + 0.4, width: 0.8, alpha: 0.8, filtering: false) }
+        if !filtering { centerLine(x: x, y: center, width: 0.8, alpha: 1, filtering: false) }
     }
 
     /// Below this peak a direction counts as idle, so background chatter of a few hundred bytes a second stays near the baseline.
