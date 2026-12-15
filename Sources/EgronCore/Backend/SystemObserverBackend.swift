@@ -71,14 +71,21 @@ public actor SystemObserverBackend: FilterBackend {
 
     // MARK: - nettop process
 
-    private func launch() {
+    static func makeNettopProcess(output: Pipe) -> Process {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/nettop")
         p.arguments = NettopParser.arguments
-        let pipe = Pipe()
-        p.standardOutput = pipe
+        p.standardOutput = output
         p.standardError = FileHandle.nullDevice
-        p.standardInput = FileHandle.nullDevice
+        // nettop watches stdin even in CSV mode. EOF from /dev/null makes it spin on macOS 27.
+        // Process retains the pipe, keeping the write end open and idle until nettop exits.
+        p.standardInput = Pipe()
+        return p
+    }
+
+    private func launch() {
+        let pipe = Pipe()
+        let p = Self.makeNettopProcess(output: pipe)
         do { try p.run() } catch {
             status.yield(.unavailable(reason: "Cannot run nettop: \(error.localizedDescription)"))
             scheduleRestart()

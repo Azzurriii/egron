@@ -24,6 +24,7 @@ final class MonitorViewModel {
     private(set) var hasLoaded = false
     private(set) var now = Date()
     private var tick = 0
+    @ObservationIgnored private var inRangeCount = 0
 
     @ObservationIgnored private var model: AppModel?
     @ObservationIgnored private var generation = 0
@@ -63,7 +64,7 @@ final class MonitorViewModel {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(10))
                 guard !Task.isCancelled, let self else { return }
-                self.tick &+= 1
+                self.updateTime()
             }
         }
     }
@@ -91,6 +92,18 @@ final class MonitorViewModel {
                 guard !Task.isCancelled, let self, self.hoveredRegions.isEmpty else { return }
                 self.holdsRowOrder = false
             }
+        }
+    }
+
+    /// The clock only changes relative times until a flow crosses the trailing range boundary.
+    func updateTime() {
+        guard let model else { return }
+        let current = model.clock()
+        if model.timeSelection == nil,
+           model.connectionsSince(current.addingTimeInterval(-model.monitorRange.duration)).count != inRangeCount {
+            tick &+= 1
+        } else {
+            now = current
         }
     }
 
@@ -160,7 +173,7 @@ final class MonitorViewModel {
 
     private func rebuild(_ model: AppModel) -> RebuildPass {
         _ = tick
-        let now = Date()
+        let now = model.clock()
         let range = model.monitorRange
         let grouping = model.settings.showLocations || model.monitorGrouping != .countries ? model.monitorGrouping : .apps
         let filters = model.monitorFilter
@@ -171,6 +184,7 @@ final class MonitorViewModel {
         let selection = model.timeSelection
         let hold = holdsRowOrder
         let inRange = selection.map { model.connections(activeIn: $0)[...] } ?? model.connectionsSince(now.addingTimeInterval(-range.duration))
+        inRangeCount = inRange.count
         let searched = query.isEmpty ? inRange : inRange.filter { query.matches($0, in: context) }[...]
         let visible = filters.isActive ? searched.filter(filters.accepts)[...] : searched
 
@@ -215,6 +229,8 @@ final class MonitorViewModel {
         var buckets: [String: [Connection]] = [:]
         for c in list { buckets[key(c), default: []].append(c) }
 
+        // Filtering and bucketing preserve AppModel's newest-first order, including the id tie-break.
+        let needsServerSort = sortOrder != defaultSortOrder
         let groups = buckets.map { k, cs -> MonitorRow in
             let first = cs[0]
             let title: String
@@ -225,15 +241,15 @@ final class MonitorViewModel {
             }
             let location = GroupLocation.text(for: cs, groupedByCountry: grouping == .countries)
             let denied = cs.filter(\.isDenied).count
-            let servers = MonitorRowOrder.sorted(cs.map { serverRow($0, grouping: grouping) }, using: sortOrder)
+            let servers = cs.map { serverRow($0, grouping: grouping) }
             return MonitorRow(
                 id: "\(grouping.rawValue):\(k)", kind: .group, grouping: grouping, title: title, subtitle: nil,
                 app: grouping == .apps ? first.app : nil, countryCode: grouping == .countries ? k : nil,
                 verdict: denied == 0 ? .allowed : (denied == cs.count ? .denied : .mixed), location: location,
                 interface: Set(cs.map(\.interface.displayName)).count == 1 ? first.interface.displayName : "Multiple",
                 port: 0, portText: "", sent: cs.reduce(0) { $0 + $1.bytesSent }, received: cs.reduce(0) { $0 + $1.bytesReceived },
-                lastSeen: cs.map(\.lastSeen).max() ?? .distantPast, isLive: cs.contains { $0.isLive }, isIncoming: false,
-                childCount: cs.count, servers: servers, connection: nil)
+                lastSeen: first.lastSeen, isLive: cs.contains { $0.isLive }, isIncoming: false,
+                childCount: cs.count, servers: needsServerSort ? MonitorRowOrder.sorted(servers, using: sortOrder) : servers, connection: nil)
         }
         return MonitorRowOrder.sorted(groups, using: sortOrder)
     }

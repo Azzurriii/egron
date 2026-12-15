@@ -44,16 +44,14 @@ public struct TrafficSparkline: View {
                 RectangleMark(xStart: .value("Start", shown.lowerBound), xEnd: .value("End", shown.upperBound))
                     .foregroundStyle(Color.accentColor.opacity(0.14))
             }
-            ForEach(samples) { s in
-                AreaMark(x: .value("Time", s.bucketStart), y: .value("Bytes", Double(s.bytesIn)), series: .value("Direction", "In"))
-                    .foregroundStyle(Theme.incoming.opacity(0.18)).interpolationMethod(.monotone)
-                LineMark(x: .value("Time", s.bucketStart), y: .value("Bytes", Double(s.bytesIn)), series: .value("Direction", "In"))
-                    .foregroundStyle(Theme.incoming).interpolationMethod(.monotone).lineStyle(StrokeStyle(lineWidth: 1.5))
-                AreaMark(x: .value("Time", s.bucketStart), y: .value("Bytes", Double(s.bytesOut)), series: .value("Direction", "Out"))
-                    .foregroundStyle(Theme.outgoing.opacity(0.22)).interpolationMethod(.monotone)
-                LineMark(x: .value("Time", s.bucketStart), y: .value("Bytes", Double(s.bytesOut)), series: .value("Direction", "Out"))
-                    .foregroundStyle(Theme.outgoing).interpolationMethod(.monotone).lineStyle(StrokeStyle(lineWidth: 1.5))
-            }
+            AreaPlot(samples, x: .value("Time", \.bucketStart), y: .value("Bytes", \.bytesIn), series: .value("Direction", \.inboundSeries))
+                .foregroundStyle(Theme.incoming.opacity(0.18)).interpolationMethod(.monotone)
+            LinePlot(samples, x: .value("Time", \.bucketStart), y: .value("Bytes", \.bytesIn), series: .value("Direction", \.inboundSeries))
+                .foregroundStyle(Theme.incoming).interpolationMethod(.monotone).lineStyle(StrokeStyle(lineWidth: 1.5))
+            AreaPlot(samples, x: .value("Time", \.bucketStart), y: .value("Bytes", \.bytesOut), series: .value("Direction", \.outboundSeries))
+                .foregroundStyle(Theme.outgoing.opacity(0.22)).interpolationMethod(.monotone)
+            LinePlot(samples, x: .value("Time", \.bucketStart), y: .value("Bytes", \.bytesOut), series: .value("Direction", \.outboundSeries))
+                .foregroundStyle(Theme.outgoing).interpolationMethod(.monotone).lineStyle(StrokeStyle(lineWidth: 1.5))
         }
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
@@ -67,6 +65,12 @@ public struct TrafficSparkline: View {
         let i = samples.reduce(0) { $0 + $1.bytesIn }, o = samples.reduce(0) { $0 + $1.bytesOut }
         return "\(Formatting.bytes(i)) received, \(Formatting.bytes(o)) sent"
     }
+}
+
+// Swift Charts needs distinct series keys to keep the two paths and their styles separate.
+private extension TrafficSample {
+    var inboundSeries: String { "In" }
+    var outboundSeries: String { "Out" }
 }
 
 #Preview("Sparkline") {
