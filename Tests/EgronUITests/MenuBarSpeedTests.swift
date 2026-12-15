@@ -24,6 +24,31 @@ import EgronCore
         #expect(m.speedHistory.isEmpty)
     }
 
+    @Test func hiddenGraphDoesNotCollectHistory() {
+        let m = AppModel.preview
+        m.secondTick(1)
+        #expect(m.speedHistory.count == 1)
+        m.settings.menuBarShowsGraph = false
+        m.secondTick(2)
+        #expect(m.speedHistory.isEmpty)
+        m.settings.menuBarShowsGraph = true
+        m.settings.showMenuBarIcon = false
+        m.secondTick(3)
+        #expect(m.speedHistory.isEmpty)
+    }
+
+    @Test func graphGroupsFromNewestAndKeepsIndependentPeaks() {
+        let history = (0..<31).map { RatePoint(received: Double($0), sent: Double(31 - $0)) }
+        #expect(MenuBarSpeedImage.steps([]).isEmpty)
+        #expect(MenuBarSpeedImage.steps(Array(history.prefix(4))) == [
+            RatePoint(received: 0, sent: 31), RatePoint(received: 3, sent: 30)
+        ])
+        let steps = MenuBarSpeedImage.steps(history)
+        #expect(steps.count == 10)
+        #expect(steps.first == RatePoint(received: 3, sent: 30))
+        #expect(steps.last == RatePoint(received: 30, sent: 3))
+    }
+
     @Test func widthDependsOnlyOnLayout() {
         let history = (0..<30).map { RatePoint(received: Double($0 * 1000), sent: Double($0)) }
         for showsRates in [true, false] {
@@ -87,13 +112,27 @@ import EgronCore
         m.interfaceCounters = { [4: InterfaceCounters.Sample(received: received, sent: sent)] }
         m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 10, bytesOut: 10))
         m.secondTick(1)
-        // The first snapshot has nothing to compare with, so the backend's reports stand in.
         #expect(m.liveInRate > 0 && m.liveInRate < 1000)
         received += 300_000; sent += 40_000
         m.secondTick(2)
         #expect(m.liveInRate > 1000)
         #expect(m.liveOutRate > 1000)
         #expect(m.liveInRate / m.liveOutRate > 7 && m.liveInRate / m.liveOutRate < 8)
+    }
+
+    @Test func missedReadDoesNotInflateTheNextRate() {
+        let m = AppModel.preview
+        m.interfaceCounters = { [4: .init(received: 100, sent: 50)] }
+        m.secondTick(1)
+        m.interfaceCounters = { nil }
+        m.secondTick(2)
+        m.interfaceCounters = { [4: .init(received: 9_000_000, sent: 500_000)] }
+        m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 10, bytesOut: 0))
+        m.secondTick(3)
+        #expect(m.liveInRate > 0 && m.liveInRate <= 40)
+        #expect(m.liveOutRate == 0)
+        m.secondTick(4)
+        #expect(m.liveInRate == 0)
     }
 
     @Test func detailsAreOnByDefaultAndSurviveEncoding() throws {

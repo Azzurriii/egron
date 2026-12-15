@@ -54,8 +54,6 @@ struct MenuBarPanel: View {
     }
 }
 
-/// The menu bar item: the details image while details are on, otherwise the Egron mark. Dimmed while protection is
-/// paused, at the same size, so nothing shifts.
 public struct MenuBarIcon: View {
     @Environment(AppModel.self) private var model: AppModel?
 

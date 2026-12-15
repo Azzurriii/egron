@@ -69,8 +69,6 @@ public final class AppModel {
     public internal(set) var liveInRate: Double = 0
     public internal(set) var liveOutRate: Double = 0
     public internal(set) var appRates: [String: Double] = [:]
-    /// The last `MenuBarSpeedImage.historyLength` seconds of whole system rates, oldest first, for the menu bar
-    /// graph. Recorded only while the menu bar shows details.
     public internal(set) var speedHistory: [RatePoint] = []
     /// Bucketed history. Not observed because it changes on every sample; read it through `trafficSeries(for:)` and
     /// `trafficReport(...)`, which refresh observers once a second.
@@ -204,8 +202,6 @@ public final class AppModel {
     /// When the Mac started (`kern.boottime`), which unlike `now - systemUptime` does not move while it sleeps.
     @ObservationIgnored var systemBoot: () -> Date = SystemBoot.time
     @ObservationIgnored var loginSession: () -> String? = LoginSession.id
-    /// The Mac's interface byte counters, which also count connections opened before Egron. Injected by the app;
-    /// without it (previews, tests) the whole-Mac rate is the sum of the backend's traffic reports.
     @ObservationIgnored public var interfaceCounters: (() -> InterfaceCounters.Snapshot?)?
     @ObservationIgnored var interfaceMeter = InterfaceRateMeter()
     @ObservationIgnored var accumulatedIn: Double = 0

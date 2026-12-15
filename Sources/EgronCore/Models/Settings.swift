@@ -3,15 +3,10 @@ import Foundation
 /// User preferences, persisted as one JSON value in the store.
 public struct AppSettings: Sendable, Codable, Hashable {
     public var showMenuBarIcon: Bool = true
-    /// The menu bar item shows live traffic details (speed, graph or both) instead of the Egron icon. On by default.
     public var showNetworkSpeed: Bool = true
-    /// With details shown: the upload and download rates. At least one of rates and graph is drawn.
     public var menuBarShowsRates: Bool = true
-    /// With details shown: the graph of the last 30 seconds.
     public var menuBarShowsGraph: Bool = true
-    /// With details shown: the filter mode symbol (Alert, Silent Allow, Silent Deny).
     public var menuBarShowsMode: Bool = true
-    /// The menu bar graph's shape; Stream by default.
     public var menuBarGraphShape: MenuBarGraphShape = .stream
     /// Keep the Dock icon even with no window open. It also shows while a window is open, or the menu bar icon is hidden.
     public var showDockIcon: Bool = false
@@ -56,7 +51,6 @@ public struct AppSettings: Sendable, Codable, Hashable {
         menuBarShowsRates = try c.decodeIfPresent(Bool.self, forKey: .menuBarShowsRates) ?? menuBarShowsRates
         menuBarShowsGraph = try c.decodeIfPresent(Bool.self, forKey: .menuBarShowsGraph) ?? menuBarShowsGraph
         menuBarShowsMode = try c.decodeIfPresent(Bool.self, forKey: .menuBarShowsMode) ?? menuBarShowsMode
-        // Details already on before graph shapes existed keep Lines, the look they had.
         menuBarGraphShape = (try? c.decodeIfPresent(MenuBarGraphShape.self, forKey: .menuBarGraphShape))
             ?? (c.contains(.showNetworkSpeed) && showNetworkSpeed ? .lines : menuBarGraphShape)
         showDockIcon = try c.decodeIfPresent(Bool.self, forKey: .showDockIcon) ?? showDockIcon
@@ -79,13 +73,9 @@ public struct AppSettings: Sendable, Codable, Hashable {
     }
 }
 
-/// How the menu bar item draws the last 30 seconds of traffic.
 public enum MenuBarGraphShape: String, Sendable, Codable, Hashable, CaseIterable, Identifiable {
-    /// Upload over download, each its own trace.
     case lines
-    /// Upload above a center line, download below it, as filled areas.
     case stream
-    /// Upload above a center line, download below it, as columns.
     case bars
 
     public var id: String { rawValue }

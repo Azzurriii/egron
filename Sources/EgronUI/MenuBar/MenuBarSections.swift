@@ -394,7 +394,6 @@ struct MenuBarMostActive: View {
 
 // MARK: - Footer
 
-/// What the menu bar item shows: the same choices as the Menu Bar section in Settings.
 struct MenuBarItemMenu: View {
     @Environment(AppModel.self) private var model
 
@@ -411,7 +410,6 @@ struct MenuBarItemMenu: View {
     }
 }
 
-/// What the menu bar item shows while details are on, in the gear menu and in Settings. Speed or graph stays on.
 struct MenuBarDetailOptions: View {
     @Environment(AppModel.self) private var model
 
