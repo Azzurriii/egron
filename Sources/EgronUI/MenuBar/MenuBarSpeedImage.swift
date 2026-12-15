@@ -41,7 +41,7 @@ enum MenuBarSpeedImage {
     private static let graphWidth: CGFloat = 56
     private static let symbolWidth: CGFloat = 16
     private static let gap: CGFloat = 4
-    private static let barCount = 15
+    private static let barCount = 10
     private static let dash: [CGFloat] = [2, 1.6]
     private static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
     private static let unitFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
@@ -170,22 +170,23 @@ enum MenuBarSpeedImage {
         centerLine(x: x, y: center, width: 1, alpha: 1, filtering: filtering)
     }
 
-    /// Upload above the center line and download below it as columns, one for every two seconds (the higher one),
+    /// Upload above the center line and download below it as columns, one for every three seconds (the highest),
     /// each direction scaled to its own peak.
     private static func drawBars(x: CGFloat, history: [RatePoint], filtering: Bool) {
         let center = height / 2
         let up = scale(history.map(\.sent), height: height / 2 - 2), down = scale(history.map(\.received), height: height / 2 - 2)
         let padded = Array(repeating: RatePoint(received: 0, sent: 0), count: max(0, historyLength - history.count)) + history.suffix(historyLength)
         let pitch = graphWidth / CGFloat(barCount)
-        let barWidth = (pitch * 0.62).rounded(.toNearestOrEven)
+        let perBar = historyLength / barCount
+        let barWidth = (pitch * 0.7).rounded()
         for bar in 0..<barCount {
-            let pair = padded[bar * 2 ..< bar * 2 + 2]
+            let slice = padded[bar * perBar ..< (bar + 1) * perBar]
             let left = x + CGFloat(bar) * pitch + (pitch - barWidth) / 2
-            let sent = up(pair.map(\.sent).max() ?? 0), received = down(pair.map(\.received).max() ?? 0)
+            let sent = up(slice.map(\.sent).max() ?? 0), received = down(slice.map(\.received).max() ?? 0)
             outgoing.setFill()
-            if sent > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center - 0.6 - sent, width: barWidth, height: sent), xRadius: 0.5, yRadius: 0.5).fill() }
+            if sent > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center - 0.6 - sent, width: barWidth, height: sent), xRadius: 1, yRadius: 1).fill() }
             incoming.setFill()
-            if received > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center + 0.6, width: barWidth, height: received), xRadius: 0.5, yRadius: 0.5).fill() }
+            if received > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center + 0.6, width: barWidth, height: received), xRadius: 1, yRadius: 1).fill() }
         }
         if !filtering { centerLine(x: x, y: center, width: 0.8, alpha: 1, filtering: false) }
     }
