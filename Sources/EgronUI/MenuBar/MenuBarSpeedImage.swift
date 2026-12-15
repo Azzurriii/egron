@@ -112,9 +112,9 @@ enum MenuBarSpeedImage {
         draw(parts.unit, font: unitFont, color: .labelColor, x: x + valueWidth + 2, top: top)
     }
 
-    /// The filter mode symbol in its color, or gray while the filter is not active.
+    /// The filter mode symbol in its color, or in the menu bar text color while the filter is not active.
     private static func drawSymbol(_ mode: OperatingMode, x: CGFloat, filtering: Bool) {
-        let color = filtering ? NSColor(mode.tint) : .secondaryLabelColor
+        let color = filtering ? NSColor(mode.tint) : .labelColor
         let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
             .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
         guard let symbol = NSImage(systemSymbolName: mode.symbolName, accessibilityDescription: nil)?.withSymbolConfiguration(config) else { return }
