@@ -7,6 +7,7 @@ import EgronCore
 @Suite("Menu bar network speed") struct MenuBarSpeedTests {
     @Test func historyIsRecordedOnlyWhileShownAndKeepsThirtySeconds() {
         let m = AppModel.preview
+        m.settings.showNetworkSpeed = false
         m.secondTick(1)
         #expect(m.speedHistory.isEmpty)
 
@@ -77,13 +78,43 @@ import EgronCore
         #expect(earlier.showNetworkSpeed)
         #expect(earlier.menuBarGraphShape == .lines)
         #expect(earlier.menuBarShowsRates && earlier.menuBarShowsGraph)
-        let unknown = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"menuBarGraphShape":"spiral"}"#.utf8))
+        let iconOnly = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"showNetworkSpeed":false}"#.utf8))
+        #expect(!iconOnly.showNetworkSpeed)
+        #expect(iconOnly.menuBarGraphShape == .stream)
+        let unknown = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"showNetworkSpeed":true,"menuBarGraphShape":"spiral"}"#.utf8))
         #expect(unknown.menuBarGraphShape == .lines)
+
     }
 
-    @Test func settingIsOffByDefaultAndSurvivesEncoding() throws {
+    @Test func iconNamesFilterStatus() {
+        #expect(MenuBarIcon.accessibilityText(status: .active, paused: false) == "Egron, Filter active")
+        #expect(MenuBarIcon.accessibilityText(status: .active, paused: true) == "Egron, Protection paused")
+        #expect(MenuBarIcon.accessibilityText(status: .monitoringOnly, paused: false) == "Egron, \(FilterStatus.monitoringOnly.text)")
+        for (paused, filtering) in [(false, true), (true, true), (false, false)] {
+            let image = MenuBarIcon.image(paused: paused, filtering: filtering)
+            #expect(image.isTemplate)
+            #expect(image.size == MenuBarIcon.image(paused: false, filtering: true).size)
+        }
+    }
+
+    @Test func wholeMacRateComesFromInterfaceCountersWhenInjected() {
+        let m = AppModel.preview
+        var received: UInt64 = 1_000_000, sent: UInt64 = 500_000
+        m.interfaceCounters = { [4: InterfaceCounters.Sample(received: received, sent: sent)] }
+        m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 10, bytesOut: 10))
+        m.secondTick(1)
+        // The first snapshot has nothing to compare with, so the backend's reports stand in.
+        #expect(m.liveInRate > 0 && m.liveInRate < 1000)
+        received += 300_000; sent += 40_000
+        m.secondTick(2)
+        #expect(m.liveInRate > 1000)
+        #expect(m.liveOutRate > 1000)
+        #expect(m.liveInRate / m.liveOutRate > 7 && m.liveInRate / m.liveOutRate < 8)
+    }
+
+    @Test func detailsAreOnByDefaultAndSurviveEncoding() throws {
         var settings = AppSettings()
-        #expect(settings.showNetworkSpeed == false)
+        #expect(settings.showNetworkSpeed == true)
 
         settings.showNetworkSpeed = true
         settings.menuBarShowsRates = false

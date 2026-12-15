@@ -3,13 +3,13 @@ import Foundation
 /// User preferences, persisted as one JSON value in the store.
 public struct AppSettings: Sendable, Codable, Hashable {
     public var showMenuBarIcon: Bool = true
-    /// The menu bar item shows live traffic details (speed, graph or both) instead of the Egron icon.
-    public var showNetworkSpeed: Bool = false
+    /// The menu bar item shows live traffic details (speed, graph or both) instead of the Egron icon. On by default.
+    public var showNetworkSpeed: Bool = true
     /// With details shown: the upload and download rates. At least one of rates and graph is drawn.
     public var menuBarShowsRates: Bool = true
     /// With details shown: the graph of the last 30 seconds.
     public var menuBarShowsGraph: Bool = true
-    /// Stream for new settings; settings saved before this option existed keep Lines, the earlier look.
+    /// Stream by default; settings saved with details on before this option existed keep Lines, the earlier look.
     public var menuBarGraphShape: MenuBarGraphShape = .stream
     /// Keep the Dock icon even with no window open. It also shows while a window is open, or the menu bar icon is hidden.
     public var showDockIcon: Bool = false
@@ -53,7 +53,9 @@ public struct AppSettings: Sendable, Codable, Hashable {
         showNetworkSpeed = try c.decodeIfPresent(Bool.self, forKey: .showNetworkSpeed) ?? showNetworkSpeed
         menuBarShowsRates = try c.decodeIfPresent(Bool.self, forKey: .menuBarShowsRates) ?? menuBarShowsRates
         menuBarShowsGraph = try c.decodeIfPresent(Bool.self, forKey: .menuBarShowsGraph) ?? menuBarShowsGraph
-        menuBarGraphShape = (try? c.decodeIfPresent(MenuBarGraphShape.self, forKey: .menuBarGraphShape)) ?? .lines
+        // Details already on before graph shapes existed keep Lines, the look they had.
+        menuBarGraphShape = (try? c.decodeIfPresent(MenuBarGraphShape.self, forKey: .menuBarGraphShape))
+            ?? (c.contains(.showNetworkSpeed) && showNetworkSpeed ? .lines : menuBarGraphShape)
         showDockIcon = try c.decodeIfPresent(Bool.self, forKey: .showDockIcon) ?? showDockIcon
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? launchAtLogin
         showAlerts = try c.decodeIfPresent(Bool.self, forKey: .showAlerts) ?? showAlerts

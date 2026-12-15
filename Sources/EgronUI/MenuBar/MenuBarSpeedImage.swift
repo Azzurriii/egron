@@ -9,8 +9,8 @@ public struct RatePoint: Sendable, Hashable {
 }
 
 /// The menu bar item while details are on: the upload and download rates, the graph of the last 30 seconds in the
-/// chosen shape, or both. While the filter is not active the graph's center line is dashed; while protection is
-/// paused the whole item is dimmed.
+/// chosen shape, or both. While the filter is not active the graph's center line and the rates' color keys are
+/// dashed; while protection is paused the whole item is dimmed.
 ///
 /// `MenuBarExtra` keeps a single image of its label, so the whole item is one image. Its drawing handler runs when
 /// the menu bar draws it, so system colors resolve against the menu bar's own appearance. Every column has a fixed
@@ -61,8 +61,8 @@ enum MenuBarSpeedImage {
             if paused { ctx.setAlpha(0.4) }
             ctx.beginTransparencyLayer(auxiliaryInfo: nil)
             if layout.rates {
-                drawRate(top: 0, rate: sent, color: outgoing)
-                drawRate(top: rowHeight, rate: received, color: incoming)
+                drawRate(top: 0, rate: sent, color: outgoing, filtering: filtering)
+                drawRate(top: rowHeight, rate: received, color: incoming, filtering: filtering)
             }
             if let shape = layout.graph {
                 let x = size.width - graphWidth
@@ -88,9 +88,15 @@ enum MenuBarSpeedImage {
 
     // MARK: Rates
 
-    private static func drawRate(top: CGFloat, rate: Double, color: NSColor) {
+    /// One row: the color key, then the rate. The key is dashed while the filter is not active, so the status shows
+    /// even with no graph.
+    private static func drawRate(top: CGFloat, rate: Double, color: NSColor, filtering: Bool) {
         color.setFill()
-        NSBezierPath(roundedRect: NSRect(x: 0, y: top + 2, width: keyWidth, height: rowHeight - 4), xRadius: 1, yRadius: 1).fill()
+        if filtering {
+            NSBezierPath(roundedRect: NSRect(x: 0, y: top + 2, width: keyWidth, height: rowHeight - 4), xRadius: 1, yRadius: 1).fill()
+        } else {
+            for piece in 0..<3 { NSRect(x: 0, y: top + 2 + CGFloat(piece) * 2.5, width: keyWidth, height: 1.5).fill() }
+        }
         let parts = Formatting.rateParts(rate)
         let valueX = keyWidth + 3
         draw(parts.value, font: valueFont, color: .labelColor, x: valueX + valueWidth - width(parts.value, font: valueFont), top: top)
