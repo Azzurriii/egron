@@ -3,8 +3,11 @@ import Foundation
 /// User preferences, persisted as one JSON value in the store.
 public struct AppSettings: Sendable, Codable, Hashable {
     public var showMenuBarIcon: Bool = true
-    /// Show live download and upload rates next to the menu bar icon.
-    public var showNetworkSpeed: Bool = false
+    public var showNetworkSpeed: Bool = true
+    public var menuBarShowsRates: Bool = true
+    public var menuBarShowsGraph: Bool = true
+    public var menuBarShowsMode: Bool = true
+    public var menuBarGraphShape: MenuBarGraphShape = .stream
     /// Keep the Dock icon even with no window open. It also shows while a window is open, or the menu bar icon is hidden.
     public var showDockIcon: Bool = false
     public var launchAtLogin: Bool = false
@@ -33,7 +36,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case showMenuBarIcon, showNetworkSpeed, showDockIcon, launchAtLogin, showAlerts, playAlertSound, historyRetentionDays
+        case showMenuBarIcon, showNetworkSpeed, menuBarShowsRates, menuBarShowsGraph, menuBarShowsMode, menuBarGraphShape, showDockIcon, launchAtLogin, showAlerts, playAlertSound, historyRetentionDays
         case switchProfilesAutomatically, showLocations, defaultAlertScope, defaultAlertRemember, resolveHostNames
         case allowIncomingFromLocalNetwork, updateCityDatabaseMonthly, homeLocationSource, pinnedHomeLocation
         case askBeforeQuitting, encryptedDNS
@@ -45,6 +48,11 @@ public struct AppSettings: Sendable, Codable, Hashable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         showMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? showMenuBarIcon
         showNetworkSpeed = try c.decodeIfPresent(Bool.self, forKey: .showNetworkSpeed) ?? showNetworkSpeed
+        menuBarShowsRates = try c.decodeIfPresent(Bool.self, forKey: .menuBarShowsRates) ?? menuBarShowsRates
+        menuBarShowsGraph = try c.decodeIfPresent(Bool.self, forKey: .menuBarShowsGraph) ?? menuBarShowsGraph
+        menuBarShowsMode = try c.decodeIfPresent(Bool.self, forKey: .menuBarShowsMode) ?? menuBarShowsMode
+        menuBarGraphShape = (try? c.decodeIfPresent(MenuBarGraphShape.self, forKey: .menuBarGraphShape))
+            ?? (c.contains(.showNetworkSpeed) && showNetworkSpeed ? .lines : menuBarGraphShape)
         showDockIcon = try c.decodeIfPresent(Bool.self, forKey: .showDockIcon) ?? showDockIcon
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? launchAtLogin
         showAlerts = try c.decodeIfPresent(Bool.self, forKey: .showAlerts) ?? showAlerts
@@ -62,5 +70,16 @@ public struct AppSettings: Sendable, Codable, Hashable {
         pinnedHomeLocation = try c.decodeIfPresent(GeoPoint.self, forKey: .pinnedHomeLocation)
         askBeforeQuitting = try c.decodeIfPresent(Bool.self, forKey: .askBeforeQuitting) ?? askBeforeQuitting
         encryptedDNS = (try? c.decodeIfPresent(EncryptedDNSSettings.self, forKey: .encryptedDNS)) ?? encryptedDNS
+    }
+}
+
+public enum MenuBarGraphShape: String, Sendable, Codable, Hashable, CaseIterable, Identifiable {
+    case lines
+    case stream
+    case bars
+
+    public var id: String { rawValue }
+    public var title: String {
+        switch self { case .lines: "Lines"; case .stream: "Stream"; case .bars: "Bars" }
     }
 }

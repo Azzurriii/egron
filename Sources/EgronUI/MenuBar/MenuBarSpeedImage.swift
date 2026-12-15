@@ -8,84 +8,210 @@ public struct RatePoint: Sendable, Hashable {
     public var sent: Double
 }
 
-/// The menu bar item while network speed is on: upload over download, each a trace of the last 30 seconds and the
-/// current rate, then the filter mode symbol in its color.
-///
-/// `MenuBarExtra` keeps a single image of its label, so the whole item is one image. Its drawing handler runs when
-/// the menu bar draws it, so system colors resolve against the menu bar's own appearance. Every column has a fixed
-/// width, so the item never changes size as the numbers change.
 enum MenuBarSpeedImage {
-    static let historyLength = 30
+    struct Layout: Hashable {
+        var rates: Bool
+        var graph: MenuBarGraphShape?
+        var mode: Bool
+
+        init(rates: Bool, graph: MenuBarGraphShape?, mode: Bool = false) {
+            self.rates = rates || graph == nil
+            self.graph = graph
+            self.mode = mode
+        }
+
+        init(_ settings: AppSettings) {
+            self.init(rates: settings.menuBarShowsRates, graph: settings.menuBarShowsGraph ? settings.menuBarGraphShape : nil,
+                      mode: settings.menuBarShowsMode)
+        }
+    }
+
+    private static let stepCount = 10
+    private static let secondsPerStep = 3
+    static let historyLength = stepCount * secondsPerStep
 
     private static let height: CGFloat = 22
     private static let rowHeight: CGFloat = 11
-    private static let traceWidth: CGFloat = 16
-    private static let traceHeight: CGFloat = 7
+    private static let graphWidth: CGFloat = 56
     private static let symbolWidth: CGFloat = 16
-    private static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
-    private static let unitFont = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .regular)
+    private static let gap: CGFloat = 4
+    private static let halfHeight = height / 2 - 2
+    private static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
+    private static let unitFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
     private static let valueWidth = widest(["999", "99.9"], font: valueFont)
     private static let unitWidth = widest(["B/s", "KB/s", "MB/s", "GB/s", "TB/s", "PB/s"], font: unitFont)
+    private static var ratesWidth: CGFloat { valueWidth + 2 + unitWidth }
 
-    private static var size: NSSize {
-        NSSize(width: traceWidth + 3 + valueWidth + 2 + unitWidth + 4 + symbolWidth, height: height)
+    private static func columns(_ layout: Layout) -> (graph: CGFloat?, rates: CGFloat?, mode: CGFloat?, width: CGFloat) {
+        var x: CGFloat = 0
+        func place(_ shown: Bool, _ width: CGFloat) -> CGFloat? {
+            guard shown else { return nil }
+            if x > 0 { x += gap }
+            defer { x += width }
+            return x
+        }
+        let graph = place(layout.graph != nil, graphWidth)
+        let rates = place(layout.rates, ratesWidth)
+        let mode = place(layout.mode, symbolWidth)
+        return (graph, rates, mode, x)
     }
 
-    static func image(history: [RatePoint], received: Double, sent: Double, mode: OperatingMode, paused: Bool) -> NSImage {
-        let image = NSImage(size: size, flipped: true) { _ in
+    static func width(_ layout: Layout) -> CGFloat { columns(layout).width }
+
+    static func image(history: [RatePoint], received: Double, sent: Double, layout: Layout, mode: OperatingMode,
+                      status: FilterStatus, paused: Bool) -> NSImage {
+        let columns = columns(layout)
+        let filtering = status.isFiltering
+        let image = NSImage(size: NSSize(width: columns.width, height: height), flipped: true) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            if paused { ctx.setAlpha(0.4) }
-            ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-            drawRow(top: 0, rate: sent, trace: history.map(\.sent), color: NSColor(Theme.outgoing))
-            drawRow(top: rowHeight, rate: received, trace: history.map(\.received), color: NSColor(Theme.incoming))
-            drawSymbol(mode)
-            ctx.endTransparencyLayer()
+            if paused {
+                ctx.setAlpha(0.4)
+                ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+            }
+            if let x = columns.graph, let shape = layout.graph {
+                let steps = steps(history)
+                switch shape {
+                case .lines: drawLines(x: x, steps: steps, filtering: filtering)
+                case .stream: drawStream(x: x, steps: steps, filtering: filtering)
+                case .bars: drawBars(x: x, steps: steps, filtering: filtering)
+                }
+            }
+            if let x = columns.rates {
+                drawRate(x: x, top: 0, rate: sent)
+                drawRate(x: x, top: rowHeight, rate: received)
+            }
+            if let x = columns.mode { drawSymbol(mode, x: x, filtering: filtering) }
+            if paused { ctx.endTransparencyLayer() }
             return true
         }
-        image.accessibilityDescription = accessibilityText(received: received, sent: sent, mode: mode, paused: paused)
+        image.accessibilityDescription = accessibilityText(received: received, sent: sent, mode: layout.mode ? mode : nil,
+                                                           status: status, paused: paused)
         return image
     }
 
-    static func accessibilityText(received: Double, sent: Double, mode: OperatingMode, paused: Bool) -> String {
-        "Egron, \(mode.title)\(paused ? ", protection paused" : ""), upload \(Formatting.rate(sent)), download \(Formatting.rate(received))"
+    static func accessibilityText(received: Double, sent: Double, mode: OperatingMode?, status: FilterStatus, paused: Bool) -> String {
+        let parts = ["Egron", mode?.title, paused ? "Protection paused" : status.text,
+                     "upload \(Formatting.rate(sent))", "download \(Formatting.rate(received))"]
+        return parts.compactMap { $0 }.joined(separator: ", ")
     }
 
-    /// The image's width, which no rate or mode changes.
-    static var width: CGFloat { size.width }
+    private static var outgoing: NSColor { NSColor(Theme.outgoing) }
+    private static var incoming: NSColor { NSColor(Theme.incoming) }
 
-    private static func drawRow(top: CGFloat, rate: Double, trace: [Double], color: NSColor) {
-        let baseline = top + (rowHeight + traceHeight) / 2
-        let peak = max(1, trace.max() ?? 0)
-        let path = NSBezierPath()
-        let points = trace.isEmpty ? [0] : trace
-        for (i, value) in points.enumerated() {
-            let slot = CGFloat(historyLength - points.count + i)
-            let point = NSPoint(x: traceWidth * slot / CGFloat(historyLength - 1), y: baseline - traceHeight * CGFloat(max(0, value) / peak))
-            if i == 0 { path.move(to: point) } else { path.line(to: point) }
+    private static func drawRate(x: CGFloat, top: CGFloat, rate: Double) {
+        let parts = Formatting.rateParts(rate)
+        draw(parts.value, font: valueFont, x: x + valueWidth - width(parts.value, font: valueFont), top: top)
+        draw(parts.unit, font: unitFont, x: x + valueWidth + 2, top: top)
+    }
+
+    private static func drawSymbol(_ mode: OperatingMode, x: CGFloat, filtering: Bool) {
+        let color = filtering ? NSColor(mode.tint) : .labelColor
+        let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+        guard let symbol = NSImage(systemSymbolName: mode.symbolName, accessibilityDescription: nil)?.withSymbolConfiguration(config) else { return }
+        symbol.draw(in: NSRect(x: x + (symbolWidth - symbol.size.width) / 2, y: (height - symbol.size.height) / 2,
+                               width: symbol.size.width, height: symbol.size.height))
+    }
+
+    private static func drawLines(x: CGFloat, steps: [RatePoint], filtering: Bool) {
+        for (top, values, color) in [(CGFloat(0), steps.map(\.sent), outgoing), (rowHeight, steps.map(\.received), incoming)] {
+            let baseline = top + rowHeight - 0.75
+            if !filtering { line(x: x, y: baseline, width: 0.6, alpha: 0.6, dashed: true) }
+            drawArea(values, x: x, base: baseline, sign: -1, height: 9, color: color, fill: 0.22, lineWidth: 1.2)
         }
-        if points.count == 1 { path.line(to: NSPoint(x: traceWidth, y: baseline)) }
-        path.lineWidth = 1.2
+    }
+
+    private static func drawStream(x: CGFloat, steps: [RatePoint], filtering: Bool) {
+        let center = height / 2
+        drawArea(steps.map(\.sent), x: x, base: center, sign: -1, height: halfHeight, color: outgoing, fill: 0.28, lineWidth: 1)
+        drawArea(steps.map(\.received), x: x, base: center, sign: 1, height: halfHeight, color: incoming, fill: 0.28, lineWidth: 1)
+        line(x: x, y: center, width: 1, alpha: 1, dashed: !filtering)
+    }
+
+    private static func drawBars(x: CGFloat, steps: [RatePoint], filtering: Bool) {
+        let center = height / 2
+        let up = scale(steps.map(\.sent), height: halfHeight), down = scale(steps.map(\.received), height: halfHeight)
+        let pitch = graphWidth / CGFloat(stepCount)
+        let barWidth = (pitch * 0.7).rounded()
+        let outgoing = outgoing, incoming = incoming
+        for (i, step) in steps.enumerated() {
+            let left = x + CGFloat(slot(i, count: steps.count)) * pitch + (pitch - barWidth) / 2
+            let sent = up(step.sent), received = down(step.received)
+            outgoing.setFill()
+            if sent > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center - 0.6 - sent, width: barWidth, height: sent), xRadius: 1, yRadius: 1).fill() }
+            incoming.setFill()
+            if received > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center + 0.6, width: barWidth, height: received), xRadius: 1, yRadius: 1).fill() }
+        }
+        if !filtering { line(x: x, y: center, width: 0.8, alpha: 1, dashed: true) }
+    }
+
+    private static func drawArea(_ values: [Double], x: CGFloat, base: CGFloat, sign: CGFloat, height: CGFloat,
+                                 color: NSColor, fill: CGFloat, lineWidth: CGFloat) {
+        guard !values.isEmpty else { return }
+        let scale = scale(values, height: height)
+        let points = values.enumerated().map { i, v in NSPoint(x: slotX(x, i, count: values.count), y: base + sign * scale(v)) }
+        let edge = NSBezierPath()
+        edge.move(to: points[0])
+        points.dropFirst().forEach { edge.line(to: $0) }
+        let area = NSBezierPath()
+        area.append(edge)
+        area.line(to: NSPoint(x: points[points.count - 1].x, y: base))
+        area.line(to: NSPoint(x: points[0].x, y: base))
+        area.close()
+        color.withAlphaComponent(fill).setFill()
+        area.fill()
+        stroke(edge, color: color, width: lineWidth)
+    }
+
+    private static let quietPeak: Double = 10_240
+
+    private static func scale(_ values: [Double], height: CGFloat) -> (Double) -> CGFloat {
+        let peak = max(quietPeak, values.max() ?? 0)
+        return { height * CGFloat((max(0, $0) / peak).squareRoot()) }
+    }
+
+    static func steps(_ history: [RatePoint]) -> [RatePoint] {
+        var steps: [RatePoint] = []
+        steps.reserveCapacity(stepCount)
+        var end = history.count
+        while end > 0, steps.count < stepCount {
+            let start = max(0, end - secondsPerStep)
+            var peak = history[start]
+            for point in history[(start + 1)..<end] {
+                peak.received = max(peak.received, point.received)
+                peak.sent = max(peak.sent, point.sent)
+            }
+            steps.append(peak)
+            end = start
+        }
+        steps.reverse()
+        return steps
+    }
+
+    private static func slot(_ i: Int, count: Int) -> Int { stepCount - count + i }
+
+    private static func slotX(_ x: CGFloat, _ i: Int, count: Int) -> CGFloat {
+        x + graphWidth * CGFloat(slot(i, count: count)) / CGFloat(stepCount - 1)
+    }
+
+    private static func line(x: CGFloat, y: CGFloat, width: CGFloat, alpha: CGFloat, dashed: Bool) {
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: x, y: y))
+        path.line(to: NSPoint(x: x + graphWidth, y: y))
+        if dashed { path.setLineDash([2, 1.6], count: 2, phase: 0) }
+        stroke(path, color: NSColor.labelColor.withAlphaComponent(alpha), width: width)
+    }
+
+    private static func stroke(_ path: NSBezierPath, color: NSColor, width: CGFloat) {
+        path.lineWidth = width
         path.lineJoinStyle = .round
         color.setStroke()
         path.stroke()
-
-        let parts = Formatting.rateParts(rate)
-        let valueX = traceWidth + 3
-        draw(parts.value, font: valueFont, color: .labelColor, x: valueX + valueWidth - width(parts.value, font: valueFont), top: top)
-        draw(parts.unit, font: unitFont, color: .secondaryLabelColor, x: valueX + valueWidth + 2, top: top)
     }
 
-    private static func drawSymbol(_ mode: OperatingMode) {
-        let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [NSColor(mode.tint)]))
-        guard let symbol = NSImage(systemSymbolName: mode.symbolName, accessibilityDescription: nil)?.withSymbolConfiguration(config) else { return }
-        let x = size.width - symbolWidth + (symbolWidth - symbol.size.width) / 2
-        symbol.draw(in: NSRect(x: x, y: (height - symbol.size.height) / 2, width: symbol.size.width, height: symbol.size.height))
-    }
-
-    private static func draw(_ text: String, font: NSFont, color: NSColor, x: CGFloat, top: CGFloat) {
+    private static func draw(_ text: String, font: NSFont, x: CGFloat, top: CGFloat) {
         let y = top + (rowHeight - (font.ascender - font.descender)) / 2
-        (text as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: [.font: font, .foregroundColor: color])
+        (text as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: [.font: font, .foregroundColor: NSColor.labelColor])
     }
 
     private static func width(_ text: String, font: NSFont) -> CGFloat {

@@ -471,14 +471,20 @@ extension AppModel {
         let now = Date()
         let dt = max(0.25, now.timeIntervalSince(lastTick))
         lastTick = now
-        let inRate = accumulatedIn / dt, outRate = accumulatedOut / dt
+        let moved = interfaceMeter.bytesSinceLast(interfaceCounters?())
+        let inRate = (moved.map { Double($0.received) } ?? accumulatedIn) / dt
+        let outRate = (moved.map { Double($0.sent) } ?? accumulatedOut) / dt
         let rates = accumulatedByApp.mapValues { $0 / dt }
         if liveInRate != inRate { liveInRate = inRate }
         if liveOutRate != outRate { liveOutRate = outRate }
         if appRates != rates { appRates = rates }
-        if settings.showNetworkSpeed {
-            speedHistory.append(RatePoint(received: inRate, sent: outRate))
-            if speedHistory.count > MenuBarSpeedImage.historyLength { speedHistory.removeFirst() }
+        if settings.showMenuBarIcon && settings.showNetworkSpeed && settings.menuBarShowsGraph {
+            let point = RatePoint(received: inRate, sent: outRate)
+            let full = speedHistory.count == MenuBarSpeedImage.historyLength
+            if !full || !speedHistory.allSatisfy({ $0 == point }) {
+                if full { speedHistory.removeFirst() }
+                speedHistory.append(point)
+            }
         } else if !speedHistory.isEmpty {
             speedHistory = []
         }

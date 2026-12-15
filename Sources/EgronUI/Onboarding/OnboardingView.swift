@@ -127,6 +127,7 @@ struct OnboardingView: View {
             card {
                 row("1.circle", "Turn on the extension", "In System Settings, under Login Items & Extensions")
                 row("2.circle", "Allow filtering", "Choose Allow when macOS asks")
+                row("arrow.clockwise.circle", "Apps already online", "Filtered once they reconnect")
                 LabeledContent("Status") {
                     HStack(spacing: Theme.Spacing.s) {
                         LiveDot(isLive: model.status.isLive, color: model.status.isFiltering ? Theme.allowed : Theme.attention)

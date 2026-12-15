@@ -38,7 +38,7 @@ The firewall is free, with no limits and no trial. Egron Pro is a one-time purch
 - **Known Trackers**: block analytics and ad servers, and see which apps contact them.
 - **Encrypted DNS**: send lookups to Quad9, Cloudflare, Google, NextDNS or your own server over HTTPS, TLS or QUIC.
 - **Map and Traffic**: where your data goes, by country or city, with 12 months of history per app.
-- **Menu bar**: live traffic, recent blocks, and quick mode and pause controls.
+- **Menu bar**: live traffic, recent blocks, and quick mode and pause controls. The menu bar item shows live speed, a graph (Lines, Stream or Bars) and the mode, or just the Egron icon. The speed counts the whole Mac, including connections opened before Egron.
 
 ## Install
 

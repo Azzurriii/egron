@@ -54,7 +54,6 @@ struct MenuBarPanel: View {
     }
 }
 
-/// The Egron mark in the menu bar, dimmed while protection is paused. Same size either way, so nothing shifts.
 public struct MenuBarIcon: View {
     @Environment(AppModel.self) private var model: AppModel?
 
@@ -65,10 +64,10 @@ public struct MenuBarIcon: View {
     public var body: some View {
         if let model, model.settings.showNetworkSpeed {
             let paused = isPaused
-            Image(nsImage: MenuBarSpeedImage.image(history: model.speedHistory, received: model.liveInRate,
-                                                   sent: model.liveOutRate, mode: model.mode, paused: paused))
-                .accessibilityLabel(MenuBarSpeedImage.accessibilityText(received: model.liveInRate, sent: model.liveOutRate,
-                                                                        mode: model.mode, paused: paused))
+            let image = MenuBarSpeedImage.image(history: model.speedHistory, received: model.liveInRate, sent: model.liveOutRate,
+                                                layout: MenuBarSpeedImage.Layout(model.settings), mode: model.mode,
+                                                status: model.status, paused: paused)
+            Image(nsImage: image).accessibilityLabel(image.accessibilityDescription ?? "Egron")
         } else {
             Image(nsImage: Self.image(paused: isPaused))
                 .accessibilityLabel(isPaused ? "Egron, protection paused" : "Egron")
