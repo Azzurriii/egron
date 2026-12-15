@@ -13,7 +13,7 @@ import Foundation
 /// * Safari's own cryptex (`Cryptexes/App`),
 /// * WebKit's networking process, which carries the traffic of Safari and of every app that shows web content,
 /// * `nsurlsessiond`, which runs background downloads and uploads for any app (otherwise an app denied everything could
-///   still send data through a background `URLSession`),
+///   still send data through a background `URLSession`); it counts only for connections to `domains` (`matches`),
 /// * developer tools and Simulator runtimes (`/Library/Developer`).
 /// Those still follow the operating mode like any other software.
 public enum AppleServices {
@@ -31,14 +31,27 @@ public enum AppleServices {
     static let excludedExecutables: Set<String> = ["sshd", "sshd-session", "sshd-auth", "sftp-server", "ssh-keysign", "httpd",
                                                    "httpd-wrapper", "apachectl", "sendmail", "postfix", "ftp-proxy", "tftpd",
                                                    "slapd", "qlmanage", "nsurlsessiond"]
+    /// Runs background `URLSession` transfers, its own (software update, iCloud) and those of any app.
+    public static let sessionDaemonPath = "/usr/libexec/nsurlsessiond"
 
     /// The domains "Only Apple domains" allows (`ServerMatcher.appleDomains`), each with its subdomains.
     public static let domains = ["apple", "apple.com", "apple-cloudkit.com", "apple-mapkit.com", "cdn-apple.com", "mzstatic.com",
-                                 "apple.news", "icloud.com", "icloud-content.com"]
+                                 "apple.news", "icloud.com", "icloud-content.com", "aaplimg.com"]
 
     /// `host` is one of `domains` or a subdomain of one.
     public static func isAppleDomain(_ host: String) -> Bool {
         domains.contains { DomainName.matches(host: host, domain: $0) }
+    }
+
+    /// Whether `AppMatcher.appleServices` matches a connection: one of the services, or `nsurlsessiond` reaching `domains`.
+    public static func matches(_ app: AppIdentity, host: String?) -> Bool {
+        if isSessionDaemon(app) { return host.map(isAppleDomain) ?? false }
+        return contains(app)
+    }
+
+    /// Apple's own `nsurlsessiond`.
+    public static func isSessionDaemon(_ app: AppIdentity) -> Bool {
+        app.signing.kind == .appleSystem && app.path == sessionDaemonPath
     }
 
     public static func contains(_ app: AppIdentity) -> Bool {

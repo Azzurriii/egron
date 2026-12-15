@@ -19,6 +19,15 @@ struct TidyUpSheet: View {
         suggestions.compactMap { checked.contains($0.ruleID) ? rule($0) : nil }
     }
 
+    /// Checked rules for a program that changed since the rule was made.
+    private var checkedChangedIDs: [UUID] {
+        suggestions.filter { $0.kind == .programChanged && checked.contains($0.ruleID) }.map(\.ruleID)
+    }
+
+    private func update(_ ids: [UUID]) {
+        for id in ids { model.repinRuleToProgramOnDisk(id) }
+    }
+
     var body: some View {
         let all = suggestions
         VStack(spacing: 0) {
@@ -44,7 +53,13 @@ struct TidyUpSheet: View {
                                     if let r = rule(item) { row(r, kind: kind) }
                                 }
                             } header: {
-                                Text(sectionTitle(kind, count: items.count))
+                                HStack {
+                                    Text(sectionTitle(kind, count: items.count))
+                                    Spacer()
+                                    if kind == .programChanged, items.count > 1 {
+                                        Button("Update All") { update(items.map(\.ruleID)) }.controlSize(.small)
+                                    }
+                                }
                             }
                         }
                     }
@@ -61,6 +76,8 @@ struct TidyUpSheet: View {
                 .disabled(all.isEmpty)
                 Text(checked.isEmpty ? "" : "\(checked.count) selected").foregroundStyle(.secondary).tabularNumbers()
                 Spacer()
+                Button("Update Selected") { update(checkedChangedIDs) }
+                    .disabled(checkedChangedIDs.isEmpty)
                 Button("Turn Off Selected") {
                     for r in checkedRules where r.isEnabled { model.setRuleEnabled(r.id, false) }
                 }

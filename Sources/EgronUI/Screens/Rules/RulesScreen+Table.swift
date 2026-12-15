@@ -83,29 +83,7 @@ extension RulesScreen {
             .customizationID("lifetime")
             .defaultVisibility(.hidden)
 
-            TableColumn("Group", value: \.groupName) { row in
-                HStack(spacing: 5) {
-                    Circle().fill(Theme.color(for: row.groupColor)).frame(width: 8, height: 8).accessibilityHidden(true)
-                    Text(row.groupName).lineLimit(1)
-                }
-                .foregroundStyle(.secondary).opacity(row.isInert ? 0.5 : 1)
-            }
-            .width(min: 80, ideal: 110)
-            .customizationID("group")
-
-            TableColumn("Last Match", value: \.lastMatchedSort) { row in
-                RuleStatCell(stats: row.stats, showDate: true)
-                    .opacity(row.isInert ? 0.5 : 1)
-            }
-            .width(min: 60, ideal: 72)
-            .customizationID("lastMatch")
-
-            TableColumn("Matches", value: \.matchCount) { row in
-                RuleStatCell(stats: row.stats, showDate: false)
-                    .frame(maxWidth: .infinity, alignment: .trailing).opacity(row.isInert ? 0.5 : 1)
-            }
-            .width(min: 56, ideal: 76)
-            .customizationID("matches")
+            trailingColumns
         } rows: {
             ForEach(rows) { row in
                 TableRow(row).draggable(RuleDrag.payload(row.id))
@@ -128,6 +106,42 @@ extension RulesScreen {
         .overlay {
             if rows.isEmpty { emptyState(allCount: allCount) }
         }
+    }
+
+    /// The last columns, apart because a column builder takes at most 10.
+    @TableColumnBuilder<RuleRow, KeyPathComparator<RuleRow>>
+    var trailingColumns: some TableColumnContent<RuleRow, KeyPathComparator<RuleRow>> {
+        TableColumn("Group", value: \.groupName) { row in
+            HStack(spacing: 5) {
+                Circle().fill(Theme.color(for: row.groupColor)).frame(width: 8, height: 8).accessibilityHidden(true)
+                Text(row.groupName).lineLimit(1)
+            }
+            .foregroundStyle(.secondary).opacity(row.isInert ? 0.5 : 1)
+        }
+        .width(min: 80, ideal: 110)
+        .customizationID("group")
+
+        TableColumn("Last Match", value: \.lastMatchedSort) { row in
+            RuleStatCell(stats: row.stats, showDate: true)
+                .opacity(row.isInert ? 0.5 : 1)
+        }
+        .width(min: 60, ideal: 72)
+        .customizationID("lastMatch")
+
+        TableColumn("Matches", value: \.matchCount) { row in
+            RuleStatCell(stats: row.stats, showDate: false)
+                .frame(maxWidth: .infinity, alignment: .trailing).opacity(row.isInert ? 0.5 : 1)
+        }
+        .width(min: 56, ideal: 76)
+        .customizationID("matches")
+
+        TableColumn("Created", value: \.rule.createdAt) { row in
+            Text(row.rule.createdAt, format: .dateTime.day().month(.abbreviated).year()).tabularNumbers().foregroundStyle(.secondary).lineLimit(1)
+                .opacity(row.isInert ? 0.5 : 1)
+        }
+        .width(min: 70, ideal: 96)
+        .customizationID("created")
+        .defaultVisibility(.hidden)
     }
 
     @ViewBuilder

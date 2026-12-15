@@ -20,6 +20,7 @@ import Testing
         "/System/Library/PrivateFrameworks/IDS.framework/identityservicesd.app/Contents/MacOS/identityservicesd",
         "/Library/Apple/System/Library/PrivateFrameworks/RemotePairing.framework/Versions/A/XPCServices/remotepairingd.xpc/Contents/MacOS/remotepairingd",
         "/System/Volumes/Preboot/Cryptexes/OS/System/Library/PrivateFrameworks/SafariPlatformSupport.framework/Versions/A/XPCServices/com.apple.SafariPlatformSupport.Helper.xpc/Contents/MacOS/com.apple.SafariPlatformSupport.Helper",
+        "/System/Library/AssetsV2/com_apple_MobileAsset_MobileSoftwareUpdate_MacUpdateBrain/a9a59d6bb81b285fdb068b24387245fbeecdffe4.asset/AssetData/com.apple.MobileSoftwareUpdate.UpdateBrainService.xpc/Contents/MacOS/com.apple.MobileSoftwareUpdate.UpdateBrainService",
     ])
     func verifiedSystemServicesAreIncluded(path: String) {
         #expect(AppleServices.contains(Self.apple(path)))
@@ -64,8 +65,22 @@ import Testing
 
     @Test func anythingNotSignedByAppleIsExcludedEvenAtASystemPath() {
         for signing in [CodeSigning.adHoc, CodeSigning(kind: .unsigned), .developer("Someone", team: "TEAM1")] {
-            #expect(!AppleServices.contains(Self.apple("/usr/libexec/nsurlsessiond", signing)))
+            #expect(!AppleServices.contains(Self.apple("/usr/libexec/trustd", signing)))
+            #expect(!AppleServices.matches(Self.apple("/usr/libexec/nsurlsessiond", signing), host: "apple.com"))
         }
+    }
+
+    @Test func nsurlsessiondCountsOnlyForAppleDomains() {
+        let daemon = Self.apple("/usr/libexec/nsurlsessiond")
+        for host in ["updates.cdn-apple.com", "gateway.icloud.com", "configuration.apple.com", "is1-ssl.mzstatic.com.aaplimg.com"] {
+            #expect(AppleServices.matches(daemon, host: host))
+        }
+        for host in ["us-ore-00001.s3.dualstack.us-west-2.amazonaws.com", "example.com"] {
+            #expect(!AppleServices.matches(daemon, host: host))
+        }
+        #expect(!AppleServices.matches(daemon, host: nil))
+        let simulator = Self.apple("/Library/Developer/CoreSimulator/Volumes/iOS/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS.simruntime/Contents/Resources/RuntimeRoot/usr/libexec/nsurlsessiond")
+        #expect(!AppleServices.matches(simulator, host: "apple.com"))
     }
 
     // MARK: - Engine
@@ -83,6 +98,13 @@ import Testing
         let v = engine().evaluate(F.req(Self.apsd, host: "courier.push.apple.com", ip: "17.0.0.1"))
         #expect(v.action == .allow && v.source == .rule(AppleServices.ruleID))
         #expect(v.reason == "Allow Apple services → any server")
+    }
+
+    @Test func nsurlsessiondIsAllowedToAppleDomainsOnly() {
+        let daemon = Self.apple("/usr/libexec/nsurlsessiond")
+        #expect(engine().evaluate(F.req(daemon, host: "updates.cdn-apple.com")).source == .rule(AppleServices.ruleID))
+        #expect(engine().evaluate(F.req(daemon, host: "bucket.s3.amazonaws.com")).source == .modeDefault(.alert))
+        #expect(engine().evaluate(F.req(daemon, host: nil, ip: "17.253.144.10")).source == .modeDefault(.alert))
     }
 
     @Test func excludedProcessesStillFollowTheMode() {
@@ -143,7 +165,7 @@ import Testing
 
     static var appleDomainsOnly: Rule { var r = rule; r.condition.server = .appleDomains; return r }
 
-    @Test(arguments: ["apple.com", "icloud.com", "apple", "mzstatic.com", "icloud-content.com"])
+    @Test(arguments: ["apple.com", "icloud.com", "apple", "mzstatic.com", "icloud-content.com", "aaplimg.com"])
     func aListedDomainIsAllowed(host: String) {
         let v = engine().evaluate(F.req(Self.apsd, host: host))
         #expect(v.action == .allow) // the broad rule

@@ -16,7 +16,7 @@ public enum AppMatcher: Sendable, Hashable, Codable {
     case any
     case app(AppRef)
     case group(UUID)
-    /// macOS background services (`AppleServices.contains`).
+    /// macOS background services (`AppleServices.matches`).
     case appleServices
 
     enum CodingKeys: String, CodingKey { case kind, app, group }

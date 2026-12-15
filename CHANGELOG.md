@@ -4,8 +4,14 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+### Added
+
+- **Update Selected** and **Update All** in Tidy Up, to re-pin several rules at once after their programs were updated.
+- A **Created** column in Rules, off by default (right-click the column headers to show it).
+
 ### Changed
 
+- Apple Services now covers `nsurlsessiond` for Apple domains only, and `aaplimg.com` joins the Apple domains list.
 - Reduced the work Egron does when updating rule matches and refreshing Network Monitor. Tidy Up checks fewer
   rule pairs on large lists, and Settings stops updating when its window closes.
 - **Rule groups moved into the sidebar.** They are listed under Rules with their rule counts, instead of in a second
