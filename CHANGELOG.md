@@ -4,6 +4,11 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+### Fixed
+
+- Stabilized split view sizing when Network Monitor opens with its inspector visible and when switching to
+  Rules ([#106](https://github.com/Azzurriii/egron/issues/106), [#100](https://github.com/Azzurriii/egron/issues/100)).
+
 ## [1.7.4] - 2026-12-15
 
 ### Added

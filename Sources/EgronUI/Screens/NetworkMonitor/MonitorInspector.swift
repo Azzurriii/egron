@@ -7,6 +7,12 @@ struct MonitorInspector: View {
     let vm: MonitorViewModel
 
     var body: some View {
+        // The split view owns the column size. A selection must not change
+        // the minimum size reported by the inspector during a constraint pass.
+        content.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+    }
+
+    @ViewBuilder private var content: some View {
         // A server that is on screen comes from the rows (so the inspector follows their updates); one that is
         // filtered out or out of range is read from the model.
         if let id = model.selectedConnectionID, let c = vm.rowsByID[id]?.connection ?? model.connection(id: id) {

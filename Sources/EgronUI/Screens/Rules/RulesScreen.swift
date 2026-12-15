@@ -83,15 +83,18 @@ struct RulesScreen: View {
                           onRename: { beginGroupPrompt(.rename($0)) },
                           onDelete: { groupToDelete = $0 },
                           onDropRules: { ids, group in moveRules(ids, to: group) })
-                .frame(minWidth: 140, idealWidth: 150, maxWidth: 240)
+                .frame(minWidth: 140, idealWidth: 150, maxWidth: 240, minHeight: 0, maxHeight: .infinity)
             VStack(spacing: 0) {
                 suggestionBanner(suggestions)
                 rulesTable(rows: rows, allCount: allRows.count)
             }
-            .frame(minWidth: 400)
+            // Leave room for the 300-point sidebar and 280-point inspector at 1100.
+            .frame(minWidth: 360, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         }
         .inspector(isPresented: $showInspector) {
             inspectorContent(suggestions: suggestions)
+                // Keep the same sizing contract for empty, single and multiple selections.
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 .inspectorColumnWidth(min: 280, ideal: 300, max: 440)
         }
         .navigationTitle(Route.rules.title)

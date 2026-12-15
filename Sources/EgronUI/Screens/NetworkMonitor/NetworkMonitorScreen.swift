@@ -14,6 +14,8 @@ struct NetworkMonitorScreen: View {
                 .padding(.bottom, Theme.Spacing.s)
             MonitorTable(vm: vm, showInspector: $showInspector)
         }
+        // Keep the traffic labels and table from changing the split's minimum size.
+        .frame(minWidth: 460, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         .navigationTitle(Route.networkMonitor.title)
         .navigationSubtitle(model.monitorSummary)
         .toolbar {
@@ -33,7 +35,6 @@ struct NetworkMonitorScreen: View {
         .inspector(isPresented: $showInspector) {
             MonitorInspector(vm: vm)
                 // Acting on a row from the inspector must not move the rows: it is part of the hold region.
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onHover { vm.pointer($0, over: .inspector) }
                 // Hiding the inspector under the pointer ends no hover: let go of the rows explicitly.

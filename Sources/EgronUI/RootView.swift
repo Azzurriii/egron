@@ -18,9 +18,11 @@ public struct RootView: View {
                     RouteContent(route: model.route)
                         .modifier(RouteSearch(route: model.route))
                 } else {
-                    ProgressView("Loading…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ProgressView("Loading…")
                 }
             }
+            // Loading and switching screens must not resize the navigation split's detail column.
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         }
         .frame(minWidth: 1100, minHeight: 700)
         .sheet(item: $model.proPrompt) { feature in ProUpgradeSheet(feature: feature) }
