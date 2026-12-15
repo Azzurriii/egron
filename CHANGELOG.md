@@ -4,8 +4,52 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+## [1.7.4] - 2026-12-15
+
+### Added
+
+- **Choose what the menu bar item shows.** Pick Details (graph, rates and mode symbol, each optional) or the Icon.
+  The graph comes in three shapes: Lines, Stream and Bars. The choices are in Settings > General and in the Menu Bar
+  submenu of the panel's gear menu ([#101](https://github.com/Azzurriii/egron/issues/101)).
+
+### Changed
+
+- **Details are the default menu bar look for new installs.** Saved settings keep their choice, and Details turned on
+  before keep the Lines graph.
+- **A filter that is not active is easy to see** in the menu bar: the graph's center line is dashed and the mode
+  symbol is gray.
+- **The whole Mac's traffic rate counts connections opened before Egron.** The menu bar item, the panel and the
+  Network Monitor strip now read the network interfaces' byte counters. Loopback and VPN tunnels are left out so
+  nothing is counted twice.
+
 ### Fixed
 
+- **Lower idle CPU use** ([#102](https://github.com/Azzurriii/egron/issues/102)). The sidebar's status dot no longer
+  animates, the Network Monitor draws its traffic strip more cheaply and skips work when nothing changed, and the
+  monitoring-only fallback no longer makes `nettop` spin. Thanks to [@EdrisT](https://github.com/EdrisT) for the
+  report.
+
+## [1.7.3] - 2026-12-14
+
+### Added
+
+- **Search the Network Monitor by field**, such as `host:github.com`, `port:443`, `verdict:denied` or `-app:Safari`.
+  Finished terms turn into tokens, and Egron suggests field names and values you have seen. Thanks to
+  [@NginxL](https://github.com/NginxL) ([#24](https://github.com/Azzurriii/egron/issues/24)).
+- **Select a time range** by dragging across the traffic strip in the Network Monitor or the chart in Traffic. The
+  Monitor list and the Map show the connections that were active in it.
+
+### Changed
+
+- **Faster rules and blocklists.** Rule matching is indexed, big blocklists load, parse and save faster and use less
+  memory, and a subscribed list that has not changed is no longer downloaded again. Blocklist entries are converted
+  once the first time you open this version.
+
+### Fixed
+
+- **Encrypted DNS.** With DNS over HTTPS, looking up the server's own name stays encrypted and uses your custom server
+  addresses. A server that stops answering is skipped for 30 seconds, incomplete settings keep the server in use, and
+  connection errors read plainly.
 - **Uninstall Egron…** now deletes its preferences file, and the confirmation says macOS may need a restart to finish
   removing the filter extension.
 
