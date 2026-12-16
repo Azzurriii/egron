@@ -174,9 +174,12 @@ import EgronCore
         let store = try Store(location: .memory)
         let url = URL(string: "https://lists.example/ads.txt")!
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-        let list = Blocklist(name: "ads.txt", source: .remote(url: url), entries: BlocklistParser.parse("a.example\nb.example").entries, updatedAt: t0)
+        var list = Blocklist(name: "ads.txt", source: .remote(url: url), entries: BlocklistParser.parse("a.example\nb.example").entries, updatedAt: t0)
+        list.checkedAt = t0
         try await store.save(blocklist: list)
+        // The clock keeps the list from being due, so start() does not download it for real.
         let m = model(store)
+        m.clock = { t0 }
         await m.start()
         let i = try #require(m.blocklists.firstIndex { $0.id == list.id })
 
@@ -200,6 +203,7 @@ import EgronCore
         await m.flushPersistence(); await m.stop()
 
         let again = model(store)
+        again.clock = { t0.addingTimeInterval(180) }
         await again.start()
         let saved = try #require(again.blocklists.first { $0.id == list.id })
         #expect(saved.eTag == nil)

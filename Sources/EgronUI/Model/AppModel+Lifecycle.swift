@@ -23,7 +23,7 @@ extension AppModel {
         // History saved with an older (or a since-removed) database moves to the one in use now.
         refreshLocations()
         checkCityDatabaseUpdate()
-        refreshDueBlocklists()
+        refreshDueBlocklists(now: clock())
         tasks.append(Task { [weak self] in
             var tick = 0
             while !Task.isCancelled {
