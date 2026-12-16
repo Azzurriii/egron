@@ -4,6 +4,13 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+## [1.7.7] - 2026-12-16
+
+### Fixed
+
+- Inspectors in Applications, Blocklists, Map, Rules and Trackers stay inside the detail pane on macOS 27.0, like the
+  Network Monitor one.
+
 ## [1.7.6] - 2026-12-16
 
 ### Fixed
