@@ -37,7 +37,8 @@ struct InspectorLayoutTests {
         // app menus or window toolbars in the SwiftPM test process.
         let host = NSHostingController(rootView: RootView().environment(model)
             .defaultAppStorage(defaults))
-        let proposal = CGSize(width: 1100, height: 800)
+        // The restored window size that triggered the macOS 27.0.1 constraint loop.
+        let proposal = CGSize(width: 1100, height: 752)
         host.view.frame = CGRect(origin: .zero, size: proposal)
 
         func settle() async throws {
@@ -46,7 +47,7 @@ struct InspectorLayoutTests {
                 host.view.layoutSubtreeIfNeeded()
             }
             #expect(host.sizeThatFits(in: proposal).width == proposal.width)
-            #expect(host.sizeThatFits(in: CGSize(width: 0, height: 800)).width == proposal.width)
+            #expect(host.sizeThatFits(in: CGSize(width: 0, height: proposal.height)).width == proposal.width)
         }
         try await settle()
         model.isLoaded = true
@@ -61,6 +62,10 @@ struct InspectorLayoutTests {
             model.selectedRuleID = rule.id
             try await settle()
             model.selectedRuleID = nil
+            for route in [Route.applications, .blocklists, .trackers, .map] {
+                model.route = route
+                try await settle()
+            }
             model.route = .networkMonitor
             try await settle()
             #expect(defaults.bool(forKey: key) == shown)

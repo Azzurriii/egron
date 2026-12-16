@@ -74,11 +74,10 @@ struct RulesScreen: View {
         }
         // Leave room for the 300-point sidebar and 280-point inspector at 1100.
         .frame(minWidth: 360, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-        .inspector(isPresented: $showInspector) {
+        .screenInspector(isPresented: $showInspector, maxWidth: 440) {
             inspectorContent(suggestions: suggestions)
                 // Keep the same sizing contract for empty, single and multiple selections.
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-                .inspectorColumnWidth(min: 280, ideal: 300, max: 440)
         }
         .navigationTitle(screenTitle)
         .navigationSubtitle(subtitle(shown: rows.count, total: allRows.count, suggestionCount: suggestions.count))

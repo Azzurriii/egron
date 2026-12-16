@@ -76,14 +76,11 @@ struct TrackersScreen: View {
                     .accessibilityLabel(showInspector ? "Hide Inspector" : "Show Inspector")
             }
         }
-        .inspector(isPresented: $showInspector) {
-            Group {
-                switch grouping {
-                case .apps: TrackersAppInspector(entry: report.apps.first { $0.id == selectedApp })
-                case .companies: TrackersCompanyInspector(entry: report.companies.first { $0.id == selectedCompany })
-                }
+        .screenInspector(isPresented: $showInspector, idealWidth: 320) {
+            switch grouping {
+            case .apps: TrackersAppInspector(entry: report.apps.first { $0.id == selectedApp })
+            case .companies: TrackersCompanyInspector(entry: report.companies.first { $0.id == selectedCompany })
             }
-            .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
         }
     }
 
