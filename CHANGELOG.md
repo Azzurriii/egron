@@ -4,6 +4,13 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+## [1.7.6] - 2026-12-16
+
+### Fixed
+
+- The Network Monitor inspector stays inside the detail pane on macOS 27.0
+  ([#106](https://github.com/Azzurriii/egron/issues/106)).
+
 ## [1.7.5] - 2026-12-15
 
 ### Added
