@@ -32,9 +32,8 @@ struct BlocklistsScreen: View {
             importFiles(urls)
             return true
         } isTargeted: { isDropTargeted = $0 }
-        .inspector(isPresented: $showsInspector) {
+        .screenInspector(isPresented: $showsInspector) {
             BlocklistInspector(listID: model.selectedBlocklistID, onRemove: { removalTarget = $0 })
-                .inspectorColumnWidth(min: 280, ideal: 300, max: 420)
         }
         .sheet(isPresented: $showsSubscribe) { BlocklistSubscribeSheet(onSubscribed: show) }
         .confirmationDialog(removalTitle, isPresented: Binding(get: { removalTarget != nil }, set: { if !$0 { removalTarget = nil } }),

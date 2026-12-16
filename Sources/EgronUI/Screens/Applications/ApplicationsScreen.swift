@@ -50,9 +50,8 @@ struct ApplicationsScreen: View {
                     .help(showInspector ? "Hide Inspector" : "Show Inspector")
             }
         }
-        .inspector(isPresented: $showInspector) {
+        .screenInspector(isPresented: $showInspector) {
             ApplicationInspector(app: selected, decision: $decision, showGroups: $showGroups)
-                .inspectorColumnWidth(min: 280, ideal: 300, max: 420)
         }
         .sheet(isPresented: $showGroups) { ApplicationGroupsSheet() }
         .confirmationDialog(decision.map { DecisionText.title($0) } ?? "", isPresented: decisionPresented,

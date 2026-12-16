@@ -26,11 +26,10 @@ struct MapScreen: View {
             .navigationTitle(Route.map.title)
             .navigationSubtitle(subtitle(aggregate))
             .toolbar { toolbar(aggregate: aggregate) }
-            .inspector(isPresented: $showPanel) {
+            .screenInspector(isPresented: $showPanel) {
                 MapSidePanel(aggregate: aggregate, selectedRows: rows, selection: selection,
                              selectedFallbackName: selection.countryCode.flatMap { model.worldMap.country(code: $0)?.name },
                              onSelect: select)
-                    .inspectorColumnWidth(min: 280, ideal: 300, max: 420)
             }
             .onAppear { model.loadDetailedWorldMap() }
             .onChange(of: range) { model.timeSelection = nil }
