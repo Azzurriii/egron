@@ -7,15 +7,23 @@ struct NetworkMonitorScreen: View {
     @AppStorage("egron.monitor.showInspector") private var showInspector = true
 
     var body: some View {
-        @Bindable var vm = vm
-        VStack(spacing: 0) {
-            MonitorTrafficStrip()
-                .padding([.horizontal, .top], Theme.Spacing.screen)
-                .padding(.bottom, Theme.Spacing.s)
-            MonitorTable(vm: vm, showInspector: $showInspector)
+        // On macOS 27.0 a narrow window can cycle through constraint updates when
+        // the inspector participates in the navigation split. Keep it inside the detail.
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        Group {
+            if version.majorVersion == 27 && version.minorVersion == 0 {
+                HSplitView {
+                    monitor
+                    if showInspector {
+                        inspector.frame(minWidth: 280, idealWidth: 300, maxWidth: 380)
+                    }
+                }
+            } else {
+                monitor.inspector(isPresented: $showInspector) {
+                    inspector.inspectorColumnWidth(min: 280, ideal: 300, max: 380)
+                }
+            }
         }
-        // Keep the traffic labels and table from changing the split's minimum size.
-        .frame(minWidth: 460, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         .navigationTitle(Route.networkMonitor.title)
         .navigationSubtitle(model.monitorSummary)
         .toolbar {
@@ -31,15 +39,6 @@ struct NetworkMonitorScreen: View {
                     .keyboardShortcut("i", modifiers: [.command, .option])
                     .accessibilityLabel(showInspector ? "Hide Inspector" : "Show Inspector")
             }
-        }
-        .inspector(isPresented: $showInspector) {
-            MonitorInspector(vm: vm)
-                // Acting on a row from the inspector must not move the rows: it is part of the hold region.
-                .contentShape(Rectangle())
-                .onHover { vm.pointer($0, over: .inspector) }
-                // Hiding the inspector under the pointer ends no hover: let go of the rows explicitly.
-                .onDisappear { vm.pointer(false, over: .inspector) }
-                .inspectorColumnWidth(min: 280, ideal: 300, max: 380)
         }
         .confirmationDialog(vm.appDecision.map { DecisionText.title($0) } ?? "",
                             isPresented: Binding(get: { vm.appDecision != nil }, set: { if !$0 { vm.appDecision = nil } }),
@@ -62,6 +61,26 @@ struct NetworkMonitorScreen: View {
         .onChange(of: vm.hasLoaded) { _, loaded in
             if loaded { vm.reveal(model.selectedConnectionID) }
         }
+    }
+
+    private var monitor: some View {
+        VStack(spacing: 0) {
+            MonitorTrafficStrip()
+                .padding([.horizontal, .top], Theme.Spacing.screen)
+                .padding(.bottom, Theme.Spacing.s)
+            MonitorTable(vm: vm, showInspector: $showInspector)
+        }
+        // Keep the traffic labels and table from changing the split's minimum size.
+        .frame(minWidth: 460, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+    }
+
+    private var inspector: some View {
+        MonitorInspector(vm: vm)
+            // Acting on a row from the inspector must not move the rows: it is part of the hold region.
+            .contentShape(Rectangle())
+            .onHover { vm.pointer($0, over: .inspector) }
+            // Hiding the inspector under the pointer ends no hover: let go of the rows explicitly.
+            .onDisappear { vm.pointer(false, over: .inspector) }
     }
 }
 
