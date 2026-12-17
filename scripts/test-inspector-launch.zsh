@@ -14,7 +14,7 @@ if ioreg -n Root -d1 | grep -q '"CGSSessionScreenIsLocked"=Yes'; then
     echo "Unlock the test desktop before launching Egron." >&2
     exit 1
 fi
-if pgrep -x Egron >/dev/null; then
+if pgrep -x 'Egron(App)?' >/dev/null; then
     echo "Quit Egron before testing." >&2
     exit 1
 fi
@@ -26,7 +26,7 @@ open "${1:-/Applications/Egron.app}" --args -SUEnableAutomaticChecks NO \
 # Count only a visible main window at the requested width. A prompt or a
 # surviving menu bar process would otherwise make a failed launch look healthy.
 sleep 3
-pid=$(pgrep -x Egron)
+pid=$(pgrep -x 'Egron(App)?')
 osascript -l JavaScript - "$pid" <<'JS'
 ObjC.import("CoreGraphics")
 function mainWindow(pid) {

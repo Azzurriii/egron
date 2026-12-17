@@ -4,7 +4,7 @@ Choose **Egron › Uninstall Egron…**, or click **Uninstall Egron…** in **Eg
 
 1. Deletes the filter extension's saved copy of your rules in `/Library/Application Support/io.egron.app.filter`.
 2. Removes the filter extension. macOS asks for your password.
-3. Removes Egron's network filter and DNS proxy from **System Settings › Network**, and its login item.
+3. Removes Egron's network filter and DNS proxy from **System Settings › Network**, and its login item. It also unregisters the command line background item if installed.
 4. Moves your rules, history and downloaded databases to the Trash and deletes its preferences file, unless you check **Keep rules and history**. Caches are always deleted.
 5. Moves itself to the Trash and quits.
 
@@ -13,6 +13,12 @@ Your Pro license stays in your Keychain, so reinstalling on this Mac does not us
 If the filter extension cannot be removed (for example because you cancelled the password prompt), Egron removes nothing else, tells you why and opens again, so you can try later. Run Uninstall from the copy of Egron in your Applications folder. macOS may finish removing the filter extension only at the next restart, so restart your Mac afterwards.
 
 Egron leaves macOS's crash and diagnostic reports (in `~/Library/Logs/DiagnosticReports` and `~/Library/Application Support/CrashReporter`) alone, since you may want them.
+
+## Command line tool
+
+If you used **Install Command Line Tool**, remove the link separately. In Finder, choose **Go › Go to Folder…**, enter `/usr/local/bin`, and move only the `egron` link to the Trash. Check its destination first with `readlink /usr/local/bin/egron` in Terminal. It should point to `/Applications/Egron.app/Contents/MacOS/egron`. Leave any other file or link alone.
+
+If uninstalling by hand, disable Egron under **System Settings › General › Login Items & Extensions › Allow in the Background** before removing the app. The launch agent lives inside the app. Each user who installed the tool should check their own login items.
 
 ## Uninstall by hand
 

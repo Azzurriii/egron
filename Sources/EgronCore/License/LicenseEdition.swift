@@ -7,13 +7,17 @@ public enum LicenseEdition {
     public static let officialTeamID = "2X8CQ6FBH2"
 
     public static func isOfficialBuild() -> Bool {
+        signingTeamID == officialTeamID
+    }
+
+    static var signingTeamID: String? {
         var code: SecCode?
-        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return false }
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return nil }
         var staticCode: SecStaticCode?
-        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return false }
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return nil }
         var info: CFDictionary?
         guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-              let dict = info as? [String: Any] else { return false }
-        return dict[kSecCodeInfoTeamIdentifier as String] as? String == officialTeamID
+              let dict = info as? [String: Any] else { return nil }
+        return dict[kSecCodeInfoTeamIdentifier as String] as? String
     }
 }

@@ -705,16 +705,17 @@ extension AppModel {
         persist(.clearHistory)
     }
 
-    /// All rules and groups as pretty-printed JSON, without session-only "until quit" and "until restart" rules.
     public func exportRulesJSON() throws -> Data {
-        let exportable = rules.filter { $0.lifetime != .untilQuit && $0.lifetime != .untilLogout && $0.lifetime != .untilRestart }
-        return try RulesArchive(groups: groups, rules: exportable, appGroups: appGroups).encoded()
+        try RulesArchive.export(groups: groups, rules: rules, appGroups: appGroups)
     }
 
     /// The file is decoded and validated as data only; an invalid file changes nothing.
     @discardableResult
     public func importRules(from data: Data, mode importMode: RulesImportMode = .merge) throws -> RulesImportSummary {
-        let archive = try RulesArchive.decode(data)
+        applyValidatedArchive(try RulesArchive.decode(data), mode: importMode)
+    }
+
+    func applyValidatedArchive(_ archive: RulesArchive, mode importMode: RulesImportMode) -> RulesImportSummary {
         var summary = RulesImportSummary(addedRules: 0, skippedRules: 0, addedGroups: 0)
         var importedRules = archive.rules
         switch importMode {

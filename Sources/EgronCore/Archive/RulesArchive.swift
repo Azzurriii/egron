@@ -26,6 +26,12 @@ public struct RulesArchive: Codable, Sendable, Equatable {
         }
     }
 
+    /// The app and CLI omit session rules that cannot be transferred to another login or Mac.
+    public static func export(groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup]) throws -> Data {
+        let exportable = rules.filter { $0.lifetime != .untilQuit && $0.lifetime != .untilLogout && $0.lifetime != .untilRestart }
+        return try RulesArchive(groups: groups, rules: exportable, appGroups: appGroups).encoded()
+    }
+
     public func encoded() throws -> Data {
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601

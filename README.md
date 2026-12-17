@@ -62,6 +62,20 @@ codesign -dv --verbose=2 /Applications/Egron.app 2>&1 | grep TeamIdentifier
 spctl --assess -vv /Applications/Egron.app
 ```
 
+## Command line
+
+In a build that includes the tool, open **Settings › General › Install Command Line Tool**.
+Run `egron --help` or see the [command guide](docs/CLI.md) for all options.
+
+```sh
+egron status --json
+egron explain --app /usr/bin/curl --host example.org --port 443
+egron history list --since 2026-01-01
+```
+
+Reads use the last saved data on this Mac. A simulated verdict cannot confirm live enforcement.
+Changes require the running app and device owner authentication.
+
 ## Free and Pro
 
 Everything that protects your Mac is free. Pro adds:
@@ -70,7 +84,7 @@ Everything that protects your Mac is free. Pro adds:
 - Unlimited profiles that switch by Wi-Fi network (free has one)
 - Application groups
 - Rules on a schedule, for chosen days and hours
-- Import and export of rules, and traffic as CSV
+- Import and export of rules, and traffic as CSV or JSON Lines
 
 Pro is a one-time purchase for up to 5 Macs, with no subscription and no account. If a license is removed, everything you already set up keeps being enforced. Building from source unlocks everything.
 

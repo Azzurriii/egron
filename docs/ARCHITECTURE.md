@@ -17,3 +17,21 @@ For each new flow, the extension allows it, blocks it or asks the app for a deci
 The backend streams connection events, per-app traffic and alerts to `AppModel`. If the extension is unavailable, the app can monitor traffic through `nettop` without blocking connections.
 
 Whole-Mac speeds use interface counters so they include connections opened before Egron started. When consecutive readings cannot be compared, the app uses backend traffic reports.
+
+## Command line
+
+The [CLI](CLI.md) opens a separate read-only SQLite transaction. It never constructs the writable app stack or
+connects to the filter. The persisted configuration can differ from the one the extension last accepted.
+`RuleEngine.explain` calls `evaluate` at a single instant, then evaluates again without the winning rule or list
+entry. It preserves the time zone and rebuilds the blocklist index when an entry is removed.
+
+A GUI process launched from Finder has no named launchd service to check in to. Settings registers an on-demand,
+per-user LaunchAgent whose only job is to exchange a Mach endpoint. The agent uses the bundled CLI binary.
+After startup the app publishes an anonymous XPC listener for the lifetime of its connection to that agent.
+The CLI talks directly to the running app through this endpoint. The agent handles no commands or policy data.
+
+Both listener and client require Apple-anchored code from their signing team with the expected identifier.
+The app accepts only the signed tool from its own user. The tool runs for arbitrary callers, so the app also
+validates each change, checks Pro eligibility and requests fresh device owner authentication. It discards
+an approval if the configuration changed or the client disconnected while waiting. The app uses its ordinary
+mutation methods and waits for the persistence queue before replying. Filter acknowledgement is separate.

@@ -15,7 +15,7 @@ Use a prefix you can register. The app becomes `<prefix>.app` and the filter ext
 
 Builds signed by a team other than the official one have every Egron Pro feature unlocked, and have no software updater: Sparkle (fetched by Xcode as a Swift package) only runs in official builds.
 
-`swift build` and `swift test` build and test the package targets without Xcode. Zero compiler warnings is the bar.
+`swift build` and `swift test` build and test the package targets without Xcode. Zero compiler warnings is the bar. Use `swift run EgronApp` for the GUI or `swift run egron --help` for the CLI. Changes require a signed Xcode build.
 
 ### Running with the filter
 
@@ -31,6 +31,7 @@ Without the extension, Egron observes connections through the system's `nettop` 
 | `App/Egron.xcconfig` | Signing team and bundle identifier prefix; override in `App/Local.xcconfig` |
 | `Sources/EgronCore` | Models, rule engine, SQLite store, GeoIP (MMDB reader), offline world map, shared backend code |
 | `Sources/EgronUI` | SwiftUI app model, screens, menu bar panel, connection alert, rule editor |
+| `Sources/EgronCLI` | The [command line tool](docs/CLI.md), including the per-user XPC endpoint directory |
 | `Sources/Egron` | App entry point, composition, Network Extension backend with failover |
 | `Extension/EgronFilter` | System extension: the content filter (`NEFilterDataProvider`) and the encrypted DNS proxy (`NEDNSProxyProvider`) |
 | `Resources/` | App icon, DB-IP Country Lite (CC BY 4.0), Natural Earth 110m country outlines (public domain), Public Suffix List (MPL 2.0, unmodified), known trackers derived from Exodus Privacy (ODbL 1.0) |

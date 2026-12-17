@@ -22,6 +22,7 @@ final class Uninstaller: AppUninstaller {
     func uninstall(keepingData: Bool) async {
         guard !running else { return }
         running = true
+        AppRuntime.shared.stopCommands()
         await model.stop()
         var notes: [String] = []
         if NetworkExtensionBackend.extensionIsEmbedded, NetworkExtensionBackend.extensionCodeRequirement != nil {
@@ -41,6 +42,15 @@ final class Uninstaller: AppUninstaller {
             await Self.removeNetworkSettings(log: log)
         }
         do { try await SMAppService.mainApp.unregister() } catch { log.notice("login item: \(error.localizedDescription, privacy: .public)") }
+        let commands = SMAppService.agent(plistName: "EgronCLI.plist")
+        if commands.status == .enabled || commands.status == .requiresApproval {
+            do { try await commands.unregister() }
+            catch { notes.append("Remove the Egron command line agent in Login Items.") }
+        }
+        let link = "/usr/local/bin/egron"
+        if (try? FileManager.default.destinationOfSymbolicLink(atPath: link)) == Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/egron").path {
+            notes.append("Remove the command line link at \(link).")
+        }
         removeUserFiles(keepingData: keepingData)
         let app = Bundle.main.bundleURL
         if app.pathExtension == "app" {

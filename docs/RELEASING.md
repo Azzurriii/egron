@@ -58,3 +58,30 @@ SPARKLE_BIN=$(dirname "$(find ~/Library/Developer/Xcode/DerivedData build/Derive
 
 The updated app replaces the running filter extension on its next launch (`NetworkExtensionBackend` answers
 `.replace`), so the app and its extension always come from the same build.
+
+## Command line tool
+
+Build the **Egron App** scheme. Its executable is `EgronApp` so the bundled `egron` can coexist on case-insensitive
+volumes. The Swift package products are `EgronApp` and `egron`. Only the Xcode app includes the signed tool,
+launch agent, manual and completion file.
+
+Before creating the DMG, check the Developer ID export. The app and tool must have the same team and distinct
+identifiers (`io.egron.app` and `io.egron.cli` for official builds). The agent label and Mach service must both
+use `io.egron.cli.rendezvous` with the appropriate prefix for that team.
+
+```bash
+app=build/export/Egron.app
+tool="$app/Contents/MacOS/egron"
+codesign --verify --deep --strict --verbose=2 "$app"
+codesign -dv --verbose=2 "$app"
+codesign -dv --verbose=2 "$tool"
+plutil -p "$app/Contents/Library/LaunchAgents/EgronCLI.plist"
+test -s "$app/Contents/Resources/egron.1" && test -s "$app/Contents/Resources/_egron"
+"$tool" --help
+```
+
+On a test Mac, run the exported app from `/Applications/Egron.app`. Choose **Settings › General › Install Command Line Tool**,
+approve background access if prompted, and repeat the install to check idempotence. Verify `/usr/local/bin/egron status --json`
+with Egron running and closed. With the app closed, a valid mode change must exit 4 and leave the mode unchanged.
+Reopen the app and check an authorized change appears in the UI, then restore the previous mode. Repeat after
+updating from an older build and follow [uninstall instructions](../UNINSTALL.md) to clean up.

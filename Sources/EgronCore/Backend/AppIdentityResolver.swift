@@ -49,6 +49,13 @@ public final class AppIdentityResolver: @unchecked Sendable {
         return identity(executablePath: path)
     }
 
+    /// A simulation must not trigger certificate network requests. Keep this out of
+    /// the cache used for creating rules and evaluating real processes.
+    public static func offlineIdentity(executablePath path: String) -> AppIdentity {
+        let url = URL(fileURLWithPath: path)
+        return describe(path: path, signing: codeSigning(for: innerBundle(of: url) ?? url, fallback: url, offline: true))
+    }
+
     public func identity(executablePath path: String) -> AppIdentity {
         let stamp = Self.stamp(path)
         if let stamp, let hit = lock.withLock({ byPath[path] }), hit.stamp == stamp { return hit.identity }
@@ -209,13 +216,14 @@ public final class AppIdentityResolver: @unchecked Sendable {
         return SecRequirementCreateWithString(text as CFString, [], &req) == errSecSuccess ? req : nil
     }
 
-    static func codeSigning(for primary: URL, fallback: URL) -> CodeSigning {
+    static func codeSigning(for primary: URL, fallback: URL, offline: Bool = false) -> CodeSigning {
         var code: SecStaticCode?
         if SecStaticCodeCreateWithPath(primary as CFURL, [], &code) != errSecSuccess || code == nil {
             guard SecStaticCodeCreateWithPath(fallback as CFURL, [], &code) == errSecSuccess else { return CodeSigning(kind: .unsigned) }
         }
         guard let code else { return CodeSigning(kind: .unsigned) }
-        let check = SecCSFlags(rawValue: kSecCSDoNotValidateResources)
+        var check = SecCSFlags(rawValue: kSecCSDoNotValidateResources)
+        if offline { check.insert(.noNetworkAccess) }
         return classify(info: code) { SecStaticCodeCheckValidity(code, check, $0) == errSecSuccess }
     }
 

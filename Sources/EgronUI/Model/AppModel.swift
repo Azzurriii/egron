@@ -285,6 +285,9 @@ public final class AppModel {
     @ObservationIgnored var tickedDataVersion = -1
     @ObservationIgnored var tickedBucket = -1
     @ObservationIgnored var started = false
+    @ObservationIgnored var commandSession: UUID?
+    @ObservationIgnored var commandInProgress = false
+    @ObservationIgnored var persistenceUnavailable = false
     @ObservationIgnored var tasks: [Task<Void, Never>] = []
     @ObservationIgnored var persistence: AsyncStream<PersistOp>.Continuation
     @ObservationIgnored var persistenceWriter: Task<Void, Never>?
@@ -326,6 +329,7 @@ public final class AppModel {
         }
         let model = AppModel(store: store, backend: backend, evaluator: evaluator, geoIP: geoIP, alertQueue: alertQueue)
         if let raw = UserDefaults.standard.string(forKey: lastRouteKey), let last = Route(rawValue: raw) { model.route = last }
+        model.persistenceUnavailable = startupError != nil
         model.lastError = startupError
         return model
     }
@@ -424,6 +428,7 @@ extension AppModel {
     func persist(_ op: PersistOp) { persistence.yield(op) }
 
     func persistenceFailed(_ error: Error) {
+        persistenceUnavailable = true
         log.error("persistence failed: \(String(describing: error), privacy: .public)")
         lastError = ModelError(title: "Couldn’t save changes", message: error.localizedDescription)
     }
