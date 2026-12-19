@@ -32,6 +32,7 @@ extension AppModel {
                 self?.secondTick(tick)
             }
         })
+        commandSession = UUID()
         guard let backend else { status = .unavailable(reason: "Filter extension not installed"); return }
         tasks.append(Task { [weak self] in for await s in backend.statusStream { self?.status = s } })
         tasks.append(Task { [weak self] in for await e in backend.connectionEvents { self?.handle(e) } })
@@ -49,6 +50,7 @@ extension AppModel {
     }
 
     public func stop() async {
+        commandSession = nil
         tasks.forEach { $0.cancel() }
         tasks.removeAll()
         networkWatcher = nil

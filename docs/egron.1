@@ -1,0 +1,169 @@
+.TH EGRON 1 "December 17, 2026" "Egron" "User Commands"
+.SH NAME
+egron \- inspect local firewall rules and request changes through Egron
+.SH SYNOPSIS
+.B egron
+.RB [ \-\-json ]
+.I command
+.RI [ arguments ]
+.SH DESCRIPTION
+Read commands use saved local data and can run with Egron closed.
+The live filter state is unknown.
+A saved setting or simulated decision does not confirm enforcement.
+.PP
+Changes require the running Egron app, its installed and approved background
+item, and a client signed by the same team.
+The app validates changes and requests device owner authentication.
+In the official edition, rule import, rule export and history export require
+Egron Pro.
+.SH COMMANDS
+.TP
+.B status
+Show saved firewall settings.
+.TP
+.BI "explain \-\-app " app " " destination " " "[options]"
+Simulate an outgoing TCP connection on port 443 by default.
+Choose exactly one of
+.BI "\-\-host " name
+or
+.BI "\-\-address " ip .
+Show the decision and, when a rule or list entry wins, what would decide
+the connection without that match.
+The simulation assumes Wi-Fi on en0.
+It never looks up a host or infers a host from an address.
+Host and IP rules may therefore produce different results.
+An app identity from disk or a previously recorded identity cannot confirm
+the identity of a live process.
+Disk signature checks run offline.
+The saved policy can include session rules awaiting cleanup after logout
+or restart.
+.TP
+.B rules list
+List saved rules and their identifiers.
+.TP
+.BI "rules add " action " " destination " " "[options]"
+Create an
+.BR allow ,
+.B deny
+or
+.B ask
+rule.
+Choose exactly one of
+.BI "\-\-host " name
+for an exact host,
+.BI "\-\-domain " domain
+for a domain and all subdomains, or
+.BI "\-\-address " ip
+for one IPv4 or IPv6 address.
+The rule applies to outgoing connections from any app on any port and protocol
+unless narrowed by options below.
+Use
+.BI "\-\-group " uuid
+to select a rule group.
+The default is My Rules or, if absent, the first group.
+.TP
+.BI "rules remove " uuid
+Remove the specified rule.
+.TP
+.BI "rules enable " uuid " | rules disable " uuid
+Enable or disable the specified rule.
+.TP
+.B rules export
+Write the raw RulesArchive JSON document to standard output, including when
+.B \-\-json
+is present.
+.TP
+.BI "rules import " file
+Review the new rules and groups in Egron, then authenticate to merge the RulesArchive JSON file. Existing rule IDs are skipped.
+.TP
+.B mode alert | silent\-allow | silent\-deny
+Set the default action for unmatched outgoing connections to ask, allow or deny.
+.TP
+.B profile list
+List saved profiles.
+.TP
+.BI "profile activate " name
+Activate a profile by name.
+Quote names containing spaces.
+.TP
+.B blocklist list
+List saved blocklists and their identifiers.
+.TP
+.BI "blocklist enable " uuid " | blocklist disable " uuid
+Enable or disable an existing blocklist globally.
+The active profile can still exclude an enabled list.
+.TP
+.B history list
+.RB [ \-\-since " date" ]
+List recorded connections.
+.TP
+.B history export \-\-format csv|jsonl
+.RB [ \-\-since " date" ]
+Write CSV or newline-delimited JSON to standard output.
+With
+.BR \-\-json ,
+the output is a JSON object with a
+.B format
+field and a
+.B data
+string containing the export.
+.TP
+.B help | \-h | \-\-help
+Show usage.
+.SH CONNECTION OPTIONS
+These options apply to
+.B explain
+and
+.BR "rules add" .
+.TP
+.BI "\-\-app " app
+Specify an absolute path or bundle identifier.
+Required for explanations.
+Only explanations can fall back to a recorded identity.
+.TP
+.BI "\-\-port " number
+Select a port from 1 to 65535.
+.TP
+.B \-\-tcp | \-\-udp
+Select one transport protocol.
+.TP
+.B \-\-incoming
+Select incoming connections instead of outgoing connections.
+.SH HISTORY OPTIONS
+.TP
+.BI "\-\-since " date
+Start at midnight UTC on a date such as 2026\-01\-31 or specify an ISO 8601
+timestamp with a time zone, such as 2026\-01\-31T08:30:00Z.
+.SH OUTPUT
+Use
+.B \-\-json
+once anywhere in a command for machine-readable output on standard output.
+In this mode, errors go to standard error as JSON objects with numeric
+.B code
+and string
+.B message
+fields.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+Operation failed.
+.TP
+.B 2
+Invalid command or arguments.
+.TP
+.B 3
+Authentication failed or was cancelled.
+.TP
+.B 4
+The app or its command service is unavailable.
+.SH EXAMPLES
+.nf
+egron \-\-json status
+egron explain \-\-app /usr/bin/curl \-\-host example.org
+egron rules add deny \-\-domain example.org \-\-port 443 \-\-tcp
+egron rules export > rules.json
+egron history export \-\-format csv \-\-since 2026\-01\-31 > history.csv
+.fi

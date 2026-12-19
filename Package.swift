@@ -7,7 +7,8 @@ let package = Package(
     products: [
         .library(name: "EgronCore", targets: ["EgronCore"]),
         .library(name: "EgronUI", targets: ["EgronUI"]),
-        .executable(name: "Egron", targets: ["Egron"]),
+        .executable(name: "EgronApp", targets: ["EgronApp"]),
+        .executable(name: "egron", targets: ["EgronCLI"]),
     ],
     targets: [
         // Pure model / engine / persistence / backend layer. No UI imports.
@@ -24,9 +25,18 @@ let package = Package(
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .executableTarget(
-            name: "Egron",
+            name: "EgronApp",
             dependencies: ["EgronUI", "EgronCore"],
+            path: "Sources/Egron",
             swiftSettings: [.defaultIsolation(MainActor.self)]
+        ),
+        .executableTarget(
+            name: "EgronCLI",
+            dependencies: ["EgronCore"]
+        ),
+        .testTarget(
+            name: "EgronCLITests",
+            dependencies: ["EgronCLI", "EgronCore"]
         ),
         .testTarget(
             name: "EgronCoreTests",

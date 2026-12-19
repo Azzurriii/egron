@@ -29,6 +29,7 @@ struct GeneralSettings: View {
                     .help("With the menu bar icon hidden, the Dock icon always shows. It also shows while an Egron window is open.")
                 Toggle("Ask before quitting", isOn: model.setting(\.askBeforeQuitting))
                 Button("Open Setup Assistant…") { model.showOnboarding() }
+                CommandLineToolInstaller()
                 if model.uninstaller != nil { Button("Uninstall Egron…") { model.uninstall() } }
             }
             menuBarSection

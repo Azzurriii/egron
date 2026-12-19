@@ -13,6 +13,19 @@ public struct StoreSnapshot: Sendable {
     public init() {}
 }
 
+/// The last persisted policy. The extension may be enforcing a different configuration.
+public struct StoredConfiguration: Sendable {
+    public let configuration: RuleEngine.Configuration
+    public let profiles: [Profile]
+    public let apps: [AppIdentity]
+
+    public init(configuration: RuleEngine.Configuration, profiles: [Profile], apps: [AppIdentity]) {
+        self.configuration = configuration
+        self.profiles = profiles
+        self.apps = apps
+    }
+}
+
 public enum StoreKey {
     public static let appSettings = "appSettings"
     public static let mode = "mode"
@@ -99,6 +112,87 @@ public actor Store {
         try Self.migrate(db)
     }
 
+    // Never expose a Store with mutation methods to read-only clients.
+    private init(reading url: URL) throws {
+        guard url.isFileURL, url.host == nil || url.host == "" else {
+            throw SQLiteError(code: SQLITE_CANTOPEN, message: "Expected a local database", sql: "open")
+        }
+        let file = URL(fileURLWithPath: url.path).resolvingSymlinksInPath()
+        #if os(macOS)
+        guard (try file.resourceValues(forKeys: [.volumeIsLocalKey])).volumeIsLocal == true else {
+            throw SQLiteError(code: SQLITE_CANTOPEN, message: "Expected a local database volume", sql: "open")
+        }
+        #endif
+        let path = file.path
+        let manager = FileManager.default
+        // Opening a checkpointed WAL database normally can create -wal and -shm even
+        // with SQLITE_OPEN_READONLY. Only use immutable mode when no journal exists.
+        // A live writer requires SQLite locking and its existing WAL index.
+        let attributes = try manager.attributesOfItem(atPath: path)
+        let live = manager.fileExists(atPath: path + "-wal")
+        guard live == manager.fileExists(atPath: path + "-shm"),
+              !manager.fileExists(atPath: path + "-journal") else {
+            throw SQLiteError(code: SQLITE_BUSY, message: "Database needs recovery or is changing", sql: "open")
+        }
+        db = try SQLiteDatabase(path: file.absoluteString + (live ? "" : "?immutable=1"), readOnly: true)
+        try db.execute("BEGIN")
+        guard try db.userVersion == Self.latestSchemaVersion else {
+            throw SQLiteError(code: SQLITE_SCHEMA, message: "Incompatible database version", sql: "PRAGMA user_version")
+        }
+        if !live { checkpoint = (path, attributes[.modificationDate] as? Date) }
+    }
+
+    private var checkpoint: (path: String, date: Date?)?
+
+    private func finishRead() throws {
+        try db.execute("COMMIT")
+        if let checkpoint {
+            let manager = FileManager.default
+            let attributes = try manager.attributesOfItem(atPath: checkpoint.path)
+            guard !manager.fileExists(atPath: checkpoint.path + "-wal"),
+                  attributes[.modificationDate] as? Date == checkpoint.date else {
+                throw SQLiteError(code: SQLITE_BUSY, message: "Database changed during read", sql: "snapshot")
+            }
+        }
+    }
+
+    public static func readConfiguration(at url: URL = defaultURL(), now: Date = Date()) async throws -> StoredConfiguration {
+        try await Store(reading: url).storedConfiguration(now: now)
+    }
+
+    private func storedConfiguration(now: Date) throws -> StoredConfiguration {
+        let snapshot = try loadPolicy()
+        let id = try setting(StoreKey.activeProfileID).flatMap(UUID.init(uuidString:))
+        let profile = snapshot.profiles.first { $0.id == id } ?? snapshot.profiles.first
+        let mode = try setting(StoreKey.mode).flatMap(OperatingMode.init(rawValue:)) ?? .alert
+        let pause = try setting(StoreKey.pause).flatMap { raw in
+            try? JSONDecoder().decode(FilterPause.self, from: Data(raw.utf8))
+        }
+        let configuration = try RuleEngine.Configuration(
+            rules: snapshot.rules, groups: snapshot.groups, blocklists: snapshot.blocklists, appGroups: snapshot.appGroups,
+            profile: profile, mode: mode, filterEnabled: setting(StoreKey.filterEnabled) != "0",
+            allowIncomingFromLocalNetwork: loadAppSettings().allowIncomingFromLocalNetwork,
+            pause: pause?.isCurrent(at: now) == true ? pause : nil)
+        let apps = try loadApps()
+        try finishRead()
+        return StoredConfiguration(configuration: configuration, profiles: snapshot.profiles, apps: apps)
+    }
+
+    public static func readHistory(at url: URL = defaultURL(), since: Date? = nil) async throws -> [Connection] {
+        try await Store(reading: url).storedHistory(since: since ?? .distantPast)
+    }
+
+    private func storedHistory(since: Date) throws -> [Connection] {
+        var rows = try loadConnections(since: since)
+        try finishRead()
+        // Match AppModel.load(): historical rows cannot establish that a flow is still live.
+        for i in rows.indices {
+            rows[i].isLive = false
+            if rows[i].state == .established || rows[i].state == .datagram { rows[i].state = .closed }
+        }
+        return rows
+    }
+
     public static func defaultURL() -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support")
@@ -137,7 +231,7 @@ public actor Store {
         try setSetting(StoreKey.appSettings, String(decoding: try encoder.encode(settings), as: UTF8.self))
     }
 
-    public func loadSnapshot(connectionsSince: Date = .distantPast) throws -> StoreSnapshot {
+    private func loadPolicy() throws -> StoreSnapshot {
         var s = StoreSnapshot()
         s.groups = try db.query("SELECT json FROM rule_groups ORDER BY sort_order, rowid", []) { try decoder.decode(RuleGroup.self, from: $0.data(0)) }
         s.rules = try db.query("SELECT json FROM rules ORDER BY group_id, sort_order, rowid", []) { try decoder.decode(Rule.self, from: $0.data(0)) }
@@ -151,9 +245,18 @@ public actor Store {
             }
         }
         s.blocklists = lists
-        s.connections = try db.query("SELECT json FROM connections WHERE last_seen >= ? ORDER BY last_seen DESC", [.date(connectionsSince)]) {
+        return s
+    }
+
+    private func loadConnections(since connectionsSince: Date) throws -> [Connection] {
+        try db.query("SELECT json FROM connections WHERE last_seen >= ? ORDER BY last_seen DESC", [.date(connectionsSince)]) {
             try decoder.decode(Connection.self, from: $0.data(0))
         }
+    }
+
+    public func loadSnapshot(connectionsSince: Date = .distantPast) throws -> StoreSnapshot {
+        var s = try loadPolicy()
+        s.connections = try loadConnections(since: connectionsSince)
         s.trafficRows = try db.query("SELECT resolution, bucket_start, app_id, bytes_in, bytes_out, connections, denied FROM traffic_buckets", []) { r in
             TrafficLedger.Row(resolution: TrafficResolution(rawValue: Int(r.int(0))) ?? .minute, bucketStart: Int(r.int(1)), appID: r.text(2),
                               cell: .init(bytesIn: UInt64(max(0, r.int(3))), bytesOut: UInt64(max(0, r.int(4))), connections: Int(r.int(5)), denied: Int(r.int(6))))

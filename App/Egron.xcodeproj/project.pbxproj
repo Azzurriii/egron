@@ -10,7 +10,11 @@
 		E00000000000000000000101 /* EgronCore in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000301 /* EgronCore */; };
 		E00000000000000000000102 /* EgronUI in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000302 /* EgronUI */; };
 		E00000000000000000000103 /* EgronCore in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000303 /* EgronCore */; };
+		E00000000000000000000106 /* EgronCore in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000305 /* EgronCore */; };
 		E00000000000000000000104 /* io.egron.app.filter.systemextension in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = E00000000000000000000202 /* io.egron.app.filter.systemextension */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E00000000000000000000107 /* egron in Embed CLI */ = {isa = PBXBuildFile; fileRef = E00000000000000000000204 /* egron */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		E00000000000000000000109 /* _egron in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000206 /* _egron */; };
+		E00000000000000000000108 /* egron.1 in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000205 /* egron.1 */; };
 		E00000000000000000000105 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000304 /* Sparkle */; };
 /* End PBXBuildFile section */
 
@@ -21,6 +25,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = E00000000000000000000502;
 			remoteInfo = EgronFilter;
+		};
+		E00000000000000000000402 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E00000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E00000000000000000000503;
+			remoteInfo = EgronCLI;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -36,12 +47,26 @@
 			name = "Embed System Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E00000000000000000000602 /* Embed CLI */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 6;
+			files = (
+				E00000000000000000000107 /* egron in Embed CLI */,
+			);
+			name = "Embed CLI";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		E00000000000000000000201 /* Egron.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Egron.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E00000000000000000000204 /* egron */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = egron; sourceTree = BUILT_PRODUCTS_DIR; };
 		E00000000000000000000202 /* io.egron.app.filter.systemextension */ = {isa = PBXFileReference; explicitFileType = "wrapper.system-extension"; includeInIndex = 0; path = io.egron.app.filter.systemextension; sourceTree = BUILT_PRODUCTS_DIR; };
 		E00000000000000000000203 /* Egron.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Egron.xcconfig; sourceTree = "<group>"; };
+		E00000000000000000000206 /* _egron */ = {isa = PBXFileReference; lastKnownFileType = text; name = _egron; path = ../docs/_egron; sourceTree = "<group>"; };
+		E00000000000000000000205 /* egron.1 */ = {isa = PBXFileReference; lastKnownFileType = text; name = egron.1; path = ../docs/egron.1; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -49,6 +74,12 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			name = Egron;
 			path = ../Sources/Egron;
+			sourceTree = "<group>";
+		};
+		E00000000000000000000704 /* EgronCLI */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = EgronCLI;
+			path = ../Sources/EgronCLI;
 			sourceTree = "<group>";
 		};
 		E00000000000000000000702 /* EgronFilter */ = {
@@ -84,6 +115,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E00000000000000000000803 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E00000000000000000000106 /* EgronCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -93,6 +132,9 @@
 				E00000000000000000000701 /* Egron */,
 				E00000000000000000000702 /* EgronFilter */,
 				E00000000000000000000703 /* Resources */,
+				E00000000000000000000704 /* EgronCLI */,
+				E00000000000000000000205 /* egron.1 */,
+				E00000000000000000000206 /* _egron */,
 				E00000000000000000000203 /* Egron.xcconfig */,
 				E00000000000000000000902 /* Products */,
 			);
@@ -103,6 +145,7 @@
 			children = (
 				E00000000000000000000201 /* Egron.app */,
 				E00000000000000000000202 /* io.egron.app.filter.systemextension */,
+				E00000000000000000000204 /* egron */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -118,11 +161,14 @@
 				E00000000000000000000801 /* Frameworks */,
 				E00000000000000000000C01 /* Resources */,
 				E00000000000000000000601 /* Embed System Extensions */,
+				E00000000000000000000602 /* Embed CLI */,
+				E00000000000000000000603 /* Prepare CLI LaunchAgent */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				E00000000000000000000D01 /* PBXTargetDependency */,
+				E00000000000000000000D02 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				E00000000000000000000701 /* Egron */,
@@ -159,6 +205,28 @@
 			productName = EgronFilter;
 			productReference = E00000000000000000000202 /* io.egron.app.filter.systemextension */;
 			productType = "com.apple.product-type.system-extension";
+		};
+		E00000000000000000000503 /* EgronCLI */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E00000000000000000000A03 /* Build configuration list for PBXNativeTarget "EgronCLI" */;
+			buildPhases = (
+				E00000000000000000000B03 /* Sources */,
+				E00000000000000000000803 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				E00000000000000000000704 /* EgronCLI */,
+			);
+			name = EgronCLI;
+			packageProductDependencies = (
+				E00000000000000000000305 /* EgronCore */,
+			);
+			productName = EgronCLI;
+			productReference = E00000000000000000000204 /* egron */;
+			productType = "com.apple.product-type.tool";
 		};
 /* End PBXNativeTarget section */
 
@@ -198,6 +266,7 @@
 			targets = (
 				E00000000000000000000501 /* Egron */,
 				E00000000000000000000502 /* EgronFilter */,
+				E00000000000000000000503 /* EgronCLI */,
 			);
 		};
 /* End PBXProject section */
@@ -207,10 +276,26 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E00000000000000000000108 /* egron.1 in Resources */,
+				E00000000000000000000109 /* _egron in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		E00000000000000000000603 /* Prepare CLI LaunchAgent */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ("$(SRCROOT)/EgronCLI.plist", "$(SRCROOT)/Egron.xcconfig", );
+			name = "Prepare CLI LaunchAgent";
+			outputPaths = ("$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Library/LaunchAgents/EgronCLI.plist", );
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\ncase \"$EGRON_BUNDLE_PREFIX\" in\n    \"\"|*[!a-zA-Z0-9.-]*) echo \"error: Invalid EGRON_BUNDLE_PREFIX\" >&2; exit 1 ;;\nesac\n/bin/mkdir -p \"$(/usr/bin/dirname \"$SCRIPT_OUTPUT_FILE_0\")\"\n/usr/bin/sed \"s|\\$(EGRON_BUNDLE_PREFIX)|$EGRON_BUNDLE_PREFIX|g\" \"$SCRIPT_INPUT_FILE_0\" > \"$SCRIPT_OUTPUT_FILE_0\"\n/usr/bin/plutil -lint \"$SCRIPT_OUTPUT_FILE_0\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		E00000000000000000000B01 /* Sources */ = {
@@ -227,6 +312,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E00000000000000000000B03 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -234,6 +326,11 @@
 			isa = PBXTargetDependency;
 			target = E00000000000000000000502 /* EgronFilter */;
 			targetProxy = E00000000000000000000401 /* PBXContainerItemProxy */;
+		};
+		E00000000000000000000D02 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E00000000000000000000503 /* EgronCLI */;
+			targetProxy = E00000000000000000000402 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -287,6 +384,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Egron.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
+				EXECUTABLE_NAME = EgronApp;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -304,6 +402,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Egron.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
+				EXECUTABLE_NAME = EgronApp;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -354,6 +453,32 @@
 			};
 			name = Release;
 		};
+		E00000000000000000000F31 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "EgronCLI-Info.plist";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(EGRON_BUNDLE_PREFIX).cli";
+				PRODUCT_MODULE_NAME = EgronCLI;
+				PRODUCT_NAME = egron;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		E00000000000000000000F32 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "EgronCLI-Info.plist";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(EGRON_BUNDLE_PREFIX).cli";
+				PRODUCT_MODULE_NAME = EgronCLI;
+				PRODUCT_NAME = egron;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -380,6 +505,15 @@
 			buildConfigurations = (
 				E00000000000000000000F21 /* Debug */,
 				E00000000000000000000F22 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E00000000000000000000A03 /* Build configuration list for PBXNativeTarget "EgronCLI" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E00000000000000000000F31 /* Debug */,
+				E00000000000000000000F32 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -414,6 +548,10 @@
 			productName = EgronUI;
 		};
 		E00000000000000000000303 /* EgronCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = EgronCore;
+		};
+		E00000000000000000000305 /* EgronCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = EgronCore;
 		};

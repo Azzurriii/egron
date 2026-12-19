@@ -1,0 +1,52 @@
+#compdef egron
+
+# Complete without invoking Egron or querying the network.
+local -a args previous connection
+previous=("${(@)words[1,CURRENT-1]}")
+previous=("${(@)previous:#--json}")
+args=(
+  '--json[write machine-readable output]'
+  '1:command:(status explain rules mode profile blocklist history help)'
+)
+if (( ${#previous} == 1 )); then
+  args+=('(-h --help)-h[show usage]' '(-h --help)--help[show usage]')
+fi
+connection=(
+  '--app[absolute path or bundle ID]:app:_files'
+  '(--host --address --domain)--host[exact hostname]:hostname:'
+  '(--host --address --domain)--address[IPv4 or IPv6 address]:IP address:'
+  '--port[port number]:port (1-65535):'
+  '(--tcp --udp)--tcp[select TCP]'
+  '(--tcp --udp)--udp[select UDP]'
+  '--incoming[select incoming connections]'
+)
+case $previous[2] in
+  explain) args+=("${connection[@]}") ;;
+  mode) args+=('2:mode:(alert silent-allow silent-deny)') ;;
+  rules)
+    args+=('2:action:(list add remove enable disable export import)')
+    case $previous[3] in
+      add)
+        args+=('3:rule action:(allow deny ask)' "${connection[@]}"
+               '(--host --address --domain)--domain[domain and subdomains]:domain:'
+               '--group[rule group UUID]:group UUID:')
+        ;;
+      enable|disable|remove) args+=('3:rule UUID:') ;;
+      import) args+=('3:rules archive:_files') ;;
+    esac
+    ;;
+  profile)
+    args+=('2:action:(list activate)')
+    [[ $previous[3] == activate ]] && args+=('3:profile name:')
+    ;;
+  blocklist)
+    args+=('2:action:(list enable disable)')
+    [[ $previous[3] == (enable|disable) ]] && args+=('3:blocklist UUID:')
+    ;;
+  history)
+    args+=('2:action:(list export)')
+    [[ $previous[3] == (list|export) ]] && args+=('--since[first date or timestamp]:date:')
+    [[ $previous[3] == export ]] && args+=('--format[export format]:format:(csv jsonl)')
+    ;;
+esac
+_arguments "${args[@]}"

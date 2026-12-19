@@ -61,6 +61,7 @@ final class AppRuntime {
     let alerts: AlertPanelController
     let errors: ErrorPresenter
     let dockIcon: DockIconController
+    private let commands = CommandServer()
 
     private init() {
         model = Composition.make().model
@@ -73,7 +74,14 @@ final class AppRuntime {
         alerts.start()
         errors.start()
         dockIcon.start()
-        Task { await model.start() }
+        Task {
+            await model.start()
+            commands.start(model: model)
+        }
+    }
+
+    func stopCommands() {
+        commands.stop()
     }
 }
 
@@ -91,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        AppRuntime.shared.stopCommands()
         let sessionEnding = Self.quitIsForSessionEnd()
         Task {
             let model = AppRuntime.shared.model
