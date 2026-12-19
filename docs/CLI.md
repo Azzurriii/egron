@@ -88,7 +88,9 @@ egron history export --format jsonl > connections.jsonl
 ```
 
 Official builds require Egron Pro for these commands. Exports check the local Keychain, which may ask for
-access. Import merges the app's rules archive and skips known rule IDs. Export omits rules that end on quit,
+access. Before authentication, Egron shows the rules and groups the import will add, counts priority
+rules and allow rules covering all apps and servers, and skips known rule IDs. Review the changes and
+choose Continue to authenticate or Cancel to leave the rules unchanged. Export omits rules that end on quit,
 logout or restart. CSV protects against spreadsheet formulas in names. JSON Lines preserves complete
 historical records, one per line. Treat these files as private.
 

@@ -12,7 +12,7 @@ import EgronCore
     }
 
     private func send(_ command: CLIChange, to model: AppModel) async -> Int32 {
-        let reply = await model.performCommand(command) { _ in true }
+        let reply = await model.performCommand(command, reviewImport: { _ in true }) { _ in true }
         return reply.code
     }
 
@@ -129,6 +129,40 @@ import EgronCore
         #expect(await send(.importRules(archive), to: model) == 0)
         #expect(await send(.importRules(archive), to: model) == 0)
         #expect(model.rules.map(\.id) == [rule.id])
+    }
+
+    @Test func importReviewsOnlyNewRulesAndResolvedGroupsBeforeAuthentication() async throws {
+        let model = ready()
+        let existing = try #require(model.defaultGroup)
+        let known = try #require(model.addRule(Rule(action: .deny, condition: RuleCondition(), groupID: existing.id)))
+        let sameName = RuleGroup(name: existing.name)
+        let newGroup = RuleGroup(name: "Work\nRules")
+        let allow = Rule(action: .allow, condition: RuleCondition(), groupID: sameName.id, isPriority: true)
+        let deny = Rule(action: .deny, condition: RuleCondition(server: .domain("example.org")), groupID: newGroup.id)
+        let archive = try RulesArchive(groups: [existing, sameName, newGroup], rules: [known, allow, deny]).encoded()
+        var preview = ""
+        let cancelled = await model.performCommand(.importRules(archive), reviewImport: {
+            preview = $0
+            return false
+        }) { _ in
+            Issue.record("Cancelled review reached authentication")
+            return true
+        }
+        #expect(cancelled.code == 3)
+        #expect(model.rules == [known])
+        #expect(model.group(id: newGroup.id) == nil)
+        for detail in ["Rules to add: 2, skipped: 1", "Priority rules: 1", "Allow rules for all apps and servers: 1",
+                       existing.name, "Work�Rules", "priority Allow", "any server in example.org"] {
+            #expect(preview.contains(detail))
+        }
+        let denied = await model.performCommand(.importRules(archive), reviewImport: { $0 == preview }) { _ in false }
+        #expect(denied.code == 3)
+        #expect(model.rules == [known])
+        let approved = await model.performCommand(.importRules(archive), reviewImport: { $0 == preview }) { _ in true }
+        #expect(approved.code == 0)
+        #expect(model.rule(id: allow.id)?.groupID == existing.id)
+        #expect(model.rule(id: deny.id)?.groupID == newGroup.id)
+        #expect(model.rules.count == 3)
     }
 
     @Test func newExceptionsFollowTheListGate() async throws {

@@ -27,7 +27,7 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == [url.lastPathComponent])
     }
 
-    @Test func closedDatabaseStaysCheckpointed() async throws {
+    @Test(arguments: [false, true]) func closedDatabaseStaysCheckpointed(mainFileOnly: Bool) async throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         do {
@@ -37,7 +37,20 @@ import Testing
                 for statement in migration { try db.execute(statement) }
             }
             try db.setUserVersion(Store.latestSchemaVersion)
+            try db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         }
+        let manager = FileManager.default
+        if mainFileOnly {
+            // Copy only the checkpointed database into a fresh directory. macOS
+            // can retain both WAL sidecars after the last writer closes.
+            let copy = directory.appendingPathComponent("checkpoint")
+            try manager.createDirectory(at: copy, withIntermediateDirectories: false)
+            try manager.copyItem(at: url, to: copy.appendingPathComponent(url.lastPathComponent))
+        }
+        let folder = mainFileOnly ? directory.appendingPathComponent("checkpoint") : directory
+        let url = folder.appendingPathComponent(self.url.lastPathComponent)
+        let files = try Set(manager.contentsOfDirectory(atPath: folder.path))
+        if mainFileOnly { #expect(files == [url.lastPathComponent]) }
         let before = try Data(contentsOf: url)
         let stored = try await Store.readConfiguration(at: url)
         #expect(stored.configuration.mode == .alert)
@@ -45,7 +58,7 @@ import Testing
         #expect(stored.profiles.isEmpty && stored.configuration.groups.isEmpty)
         #expect(try await Store.readHistory(at: url).isEmpty)
         #expect(try Data(contentsOf: url) == before)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == [url.lastPathComponent])
+        #expect(try Set(manager.contentsOfDirectory(atPath: folder.path)) == files)
     }
 
     @Test func readOnlyTransactionRetainsSnapshotAcrossCommits() throws {

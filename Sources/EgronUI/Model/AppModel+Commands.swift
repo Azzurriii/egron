@@ -1,3 +1,4 @@
+import AppKit
 import EgronCore
 import Foundation
 import LocalAuthentication
@@ -5,13 +6,14 @@ import LocalAuthentication
 extension AppModel {
     /// The signed tool can be invoked by any script. Ask the owner in the running app for each change.
     public func performCommand(_ command: CLIChange) async -> CLIReply {
-        await performCommand(command) { reason in
+        await performCommand(command, reviewImport: Self.reviewImport) { reason in
             let context = LAContext()
             return (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true
         }
     }
 
-    func performCommand(_ command: CLIChange, authenticate: (String) async -> Bool) async -> CLIReply {
+    func performCommand(_ command: CLIChange, reviewImport: (String) -> Bool = { _ in false },
+                        authenticate: (String) async -> Bool) async -> CLIReply {
         guard let session = commandSession, isLoaded, !persistenceUnavailable else {
             return CLIReply(1, "Egron is not ready to save changes.")
         }
@@ -29,6 +31,11 @@ extension AppModel {
         catch let error as CommandError { return CLIReply(1, error.message) }
         catch { return CLIReply(1, "Invalid rules archive.") }
 
+        if let preview = request.preview {
+            guard !Task.isCancelled, reviewImport(preview) else {
+                return CLIReply(3, "Rules import cancelled.")
+            }
+        }
         guard !Task.isCancelled, await authenticate("Approve a command-line request to \(request.reason).") else {
             return CLIReply(3, "Device owner authentication required.")
         }
@@ -57,6 +64,7 @@ extension AppModel {
 
     private struct CommandRequest {
         let reason: String
+        var preview: String? = nil
         let apply: () -> CLIReply
     }
 
@@ -99,6 +107,49 @@ extension AppModel {
         let network = "\(condition.direction.title), protocol \(condition.transport.title), port \(condition.port.title)"
         let interface = condition.interface == .any ? "" : ", interface \(promptValue(condition.interface.title))"
         return "\(priority)\(rule.action.title) rule for \(identity), \(promptValue(condition.server.phrase)), \(network)\(interface)"
+    }
+
+    private static func reviewImport(_ details: String) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Review command-line rule import"
+        alert.addButton(withTitle: "Continue")
+        alert.addButton(withTitle: "Cancel")
+        let scroll = NSTextView.scrollableTextView()
+        scroll.frame = NSRect(x: 0, y: 0, width: 480, height: 300)
+        guard let text = scroll.documentView as? NSTextView else { return false }
+        text.isEditable = false
+        text.font = .systemFont(ofSize: NSFont.systemFontSize)
+        text.string = details
+        alert.accessoryView = scroll
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    private func importPreview(_ additions: RulesArchive, total: Int) -> String {
+        let priority = additions.rules.count(where: { $0.isPriority })
+        let broad = additions.rules.count(where: {
+            $0.action == .allow && $0.condition.app == .any && $0.condition.server == .any
+        })
+        var lines = [
+            "Rules to add: \(additions.rules.count), skipped: \(total - additions.rules.count)",
+            "Priority rules: \(priority)",
+            "Allow rules for all apps and servers: \(broad)"
+        ]
+        for group in additions.groups {
+            lines.append("New rule group: \(promptValue(group.name)) (\(group.isEnabled ? "enabled" : "disabled"))")
+        }
+        for group in additions.appGroups {
+            lines.append("New app group: \(promptValue(group.name)) (\(group.id)), members: \(group.members.count)")
+        }
+        let destinations = Dictionary((groups + additions.groups).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        for rule in additions.rules {
+            let name = promptValue(destinations[rule.groupID] ?? rule.groupID.uuidString)
+            let state = rule.isEnabled ? "Enabled" : "Disabled"
+            let schedule = rule.schedule == nil ? "" : ", scheduled"
+            lines.append("\n\(name): \(state), \(rule.lifetime.title)\(schedule)\n\(ruleScope(rule))")
+        }
+        return lines.joined(separator: "\n")
     }
 
     private func prepare(_ command: CLIChange) throws -> CommandRequest {
@@ -171,8 +222,11 @@ extension AppModel {
                 guard (0...Int.max / 2).contains(rule.matchCount) else { throw CommandError("Invalid match count.") }
                 try validateCommandRule(rule, applicationGroups: applicationGroups)
             }
-            return CommandRequest(reason: "merge an archive of \(archive.rules.count) firewall rules") {
-                let result = self.applyValidatedArchive(archive, mode: .merge)
+            let additions = mergeAdditions(archive)
+            let total = archive.rules.count
+            let preview = importPreview(additions, total: total)
+            return CommandRequest(reason: "add the reviewed firewall rules (\(additions.rules.count))", preview: preview) {
+                let result = self.applyMerge(additions, total: total)
                 return CLIReply(0, "Added \(result.addedRules) rules, skipped \(result.skippedRules).")
             }
         }

@@ -1,7 +1,6 @@
 #if os(macOS)
 @preconcurrency import Foundation
 import EgronCore
-import os
 
 /// The launch agent holds a Mach endpoint only for the lifetime of the publisher's
 /// connection. Even a stale or substituted endpoint must pass the client's app check.
@@ -60,6 +59,32 @@ final class CommandDirectory: NSObject, NSXPCListenerDelegate, @unchecked Sendab
 }
 
 enum CommandTransport {
+    // The lock protects both fields. Only the first completion takes ownership
+    // of the connection and continuation. XPC callbacks can reenter finish.
+    private final class PendingCommand: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<CLIReply, Never>?
+        private var connection: NSXPCConnection?
+
+        init(_ continuation: CheckedContinuation<CLIReply, Never>) {
+            self.continuation = continuation
+        }
+
+        func attach(_ app: NSXPCConnection) -> Bool {
+            lock.withLock {
+                guard continuation != nil, connection == nil else { return false }
+                connection = app
+                return true
+            }
+        }
+
+        func finish(_ result: CLIReply) {
+            let (waiting, app) = lock.withLock { (continuation.take(), connection.take()) }
+            app?.invalidate()
+            waiting?.resume(returning: result)
+        }
+    }
+
     static func send(_ change: CLIChange) async -> CLIReply {
         let unavailable = CLIReply(4, "Start Egron to make changes.")
         guard let peers = CLIPeers() else { return CLIReply(1, "Use the signed command line tool included in Egron.") }
@@ -71,41 +96,28 @@ enum CommandTransport {
         defer { directory.invalidate() }
         let setup = CLIReply(1, "Cannot reach the command service. Install the tool in Egron Settings and allow its login item.")
         return await withCheckedContinuation { continuation in
-            // A timeout, disconnection and a late reply can race. Complete exactly once
-            // and tear down the direct channel, including any pending authentication.
-            let pending = OSAllocatedUnfairLock<CheckedContinuation<CLIReply, Never>?>(initialState: continuation)
-            let active = OSAllocatedUnfairLock<NSXPCConnection?>(initialState: nil)
-            let finish: @Sendable (CLIReply) -> Void = { result in
-                guard let waiting = pending.withLock({ $0.take() }) else { return }
-                active.withLock { $0.take() }?.invalidate()
-                waiting.resume(returning: result)
-            }
+            let pending = PendingCommand(continuation)
             let unknown = CLIReply(1, "The command was interrupted. Check the saved state before trying again.")
-            DispatchQueue.global().asyncAfter(deadline: .now() + 90) { finish(unknown) }
-            guard let proxy = directory.remoteObjectProxyWithErrorHandler({ _ in finish(setup) }) as? CLIRendezvousXPC else {
-                finish(setup)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 90) { pending.finish(unknown) }
+            guard let proxy = directory.remoteObjectProxyWithErrorHandler({ _ in pending.finish(setup) }) as? CLIRendezvousXPC else {
+                pending.finish(setup)
                 return
             }
             proxy.lookup { endpoint in
-                guard let endpoint else { finish(unavailable); return }
+                guard let endpoint else { pending.finish(unavailable); return }
                 let app = NSXPCConnection(listenerEndpoint: endpoint)
                 app.setCodeSigningRequirement(peers.appRequirement)
                 app.remoteObjectInterface = NSXPCInterface(with: CLIApplicationXPC.self)
                 app.resume()
-                let connected = pending.withLock { continuation in
-                    guard continuation != nil else { return false }
-                    active.withLock { $0 = app }
-                    return true
-                }
-                guard connected else { app.invalidate(); return }
-                guard let service = app.remoteObjectProxyWithErrorHandler({ _ in finish(unknown) }) as? CLIApplicationXPC else {
-                    finish(unknown)
+                guard pending.attach(app) else { app.invalidate(); return }
+                guard let service = app.remoteObjectProxyWithErrorHandler({ _ in pending.finish(unknown) }) as? CLIApplicationXPC else {
+                    pending.finish(unknown)
                     return
                 }
                 service.perform(data) { response in
                     guard response.count <= 64 * 1024, let result = FilterIPC.decode(CLIReply.self, from: response),
-                          [0, 1, 3].contains(result.code) else { finish(unknown); return }
-                    finish(result)
+                          [0, 1, 3].contains(result.code) else { pending.finish(unknown); return }
+                    pending.finish(result)
                 }
             }
         }

@@ -712,61 +712,84 @@ extension AppModel {
     /// The file is decoded and validated as data only; an invalid file changes nothing.
     @discardableResult
     public func importRules(from data: Data, mode importMode: RulesImportMode = .merge) throws -> RulesImportSummary {
-        applyValidatedArchive(try RulesArchive.decode(data), mode: importMode)
+        let archive = try RulesArchive.decode(data)
+        if importMode == .merge {
+            return applyMerge(mergeAdditions(archive), total: archive.rules.count)
+        }
+        return replaceRules(archive)
     }
 
-    func applyValidatedArchive(_ archive: RulesArchive, mode importMode: RulesImportMode) -> RulesImportSummary {
-        var summary = RulesImportSummary(addedRules: 0, skippedRules: 0, addedGroups: 0)
-        var importedRules = archive.rules
-        switch importMode {
-        case .replace:
-            let previousGroupIDs = Set(groups.map(\.id))
-            groups = archive.groups.enumerated().map { var g = $1; g.sortOrder = $0; return g }
-            rules = importedRules
-            appGroups = archive.appGroups
-            // Every profile, not only the active one: a profile left naming only the replaced groups would apply no
-            // rule at all once it becomes active. A group kept by id keeps each profile's choice; new groups are on.
-            let importedIDs = Set(groups.map(\.id))
-            for var p in profiles {
-                let kept = p.enabledGroupIDs.intersection(importedIDs)
-                p.enabledGroupIDs = kept.union(importedIDs.subtracting(previousGroupIDs))
-                updateProfile(p)
-            }
-            persist(.replaceRules(groups: groups, rules: rules))
-            persist(.appGroups(appGroups))
-            summary.addedRules = rules.count; summary.addedGroups = groups.count
-        case .merge:
-            var idMap: [UUID: UUID] = [:]
-            for g in archive.groups {
-                if let existing = groups.first(where: { $0.id == g.id || $0.name == g.name }) { idMap[g.id] = existing.id }
-                else {
-                    var n = g; n.sortOrder = (groups.map(\.sortOrder).max() ?? -1) + 1
-                    groups.append(n); idMap[g.id] = n.id; summary.addedGroups += 1
-                    persist(.groups([n]))
-                    if var p = activeProfile { p.enabledGroupIDs.insert(n.id); updateProfile(p) }
-                }
-            }
-            let known = Set(rules.map(\.id))
-            importedRules = importedRules.compactMap { r in
-                if known.contains(r.id) { summary.skippedRules += 1; return nil }
-                var n = r; n.groupID = idMap[r.groupID] ?? r.groupID; return n
-            }
-            for g in archive.appGroups where !appGroups.contains(where: { $0.id == g.id }) { appGroups.append(g); persist(.appGroups([g])) }
-            if !importedRules.isEmpty {
-                var lastOrder = Dictionary(rules.map { ($0.groupID, $0.sortOrder) }, uniquingKeysWith: max)
-                for i in importedRules.indices {
-                    let id = importedRules[i].groupID
-                    let last = lastOrder[id] ?? -1
-                    let order = last == Int.max ? last : last + 1
-                    importedRules[i].sortOrder = order
-                    lastOrder[id] = order
-                }
-                rules.append(contentsOf: importedRules)
-                summary.addedRules = importedRules.count
-                persist(.rules(importedRules))
+    // Resolve destinations and duplicates once so approval and saving use the same changes.
+    func mergeAdditions(_ archive: RulesArchive) -> RulesArchive {
+        var additions = RulesArchive(groups: [], rules: [])
+        var destinations = groups
+        var idMap: [UUID: UUID] = [:]
+        for group in archive.groups {
+            if let existing = destinations.first(where: { $0.id == group.id || $0.name == group.name }) {
+                idMap[group.id] = existing.id
+            } else {
+                destinations.append(group)
+                additions.groups.append(group)
+                idMap[group.id] = group.id
             }
         }
+        let known = Set(rules.map(\.id))
+        additions.rules = archive.rules.compactMap { rule in
+            guard !known.contains(rule.id) else { return nil }
+            var copy = rule
+            copy.groupID = idMap[rule.groupID] ?? rule.groupID
+            return copy
+        }
+        var knownApps = Set(appGroups.map(\.id))
+        additions.appGroups = archive.appGroups.filter { knownApps.insert($0.id).inserted }
+        return additions
+    }
+
+    private func replaceRules(_ archive: RulesArchive) -> RulesImportSummary {
+        let previousGroupIDs = Set(groups.map(\.id))
+        groups = archive.groups.enumerated().map { var g = $1; g.sortOrder = $0; return g }
+        rules = archive.rules
+        appGroups = archive.appGroups
+        // Every profile, not only the active one: a profile left naming only the replaced groups would apply no
+        // rule at all once it becomes active. A group kept by id keeps each profile's choice; new groups are on.
+        let importedIDs = Set(groups.map(\.id))
+        for var p in profiles {
+            let kept = p.enabledGroupIDs.intersection(importedIDs)
+            p.enabledGroupIDs = kept.union(importedIDs.subtracting(previousGroupIDs))
+            updateProfile(p)
+        }
+        persist(.replaceRules(groups: groups, rules: rules))
+        persist(.appGroups(appGroups))
         pushConfiguration()
-        return summary
+        return RulesImportSummary(addedRules: rules.count, skippedRules: 0, addedGroups: groups.count)
+    }
+
+    func applyMerge(_ additions: RulesArchive, total: Int) -> RulesImportSummary {
+        for var group in additions.groups {
+            group.sortOrder = (groups.map(\.sortOrder).max() ?? -1) + 1
+            groups.append(group)
+            persist(.groups([group]))
+            if var p = activeProfile { p.enabledGroupIDs.insert(group.id); updateProfile(p) }
+        }
+        for group in additions.appGroups {
+            appGroups.append(group)
+            persist(.appGroups([group]))
+        }
+        var importedRules = additions.rules
+        if !importedRules.isEmpty {
+            var lastOrder = Dictionary(rules.map { ($0.groupID, $0.sortOrder) }, uniquingKeysWith: max)
+            for i in importedRules.indices {
+                let id = importedRules[i].groupID
+                let last = lastOrder[id] ?? -1
+                let order = last == Int.max ? last : last + 1
+                importedRules[i].sortOrder = order
+                lastOrder[id] = order
+            }
+            rules.append(contentsOf: importedRules)
+            persist(.rules(importedRules))
+        }
+        pushConfiguration()
+        return RulesImportSummary(addedRules: importedRules.count, skippedRules: total - importedRules.count,
+                                  addedGroups: additions.groups.count)
     }
 }
