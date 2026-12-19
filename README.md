@@ -5,8 +5,8 @@
 <h1 align="center">Egron</h1>
 
 <p align="center">
-  <strong>An open source firewall and network monitor for macOS.</strong><br>
-  See every connection your Mac makes, and decide which ones go out.
+  <strong>Open source firewall and network monitor for macOS.</strong><br>
+  Monitor your Mac's connections and block unwanted traffic.
 </p>
 
 <p align="center">
@@ -19,6 +19,7 @@
 <p align="center">
   <a href="https://github.com/Azzurriii/egron/releases/latest"><strong>Download</strong></a> |
   <a href="https://getegron.com">Website</a> |
+  <a href="https://docs.getegron.com">Docs</a> |
   <a href="https://github.com/Azzurriii/egron/issues">Report a bug</a>
 </p>
 
@@ -26,83 +27,86 @@
   <img src=".github/assets/map.webp" width="900" alt="Egron Map: a 3D globe of the last 12 months of connections from the Mac, with the cities in the United States listed by connections and data">
 </p>
 
-Egron shows you which apps on your Mac talk to which servers, and lets you block the ones you don't want. When something new tries to connect, it can stop and ask you first.
+Egron tracks which apps on your Mac connect to which servers and lets you block the ones you don't want. It can also pause new connections and ask you before letting them through.
 
-The firewall is free, with no limits and no trial. Egron Pro is a one-time purchase that pays for the project. The code is open source, so you can also build every feature yourself.
+The entire project, including Pro features, is open source, so you can always build every Egron feature from source.
 
-## What it does
+## Features
 
-- **Network Monitor**: live connections by app or server, with traffic and the rule that matched.
-- **Alerts**: hold new connections until you allow or deny them, once, for a while, or for good.
-- **Rules**: by app, host, domain, IP range, port, protocol or direction. The most specific rule wins.
-- **Known Trackers**: block analytics and ad servers, and see which apps contact them.
-- **Encrypted DNS**: send lookups to Quad9, Cloudflare, Google, NextDNS or your own server over HTTPS, TLS or QUIC.
-- **Map and Traffic**: where your data goes, by country or city, with 12 months of history per app.
-- **Menu bar**: live traffic, recent blocks, and quick mode and pause controls. The menu bar item shows live speed, a graph (Lines, Stream or Bars) and the mode, or just the Egron icon. The speed counts the whole Mac, including connections opened before Egron.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://docs.getegron.com/network-monitor"><img src=".github/assets/feature-monitor.png" alt="Network Monitor: connections grouped by app, with location, port and traffic"></a>
+      <h3>Network Monitor</h3>
+      Live and historical connections grouped by app, showing the server, traffic volume, and the rule that matched.
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://docs.getegron.com/rules"><img src=".github/assets/feature-rules.png" alt="Rules: a rule selected, with the inspector explaining how it is evaluated"></a>
+      <h3>Rules and alerts</h3>
+      Allow or deny traffic by app, host, domain, IP range, port, or protocol. More specific rules take precedence, and new connections can wait for your approval.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://docs.getegron.com/traffic"><img src=".github/assets/feature-traffic.png" alt="Traffic: data over time, top apps, top destinations and countries"></a>
+      <h3>Traffic and Map</h3>
+      Breakdown of where your data goes by app, server, country, and city, kept for up to 12 months.
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://docs.getegron.com/applications"><img src=".github/assets/feature-applications.png" alt="Applications: every app seen on the network, with its signature, rules and traffic"></a>
+      <h3>Applications</h3>
+      A list of every binary that has used the network, along with its code signature and total data sent.
+    </td>
+  </tr>
+</table>
+
+See the [user guide](https://docs.getegron.com) for the full feature breakdown.
 
 ## Install
 
-You need macOS 15 or later.
+Requires macOS 15 or later.
 
 1. Download the DMG from the [latest release](https://github.com/Azzurriii/egron/releases/latest).
-2. Drag Egron into **Applications**. macOS only runs the filter from there.
-3. Open Egron and follow the setup assistant. It walks you through allowing the filter.
+2. Drag Egron into **Applications** (macOS won't run the network filter from anywhere else).
+3. Launch Egron and follow the setup assistant to approve the filter.
 
-Until the filter is allowed, Egron can watch connections but not block them.
+Until you allow the filter, Egron can log connections but won't be able to block them.
 
-To remove it, choose **Egron › Uninstall Egron…**. [UNINSTALL.md](UNINSTALL.md) covers removing it by hand.
+To uninstall, choose **Egron › Uninstall Egron…** (or check [UNINSTALL.md](UNINSTALL.md) for manual steps).
 
 ### Verify your download
 
-Each [release](https://github.com/Azzurriii/egron/releases) lists the commit it was built from and the SHA-256 of the DMG. Egron is signed with Developer ID team `2X8CQ6FBH2` and notarized by Apple.
+Each [release](https://github.com/Azzurriii/egron/releases) lists the build commit and the DMG's SHA-256 hash. Egron is signed with Developer ID team `2X8CQ6FBH2` and notarized by Apple.
 
-```bash
-shasum -a 256 Egron-*.dmg
-codesign -dv --verbose=2 /Applications/Egron.app 2>&1 | grep TeamIdentifier
-spctl --assess -vv /Applications/Egron.app
-```
-
-## Command line
-
-In a build that includes the tool, open **Settings › General › Install Command Line Tool**.
-Run `egron --help` or see the [command guide](docs/CLI.md) for all options.
-
-```sh
-egron status --json
-egron explain --app /usr/bin/curl --host example.org --port 443
-egron history list --since 2026-01-01
-```
-
-Reads use the last saved data on this Mac. A simulated verdict cannot confirm live enforcement.
-Changes require the running app and device owner authentication.
+    shasum -a 256 Egron-*.dmg
+    codesign -dv --verbose=2 /Applications/Egron.app 2>&1 | grep TeamIdentifier
+    spctl --assess -vv /Applications/Egron.app
 
 ## Free and Pro
 
-Everything that protects your Mac is free. Pro adds:
+The core firewall is free. Pro unlocks extra workflow features:
 
-- Blocklists, subscribed by address or imported from files
-- Unlimited profiles that switch by Wi-Fi network (free has one)
+- Subscribed or imported blocklists
+- Unlimited Wi-Fi-based profiles
 - Application groups
-- Rules on a schedule, for chosen days and hours
-- Import and export of rules, and traffic as CSV or JSON Lines
+- Time-based scheduled rules
+- Rule import/export, plus traffic exports as CSV or JSON Lines
 
-Pro is a one-time purchase for up to 5 Macs, with no subscription and no account. If a license is removed, everything you already set up keeps being enforced. Building from source unlocks everything.
+Pro is a one-time purchase covering up to 5 Macs, without requiring a subscription or an account. If you remove a license, any rules you've already created stay active. You can also unlock everything by building from source.
 
 ## Privacy
 
-Your rules, history and settings stay on your Mac. There is no account, no analytics and no Egron server.
+Your rules, history, and settings stay local on your Mac. There is no account system, telemetry, or Egron backend server.
 
-Egron itself only connects to:
+The app only makes outbound connections to:
 
-- **Polar** (`api.polar.sh`), to activate and check a Pro license. Without a license, never.
-- **GitHub** (`github.com`, `release-assets.githubusercontent.com`), to check for and download updates. Egron asks before checking automatically. Builds from source never do this.
-- **DB-IP** (`download.db-ip.com`), only if you download the city database for the Map, and monthly if you turn on its updates.
-- **Blocklists you subscribe to**, once when added and then weekly. Egron can send a list’s ETag back to its original address to check for changes. It removes the tag on redirects.
-- **Your encrypted DNS server**, only once you turn it on. It sees the names you look up, the same way your network's DNS would.
+- **Polar** (`api.polar.sh`) to activate and verify a Pro license. It never touches this if you don't have a license.
+- **GitHub** (`github.com`, `release-assets.githubusercontent.com`) to check for and download updates. It asks before turning on automatic checks, and source builds disable this completely.
+- **DB-IP** (`download.db-ip.com`) if you choose to download the city database for the Map, and once a month if you enable automatic updates for it.
+- **Blocklists you subscribe to**, once when added and weekly after that. Egron may send the list's ETag back to the original URL to check for updates (it strips the tag on redirects).
+- **Your configured encrypted DNS server**, once enabled. It sees your DNS lookups just like your network's normal DNS would.
 
-The Map uses Apple Maps by default, which loads map tiles from Apple. Pick the Outlines style to keep it fully offline. "You" on the Map comes from your Language & Region country unless you pin a spot or opt in to Location Services, which Egron rounds to about a kilometer and never stores.
-
-## How it compares
+## Comparison
 
 | | Egron | Little Snitch | LuLu |
 |---|:---:|:---:|:---:|
@@ -115,13 +119,13 @@ The Map uses Apple Maps by default, which loads map tiles from Apple. Pick the O
 | Trackers by app and company | Yes | | |
 | Encrypted DNS | Yes | Yes | |
 
-From each project's own website in December 2026, not from testing. If something is wrong, please [open an issue](https://github.com/Azzurriii/egron/issues/new/choose).
+Based on each project's website as of December 2026, not hands-on testing. If anything here is outdated or inaccurate, please [open an issue](https://github.com/Azzurriii/egron/issues/new/choose).
 
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) explains how to build Egron and send changes. For anything big, open an issue first. Report security problems privately as described in [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for build instructions and how to submit PRs. If you're planning a larger change, please open an issue first. Security issues should be reported privately per [SECURITY.md](SECURITY.md).
 
-Egron is made by one developer. Buying [Egron Pro](https://getegron.com) or [sponsoring on GitHub](https://github.com/sponsors/Azzurriii) is the best way to keep it going.
+Egron is maintained by one developer. Buying [Egron Pro](https://getegron.com) or [sponsoring on GitHub](https://github.com/sponsors/Azzurriii) is the best way to support ongoing development.
 
 ## Credits
 
@@ -133,4 +137,4 @@ Egron is made by one developer. Buying [Egron Pro](https://getegron.com) or [spo
 
 ## License
 
-[AGPL-3.0-or-later](LICENSE). The Egron name and icon are not covered by it; see [TRADEMARKS.md](TRADEMARKS.md). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+[AGPL-3.0-or-later](LICENSE). The Egron name and icon aren't covered by this license; see [TRADEMARKS.md](TRADEMARKS.md). Participation is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).
