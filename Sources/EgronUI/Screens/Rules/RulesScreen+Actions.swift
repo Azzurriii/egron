@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 import EgronCore
 
 extension RulesScreen {
@@ -47,7 +48,7 @@ extension RulesScreen {
 
     func requestDelete(_ ids: Set<UUID>) {
         let rules = orderedRules(ids)
-        guard !rules.isEmpty else { return }
+        guard !rules.isEmpty, !rules.contains(where: { model.isSubscribed($0) }) else { return }
         pendingDelete = DeleteRequest(ids: rules.map(\.id))
     }
 
@@ -67,7 +68,7 @@ extension RulesScreen {
     @ViewBuilder
     func ruleMenu(for ids: Set<UUID>) -> some View {
         let rules = orderedRules(ids)
-        if !rules.isEmpty {
+        if !rules.isEmpty, !rules.contains(where: { model.isSubscribed($0) }) {
             Button("Edit…", systemImage: "pencil") { edit(ids) }
             Button("Duplicate", systemImage: "plus.square.on.square") { duplicate(ids) }
             Divider()
@@ -76,7 +77,7 @@ extension RulesScreen {
             if rules.contains(where: { !$0.isPriority }) { Button("Set as Priority Rule", systemImage: "arrow.up.to.line") { setPriority(ids, true) } }
             if rules.contains(where: { $0.isPriority }) { Button("Clear Priority", systemImage: "arrow.down.to.line") { setPriority(ids, false) } }
             Menu("Move to Group", systemImage: "folder") {
-                ForEach(model.groups) { group in
+                ForEach(model.groups.filter { $0.subscription == nil }) { group in
                     Button(group.name) { moveRules(rules.map(\.id), to: group) }
                         .disabled(rules.allSatisfy { $0.groupID == group.id })
                 }
@@ -90,10 +91,10 @@ extension RulesScreen {
     func dropOnTable(at offset: Int, payloads: [String], rows: [RuleRow]) {
         guard canReorder, !rows.isEmpty else { return }
         let dropped = RuleDrag.ids(from: payloads).compactMap { model.rule(id: $0) }
-        guard !dropped.isEmpty else { return }
+        guard !dropped.isEmpty, !dropped.contains(where: { model.isSubscribed($0) }) else { return }
         let target: Rule? = offset < rows.count ? rows[offset].rule : nil
         let targetGroupID = target?.groupID ?? rows[rows.count - 1].rule.groupID
-        guard let group = model.group(id: targetGroupID) else { return }
+        guard let group = model.group(id: targetGroupID), group.subscription == nil else { return }
         for r in dropped where r.groupID != targetGroupID { model.moveRule(r.id, toGroup: targetGroupID) }
         let movedIDs = Set(dropped.map(\.id))
         let ordered = model.rules(in: group)
@@ -107,8 +108,8 @@ extension RulesScreen {
         guard model.requirePro(.rulesTransfer) else { return }
         let panel = NSOpenPanel()
         panel.title = "Import Rules"
-        panel.message = "Choose a rules file exported from Egron."
-        panel.allowedContentTypes = [.json]
+        panel.message = "Choose an Egron, Little Snitch or LuLu rules file."
+        panel.allowedContentTypes = [.json, .littleSnitchRules]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -123,8 +124,18 @@ extension RulesScreen {
                 guard size <= RulesArchive.maxBytes else { throw RulesArchive.ImportError.tooLarge }
                 return try Data(contentsOf: url)
             }.value
-            let archive = try RulesArchive.decode(data)
-            pendingImport = PendingImport(data: data, fileName: url.lastPathComponent, ruleCount: archive.rules.count, groupCount: archive.groups.count)
+            let isLittleSnitch = url.pathExtension.lowercased() == "lsrules"
+            let policy = try await Task.detached(priority: .userInitiated) { () -> FirewallImport? in
+                if !isLittleSnitch, let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   root["version"] != nil, root["groups"] != nil { return nil }
+                return try FirewallImport.readFile(data, littleSnitchOnly: isLittleSnitch)
+            }.value
+            if let policy {
+                transfer = FirewallTransfer(name: url.deletingPathExtension().lastPathComponent, policy: policy)
+            } else {
+                let archive = try RulesArchive.decode(data)
+                pendingImport = PendingImport(data: data, fileName: url.lastPathComponent, ruleCount: archive.rules.count, groupCount: archive.groups.count)
+            }
         } catch {
             model.lastError = ModelError(title: "Can’t import “\(url.lastPathComponent)”", message: error.localizedDescription)
         }
@@ -141,6 +152,14 @@ extension RulesScreen {
         } catch {
             model.lastError = ModelError(title: "Can’t import “\(item.fileName)”", message: error.localizedDescription)
         }
+    }
+
+    func exportLittleSnitch() {
+        guard model.requirePro(.rulesTransfer) else { return }
+        do {
+            let export = try LittleSnitchExport(rules: model.rules, groups: model.groups)
+            transfer = FirewallTransfer(name: "Export Little Snitch Rules", export: export)
+        } catch { model.lastError = ModelError(title: "Can’t export rules", message: error.localizedDescription) }
     }
 
     func exportRules() {

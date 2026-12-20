@@ -150,6 +150,7 @@ public final class AppModel {
     public internal(set) var appleServicesOfferPending = false
     /// An existing user has not yet been asked whether to turn on the built-in Known Trackers list.
     public internal(set) var trackerListOfferPending = false
+    var refreshingRuleGroups: Set<UUID> = []
     public internal(set) var refreshingBlocklistIDs: Set<UUID> = []
     /// The setup assistant is open with these steps; `nil` when it is closed.
     public internal(set) var onboardingPlan: OnboardingPlan?
@@ -371,7 +372,7 @@ extension AppModel {
     }
 
     public var engineConfiguration: RuleEngine.Configuration {
-        RuleEngine.Configuration(rules: rules, groups: groups, blocklists: blocklists, appGroups: appGroups,
+        RuleEngine.Configuration(rules: rules, groups: groups.map(\.localCopy), blocklists: blocklists, appGroups: appGroups,
                                  profile: activeProfile, mode: mode, filterEnabled: filterEnabled,
                                  allowIncomingFromLocalNetwork: settings.allowIncomingFromLocalNetwork, pause: pause)
     }
@@ -385,6 +386,7 @@ extension AppModel {
 
 enum PersistOp: Sendable {
     case rules([Rule]), deleteRules([UUID])
+    case firewall(RuleGroup, [Rule], Blocklist?)
     case groups([RuleGroup]), deleteGroup(UUID)
     case appGroups([AppGroup]), deleteAppGroup(UUID)
     case profiles([Profile]), deleteProfile(UUID)
@@ -403,6 +405,7 @@ enum PersistOp: Sendable {
         switch self {
         case .rules(let r): try await store.save(rules: r)
         case .deleteRules(let ids): try await store.deleteRules(ids: ids)
+        case .firewall(let g, let r, let b): try await store.saveFirewall(group: g, rules: r, blocklist: b)
         case .groups(let g): try await store.save(groups: g)
         case .deleteGroup(let id): try await store.deleteGroup(id: id)
         case .appGroups(let g): try await store.save(appGroups: g)

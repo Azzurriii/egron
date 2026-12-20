@@ -86,6 +86,8 @@ at the specificity of the entry (`host`/IP = host rank, `*.domain` = domain rank
 * a broader user rule loses (`Allow Safari → any server` does not override a blocklisted domain), unless it is a priority rule.
 `*.example.com` matches `example.com` and every subdomain. Blocklists never apply to incoming connections.
 
+A blocklist imported with a Little Snitch rule group also requires its owning group to be enabled globally and in the active profile. Turning the group off stops both its rules and its blocklist. Entries use the same precedence as other blocklists.
+
 The built-in Known Trackers list (`TrackerCatalog.listID`) and subscribed lists are ordinary blocklists here. The
 Trackers report's per-app switch adds ordinary deny rules (`App → any server in tracker domain`, outgoing) to the
 "Blocked Trackers" group (`AppModel.blockedTrackersGroupID`). Being app-specific, they beat the same entry on a

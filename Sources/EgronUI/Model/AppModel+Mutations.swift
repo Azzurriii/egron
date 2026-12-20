@@ -65,6 +65,7 @@ extension AppModel {
     /// Adds a rule at the end of its group. Returns `nil` and sets `lastError` if it is invalid.
     @discardableResult
     public func addRule(_ rule: Rule) -> Rule? {
+        guard !isSubscribed(rule) else { return nil }
         if let issue = validate(rule).first { fail("Can’t create the rule", issue); return nil }
         var r = rule
         r.sortOrder = (rules.filter { $0.groupID == r.groupID }.map(\.sortOrder).max() ?? -1) + 1
@@ -76,6 +77,7 @@ extension AppModel {
 
     public func updateRule(_ rule: Rule) {
         guard let i = rules.firstIndex(where: { $0.id == rule.id }) else { return }
+        guard !isSubscribed(rule), !isSubscribed(rules[i]) else { return }
         if let issue = validate(rule).first { fail("Can’t save the rule", issue); return }
         // An editor or table action can hold a snapshot from before the latest tick.
         var rule = rule
@@ -88,7 +90,7 @@ extension AppModel {
 
     @discardableResult
     public func deleteRule(_ id: UUID) -> Bool {
-        guard rule(id: id) != nil else { return false }
+        guard let rule = rule(id: id), !isSubscribed(rule) else { return false }
         rules.removeAll { $0.id == id }
         if selectedRuleID == id { selectedRuleID = nil }
         persist(.deleteRules([id]))
@@ -106,6 +108,7 @@ extension AppModel {
 
     public func toggleRule(_ id: UUID) {
         guard let i = rules.firstIndex(where: { $0.id == id }) else { return }
+        guard !isSubscribed(rules[i]) else { return }
         rules[i].isEnabled.toggle()
         persist(.rules([rules[i]]))
         pushConfiguration()
@@ -124,6 +127,7 @@ extension AppModel {
 
     /// Reorders rules inside a group. Order is display-only; precedence never depends on it.
     public func moveRules(in group: RuleGroup, fromOffsets: IndexSet, toOffset: Int) {
+        guard self.group(id: group.id)?.subscription == nil else { return }
         var ordered = rules(in: group)
         ordered.move(fromOffsets: fromOffsets, toOffset: toOffset)
         for (i, r) in ordered.enumerated() { if let idx = rules.firstIndex(where: { $0.id == r.id }) { rules[idx].sortOrder = i } }
@@ -145,7 +149,7 @@ extension AppModel {
         let cond = RuleCondition(app: .app(ref), server: server, port: .single(c.endpoint.port), transport: .any,
                                  direction: c.direction == .incoming ? .incoming : .outgoing)
         let stored: Rule
-        if var existing = rules.first(where: { $0.condition == cond && $0.lifetime == .forever }) {
+        if var existing = rules.first(where: { !isSubscribed($0) && $0.condition == cond && $0.lifetime == .forever }) {
             existing.action = action
             updateRule(existing)
             stored = existing
@@ -172,6 +176,8 @@ extension AppModel {
 
     public func updateGroup(_ group: RuleGroup) {
         guard let i = groups.firstIndex(where: { $0.id == group.id }) else { return }
+        guard groups[i].subscription == group.subscription else { return }
+        if group.subscription != nil, groups[i].name != group.name || groups[i].color != group.color { return }
         groups[i] = group
         persist(.groups([group]))
         pushConfiguration()
@@ -183,6 +189,7 @@ extension AppModel {
         let doomed = rules.filter { $0.groupID == id }.map(\.id)
         rules.removeAll { $0.groupID == id }
         groups.removeAll { $0.id == id }
+        if let list = blocklists.first(where: { $0.ruleGroupID == id }) { removeBlocklist(list.id) }
         if rulesScope == .group(id) { rulesScope = .all }
         for i in profiles.indices where profiles[i].enabledGroupIDs.remove(id) != nil { persist(.profiles([profiles[i]])) }
         persist(.deleteRules(doomed)); persist(.deleteGroup(id))
@@ -534,6 +541,7 @@ extension AppModel {
     }
 
     public func presentRuleEditor(editing rule: Rule) {
+        guard !isSubscribed(rule) else { return }
         openRuleEditor(RuleEditorRequest(rule: rule, isNew: false, context: nil))
     }
 
@@ -545,7 +553,7 @@ extension AppModel {
 
     @discardableResult
     public func commitRuleEditor(_ request: RuleEditorRequest) -> Bool {
-        if !validate(request.rule).isEmpty { return false }
+        if isSubscribed(request.rule) || !validate(request.rule).isEmpty { return false }
         if request.isNew { guard addRule(request.rule) != nil else { return false } } else { updateRule(request.rule) }
         selectedRuleID = request.rule.id
         ruleEditorRequest = nil
@@ -725,7 +733,7 @@ extension AppModel {
         var destinations = groups
         var idMap: [UUID: UUID] = [:]
         for group in archive.groups {
-            if let existing = destinations.first(where: { $0.id == group.id || $0.name == group.name }) {
+            if let existing = destinations.first(where: { $0.id == group.id || ($0.subscription == nil && $0.name == group.name) }) {
                 idMap[group.id] = existing.id
             } else {
                 destinations.append(group)
@@ -738,7 +746,7 @@ extension AppModel {
             guard !known.contains(rule.id) else { return nil }
             var copy = rule
             copy.groupID = idMap[rule.groupID] ?? rule.groupID
-            return copy
+            return isSubscribed(copy) ? nil : copy
         }
         var knownApps = Set(appGroups.map(\.id))
         additions.appGroups = archive.appGroups.filter { knownApps.insert($0.id).inserted }
@@ -746,6 +754,7 @@ extension AppModel {
     }
 
     private func replaceRules(_ archive: RulesArchive) -> RulesImportSummary {
+        for list in blocklists where list.ruleGroupID != nil { removeBlocklist(list.id) }
         let previousGroupIDs = Set(groups.map(\.id))
         groups = archive.groups.enumerated().map { var g = $1; g.sortOrder = $0; return g }
         rules = archive.rules

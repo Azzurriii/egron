@@ -36,7 +36,10 @@ public struct RulesArchive: Codable, Sendable, Equatable {
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601
         e.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try e.encode(self)
+        // An archive can transfer snapshots, never authority to contact a URL.
+        var snapshot = self
+        snapshot.groups = groups.map(\.localCopy)
+        return try e.encode(snapshot)
     }
 
     /// Decodes and validates. Throws `ImportError` for anything malformed; never partially imports.
@@ -44,10 +47,11 @@ public struct RulesArchive: Codable, Sendable, Equatable {
         guard data.count <= maxBytes else { throw ImportError.tooLarge }
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
-        let archive: RulesArchive
+        var archive: RulesArchive
         do { archive = try d.decode(RulesArchive.self, from: data) }
         catch { throw ImportError.invalid(String(describing: error)) }
         guard archive.version <= currentVersion else { throw ImportError.unsupportedVersion(archive.version) }
+        archive.groups = archive.groups.map(\.localCopy)
         let groupIDs = Set(archive.groups.map(\.id))
         for rule in archive.rules {
             if let issue = RuleValidator.validate(rule).first { throw ImportError.invalid("rule “\(rule.displayName())”: \(issue)") }

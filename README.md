@@ -94,6 +94,14 @@ The core firewall is free. Pro unlocks extra workflow features:
 
 Pro is a one-time purchase covering up to 5 Macs, without requiring a subscription or an account. If you remove a license, any rules you've already created stay active. You can also unlock everything by building from source.
 
+## Moving rules from another firewall
+
+In Rules, open the ellipsis menu and choose **Import Rules**. Select a Little Snitch .lsrules file or LuLu’s rules.json. Review the matches, adjustments and skipped items before importing. Each file gets a new group, even if another group has the same name. Little Snitch’s denied hosts, domains and addresses appear in Blocklists and follow the group’s switch.
+
+**Subscribe to Rule Group** previews an HTTPS .lsrules file. Only subscribe to publishers you trust. They can add allow rules, including priority rules, on later updates. Use the group’s sidebar menu to refresh, turn off or delete it. An empty, invalid or partially unsupported update keeps the last good copy. To edit rules yourself, import a local file instead.
+
+**Export Little Snitch Rules** lists rules it cannot represent before you save. Use Egron’s JSON export to keep group structure and Egron-specific conditions. JSON exports contain a snapshot of subscribed rules without subscription URLs.
+
 ## Privacy
 
 Your rules, history, and settings stay local on your Mac. There is no account system, telemetry, or Egron backend server.
@@ -103,6 +111,7 @@ The app only makes outbound connections to:
 - **Polar** (`api.polar.sh`) to activate and verify a Pro license. It never touches this if you don't have a license.
 - **GitHub** (`github.com`, `release-assets.githubusercontent.com`) to check for and download updates. It asks before turning on automatic checks, and source builds disable this completely.
 - **DB-IP** (`download.db-ip.com`) if you choose to download the city database for the Map, and once a month if you enable automatic updates for it.
+- **Rule group URLs you provide**, when you preview a file, then weekly if you subscribe or whenever you refresh it. Failed checks retry after an hour.
 - **Blocklists you subscribe to**, once when added and weekly after that. Egron may send the list's ETag back to the original URL to check for updates (it strips the tag on redirects).
 - **Your configured encrypted DNS server**, once enabled. It sees your DNS lookups just like your network's normal DNS would.
 

@@ -50,7 +50,7 @@ public struct AppIdentity: Sendable, Codable, Hashable, Identifiable {
                 groupNames: [String] = [], id: String? = nil) {
         self.id = id ?? bundleID ?? path
         self.name = name
-        self.letter = letter ?? String(name.first.map { Character($0.uppercased()) } ?? "?")
+        self.letter = letter ?? name.first?.uppercased() ?? "?"
         self.tileHex = tileHex
         self.bundleID = bundleID
         self.path = path
@@ -93,7 +93,7 @@ public struct AppRef: Sendable, Codable, Hashable {
     public init(name: String, letter: String? = nil, tileHex: String = "#8E8E93", bundleID: String? = nil, teamID: String? = nil,
                 path: String? = nil, identifyBy: IdentifyBy = .signature, pinnedHash: String? = nil) {
         self.name = name
-        self.letter = letter ?? String(name.first.map { Character($0.uppercased()) } ?? "?")
+        self.letter = letter ?? name.first?.uppercased() ?? "?"
         self.tileHex = tileHex; self.bundleID = bundleID; self.teamID = teamID; self.path = path; self.identifyBy = identifyBy
         self.pinnedHash = pinnedHash
     }

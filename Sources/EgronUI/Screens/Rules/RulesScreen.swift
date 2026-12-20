@@ -15,6 +15,7 @@ struct RulesScreen: View {
     @State var showTidyUp = false
     @State var pendingDelete: DeleteRequest?
     @State var pendingImport: PendingImport?
+    @State var transfer: FirewallTransfer?
     @State var importResult: String?
 
     struct DeleteRequest: Identifiable {
@@ -83,6 +84,7 @@ struct RulesScreen: View {
         .navigationSubtitle(subtitle(shown: rows.count, total: allRows.count, suggestionCount: suggestions.count))
         .toolbar { toolbarContent(shown: rows.count, total: allRows.count, suggestionCount: suggestions.count) }
         .background { keyboardShortcuts }
+        .sheet(item: $transfer) { FirewallTransferSheet(transfer: $0) }
         .sheet(isPresented: $showTidyUp) { TidyUpSheet(onReveal: reveal) }
         .confirmationDialog(deleteTitle(pendingDelete), isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                             titleVisibility: .visible, presenting: pendingDelete) { request in
@@ -185,6 +187,12 @@ struct RulesScreen: View {
         ToolbarItem {
             Menu {
                 Button("Import Rules…", systemImage: "square.and.arrow.down") { chooseImport() }
+                Button("Subscribe to Rule Group…", systemImage: "link") {
+                    if model.requirePro(.rulesTransfer) { transfer = FirewallTransfer(name: "Subscribe to Rule Group") }
+                }
+                Button("Export Little Snitch Rules…", systemImage: "square.and.arrow.up") {
+                    exportLittleSnitch()
+                }.disabled(model.rules.isEmpty)
                 Button("Export Rules…", systemImage: "square.and.arrow.up") { exportRules() }.disabled(model.rules.isEmpty)
                 Divider()
                 Button("New Rule Group…", systemImage: "folder.badge.plus") { model.ruleGroupPrompt = .new }
@@ -219,7 +227,7 @@ struct RulesScreen: View {
             Button("Duplicate Rule") { duplicate(selection) }.keyboardShortcut("d", modifiers: .command)
             Button("Edit Rule") { edit(selection) }.keyboardShortcut("e", modifiers: .command)
         }
-        .disabled(selection.isEmpty)
+        .disabled(selection.isEmpty || orderedRules(selection).contains(where: { model.isSubscribed($0) }))
         .opacity(0).frame(width: 0, height: 0).allowsHitTesting(false).accessibilityHidden(true)
     }
 }

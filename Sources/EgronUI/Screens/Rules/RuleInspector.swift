@@ -13,12 +13,14 @@ extension RulesScreen {
                           onEdit: { model.presentRuleEditor(editing: rule) },
                           onDuplicate: { duplicate([rule.id]) },
                           onDelete: { requestDelete([rule.id]) })
+                .disabled(model.isSubscribed(rule))
         } else {
             RuleSelectionInspector(rules: selected,
                                    onEnable: { setEnabled(selection, $0) },
                                    onDuplicate: { duplicate(selection) },
                                    onMove: { moveRules(selected.map(\.id), to: $0) },
                                    onDelete: { requestDelete(selection) })
+                .disabled(selected.contains(where: { model.isSubscribed($0) }))
         }
     }
 }
@@ -235,7 +237,7 @@ struct RuleSelectionInspector: View {
                     Button("Turn Off") { onEnable(false) }.disabled(rules.allSatisfy { !$0.isEnabled })
                 }
                 Menu("Move to Group") {
-                    ForEach(model.groups) { group in
+                    ForEach(model.groups.filter { $0.subscription == nil }) { group in
                         Button(group.name) { onMove(group) }.disabled(rules.allSatisfy { $0.groupID == group.id })
                     }
                 }

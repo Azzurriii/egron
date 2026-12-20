@@ -89,8 +89,10 @@ public struct RuleEngine: Sendable {
         self.activeGroupIDs = Set(configuration.groups.filter { g in
             g.isEnabled && (profile == nil || profile!.enabledGroupIDs.contains(g.id))
         }.map(\.id))
+        let enabledGroups = activeGroupIDs
         let activeLists = configuration.blocklists.filter { l in
-            l.isEnabled && (profile == nil || profile!.enabledBlocklistIDs.contains(l.id))
+            if let owner = l.ruleGroupID, !enabledGroups.contains(owner) { return false }
+            return l.isEnabled && (profile == nil || profile!.enabledBlocklistIDs.contains(l.id))
         }
         let versions = activeLists.map(\.version)
         if let previous, previous.indexedLists == versions {

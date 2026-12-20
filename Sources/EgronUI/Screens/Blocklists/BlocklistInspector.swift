@@ -81,7 +81,7 @@ struct BlocklistInspector: View {
                 }
                 Button("Export Entries…", systemImage: "square.and.arrow.up") { BlocklistFiles.exportEntries(of: list, model: model) }
                     .disabled(list.entries.isEmpty)
-                if !list.isBuiltIn {
+                if !list.isBuiltIn && list.ruleGroupID == nil {
                     Button("Remove List…", systemImage: "trash", role: .destructive) { onRemove(list.id) }
                 }
             }

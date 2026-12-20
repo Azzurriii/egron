@@ -170,12 +170,12 @@ extension AppModel {
                 return CLIReply(0, "Active profile saved.")
             }
         case .removeRule(let id):
-            guard let target = rule(id: id) else { throw CommandError("Rule not found.") }
+            guard let target = rule(id: id), !isSubscribed(target) else { throw CommandError("Rule not found.") }
             return CommandRequest(reason: "remove the \(ruleScope(target)) (\(id))") {
                 self.deleteRule(id) ? CLIReply(0, "Rule removed.") : CLIReply(1, "Rule not found.")
             }
         case .setRuleEnabled(let id, let enabled):
-            guard let target = rule(id: id) else { throw CommandError("Rule not found.") }
+            guard let target = rule(id: id), !isSubscribed(target) else { throw CommandError("Rule not found.") }
             return CommandRequest(reason: "\(enabled ? "enable" : "disable") the \(ruleScope(target)) (\(id))") {
                 self.setRuleEnabled(id, enabled)
                 return CLIReply(0, "Rule state saved.")
@@ -188,7 +188,7 @@ extension AppModel {
             }
         case .addRule(var rule):
             guard self.rule(id: rule.id) == nil else { throw CommandError("Rule ID already exists.") }
-            guard group(id: rule.groupID) != nil else { throw CommandError("Rule group not found.") }
+            guard group(id: rule.groupID) != nil, !isSubscribed(rule) else { throw CommandError("Rule group not found.") }
             if rule.schedule != nil, !isPro { throw CommandError("Scheduled rules require Egron Pro.") }
             if let id = rule.exceptionForBlocklistID {
                 guard let list = blocklists.first(where: { $0.id == id }), rule.action == .allow else {

@@ -26,7 +26,7 @@ extension RulesScreen {
         Table(of: RuleRow.self, selection: $selection, sortOrder: $sortOrder, columnCustomization: $columns) {
             TableColumn("On", value: \.enabledSort) { row in
                 Toggle("Enabled", isOn: Binding(get: { row.rule.isEnabled }, set: { model.setRuleEnabled(row.id, $0) }))
-                    .labelsHidden().toggleStyle(.checkbox)
+                    .labelsHidden().toggleStyle(.checkbox).disabled(model.isSubscribed(row.rule))
                     .help(row.rule.isEnabled ? "Turn this rule off" : "Turn this rule on")
             }
             .width(36)
@@ -156,7 +156,17 @@ extension RulesScreen {
 
     @ViewBuilder
     func emptyState(allCount: Int) -> some View {
-        if allCount == 0 {
+        if case .group(let id) = effectiveScope, let list = model.blocklists.first(where: { $0.ruleGroupID == id }),
+           !model.rules.contains(where: { $0.groupID == id }) {
+            ContentUnavailableView {
+                Label("Blocklist", systemImage: "shield.lefthalf.filled")
+            } actions: {
+                Button("View Blocklist (\(list.entryCount) entries)") {
+                    model.selectedBlocklistID = list.id
+                    model.navigate(to: .blocklists)
+                }
+            }
+        } else if allCount == 0 {
             ContentUnavailableView {
                 Label("No Rules Yet", systemImage: "list.bullet.rectangle")
             } description: {

@@ -147,7 +147,7 @@ struct BlocklistsScreen: View {
         } primaryAction: { ids in
             if let id = ids.first { show(id) }
         }
-        .onDeleteCommand { if let list = model.blocklists.first(where: { $0.id == model.selectedBlocklistID }), !list.isBuiltIn { removalTarget = list.id } }
+        .onDeleteCommand { if let list = model.blocklists.first(where: { $0.id == model.selectedBlocklistID }), !list.isBuiltIn && list.ruleGroupID == nil { removalTarget = list.id } }
         .overlay {
             if lists.isEmpty { ContentUnavailableView.search(text: model.searchText) }
         }
@@ -165,7 +165,7 @@ struct BlocklistsScreen: View {
                 Button("Update Now") { model.refreshBlocklistReportingErrors(id) }
                     .disabled(model.refreshingBlocklistIDs.contains(id))
             }
-            if !list.isBuiltIn {
+            if !list.isBuiltIn && list.ruleGroupID == nil {
                 Divider()
                 Button("Remove List…", role: .destructive) { removalTarget = id }
             }

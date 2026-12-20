@@ -55,7 +55,7 @@ extension AppModel {
                                       direction: c.direction == .incoming ? .incoming : .outgoing)
         var rule: Rule
         var isNew = false
-        if var existing = rules.first(where: { $0.action == .allow && $0.condition == condition && $0.lifetime == .forever }) {
+        if var existing = rules.first(where: { !isSubscribed($0) && $0.action == .allow && $0.condition == condition && $0.lifetime == .forever }) {
             if !existing.isEnabled { existing.isEnabled = true; updateRule(existing) }
             rule = existing
         } else {
