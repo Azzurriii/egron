@@ -317,7 +317,7 @@ struct RuleEditorForm: View {
     private var organisationSection: some View {
         Section("Organisation") {
             Picker("Group", selection: $draft.groupID) {
-                ForEach(model.groups) { g in
+                ForEach(model.groups.filter { $0.subscription == nil }) { g in
                     Label { Text(g.name) } icon: { Image(systemName: "circle.fill").foregroundStyle(Theme.color(for: g.color)) }.tag(g.id)
                 }
             }

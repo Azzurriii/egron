@@ -5,10 +5,10 @@ import EgronCore
 extension Blocklist {
     /// "Local file", "Built in" or "Subscription" (also the sort key of the Source column).
     var sourceTitle: String {
-        switch source { case .imported: "Local file"; case .builtIn: "Built in"; case .remote: "Subscription" }
+        switch source { case .ruleGroup: "Rule group"; case .imported: "Local file"; case .builtIn: "Built in"; case .remote: "Subscription" }
     }
     var sourceSymbol: String {
-        switch source { case .imported: "doc.text"; case .builtIn: "shield.checkered"; case .remote: "link" }
+        switch source { case .ruleGroup: "folder"; case .imported: "doc.text"; case .builtIn: "shield.checkered"; case .remote: "link" }
     }
     /// A subscribed list whose last download failed still blocks with its last good entries.
     var statusTitle: String { lastError != nil && isEnabled ? "Update failed" : status.title }

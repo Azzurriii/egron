@@ -145,7 +145,7 @@ extension AppModel {
     public func group(id: UUID) -> RuleGroup? { groups.first { $0.id == id } }
     public func rule(id: UUID?) -> Rule? { id.flatMap { id in rules.first { $0.id == id } } }
     public var defaultGroup: RuleGroup? {
-        groups.first { $0.name == "My Rules" } ?? groups.first
+        groups.first { $0.subscription == nil && $0.name == "My Rules" } ?? groups.first { $0.subscription == nil }
     }
 
     public func ruleTitle(_ rule: Rule) -> String { rule.displayName(appGroups: appGroups) }
@@ -157,14 +157,16 @@ extension AppModel {
         _ = unusedRuleRevision
         if let cached = analysisCache.suggestions { return cached }
         let now = clock()
+        let subscribed = Set(groups.filter { $0.subscription != nil }.map(\.id))
+        let editable = subscribed.isEmpty ? rules : rules.filter { !subscribed.contains($0.groupID) }
         if analysisCache.redundantIDs == nil {
-            analysisCache.redundantIDs = RuleAnalyzer.redundantRuleIDs(in: rules, now: now)
+            analysisCache.redundantIDs = RuleAnalyzer.redundantRuleIDs(in: editable, now: now)
             analysisCache.nextExpiry = rules.compactMap { rule -> Date? in
                 guard rule.isEnabled, case .until(let end) = rule.lifetime, end > now else { return nil }
                 return end
             }.min() ?? .distantFuture
         }
-        let fresh = RuleAnalyzer.suggestions(rules: rules, groups: groups, now: now,
+        let fresh = RuleAnalyzer.suggestions(rules: editable, groups: groups, now: now,
                                              redundantIDs: analysisCache.redundantIDs, appInstalled: appInstalled)
         analysisCache.suggestions = fresh
         analysisCache.byRule = Dictionary(fresh.map { ($0.ruleID, $0.kind) }, uniquingKeysWith: { a, _ in a })
@@ -274,7 +276,7 @@ extension AppModel {
 
     public func appWideRule(for app: AppIdentity, action: RuleAction) -> Rule? {
         let cond = appWideCondition(for: app, action: action)
-        return rules.first { $0.lifetime == .forever && $0.condition == cond }
+        return rules.first { !isSubscribed($0) && $0.lifetime == .forever && $0.condition == cond }
     }
 
     public func countryStats(range: TrafficRange = .h24, appID: String? = nil, now: Date = Date()) -> [CountryStat] {

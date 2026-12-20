@@ -18,7 +18,7 @@ struct RuleGroupRows: View {
         Label {
             Text(group.name)
         } icon: {
-            Image(systemName: "circle.fill").imageScale(.small).foregroundStyle(Theme.color(for: group.color))
+            Image(systemName: group.subscription == nil ? "circle.fill" : "link").imageScale(.small).foregroundStyle(Theme.color(for: group.color))
         }
         .badge(count)
         .opacity(group.isEnabled ? 1 : 0.5)
@@ -26,7 +26,7 @@ struct RuleGroupRows: View {
         .listRowBackground(dropTarget == group.id ? Theme.accent.opacity(0.25) : nil)
         .dropDestination(for: String.self) { payloads, _ in
             let ids = RuleDrag.ids(from: payloads)
-            guard !ids.isEmpty else { return false }
+            guard !ids.isEmpty, group.subscription == nil else { return false }
             for id in ids { model.moveRule(id, toGroup: group.id) }
             return true
         } isTargeted: { targeted in
@@ -38,6 +38,26 @@ struct RuleGroupRows: View {
 
     @ViewBuilder
     private func menu(for group: RuleGroup) -> some View {
+        if let source = group.subscription {
+            Text(source.url.absoluteString)
+            Text("Last updated: \(source.updatedAt.formatted())")
+            if let error = source.lastError { Text("Last error: \(error)") }
+            Button("Refresh Now", systemImage: "arrow.clockwise") { Task { await model.refreshRuleGroup(group.id) } }
+                .disabled(model.refreshingRuleGroups.contains(group.id))
+        } else {
+            appearanceMenu(group)
+        }
+        Button(group.isEnabled ? "Turn Off" : "Turn On", systemImage: "poweroff") { model.setGroupEnabled(group.id, !group.isEnabled) }
+        if let list = model.blocklists.first(where: { $0.ruleGroupID == group.id }) {
+            Button("View Blocklist", systemImage: "shield.lefthalf.filled") {
+                model.selectedBlocklistID = list.id
+                model.navigate(to: .blocklists)
+            }
+        }
+        specialActions(group)
+    }
+
+    @ViewBuilder private func appearanceMenu(_ group: RuleGroup) -> some View {
         Button("Rename…", systemImage: "pencil") { model.ruleGroupPrompt = .rename(group) }
         Menu("Color", systemImage: "paintpalette") {
             Picker("Color", selection: Binding(get: { group.color }, set: { color in
@@ -47,7 +67,9 @@ struct RuleGroupRows: View {
             }
             .pickerStyle(.inline)
         }
-        Button(group.isEnabled ? "Turn Off" : "Turn On", systemImage: "poweroff") { model.setGroupEnabled(group.id, !group.isEnabled) }
+    }
+
+    @ViewBuilder private func specialActions(_ group: RuleGroup) -> some View {
         if group.id == AppleServices.groupID, let rule = model.rule(id: AppleServices.ruleID), model.canLimitToAppleDomains(rule) {
             Toggle("Only Apple Domains", isOn: Binding(get: { rule.condition.server == .appleDomains },
                                                        set: { model.setOnlyAppleDomains(rule.id, $0) }))
@@ -82,7 +104,11 @@ struct RuleGroupPrompts: ViewModifier {
                 Button("Cancel", role: .cancel) {}
             } message: { group in
                 let n = model.rules.filter { $0.groupID == group.id }.count
-                Text(n == 0 ? "The group is empty. This can’t be undone." : "This also deletes its \(n) \(n == 1 ? "rule" : "rules"). This can’t be undone.")
+                if let list = model.blocklists.first(where: { $0.ruleGroupID == group.id }) {
+                    Text("This also deletes \(n) rules and the group’s blocklist with \(list.entryCount) entries. This can’t be undone.")
+                } else {
+                    Text(n == 0 ? "The group is empty. This can’t be undone." : "This also deletes its \(n) \(n == 1 ? "rule" : "rules"). This can’t be undone.")
+                }
             }
     }
 

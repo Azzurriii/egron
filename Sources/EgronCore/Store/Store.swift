@@ -279,10 +279,12 @@ public actor Store {
     // MARK: - Rules & groups
 
     public func save(rules: [Rule]) throws {
-        try db.transaction {
-            try db.runMany("INSERT INTO rules (id, group_id, sort_order, enabled, json) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET group_id = excluded.group_id, sort_order = excluded.sort_order, enabled = excluded.enabled, json = excluded.json", rules) { r in
-                [.text(r.id.uuidString), .text(r.groupID.uuidString), .int(r.sortOrder), .bool(r.isEnabled), .blob(try encoder.encode(r))]
-            }
+        try db.transaction { try write(rules: rules) }
+    }
+
+    private func write(rules: [Rule]) throws {
+        try db.runMany("INSERT INTO rules (id, group_id, sort_order, enabled, json) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET group_id = excluded.group_id, sort_order = excluded.sort_order, enabled = excluded.enabled, json = excluded.json", rules) { r in
+            [.text(r.id.uuidString), .text(r.groupID.uuidString), .int(r.sortOrder), .bool(r.isEnabled), .blob(try encoder.encode(r))]
         }
     }
 
@@ -291,11 +293,13 @@ public actor Store {
     }
 
     public func save(groups: [RuleGroup]) throws {
-        try db.transaction {
-            for g in groups {
-                try db.run("INSERT INTO rule_groups (id, sort_order, json) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET sort_order = excluded.sort_order, json = excluded.json",
-                           [.text(g.id.uuidString), .int(g.sortOrder), .blob(try encoder.encode(g))])
-            }
+        try db.transaction { try write(groups: groups) }
+    }
+
+    private func write(groups: [RuleGroup]) throws {
+        for g in groups {
+            try db.run("INSERT INTO rule_groups (id, sort_order, json) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET sort_order = excluded.sort_order, json = excluded.json",
+                       [.text(g.id.uuidString), .int(g.sortOrder), .blob(try encoder.encode(g))])
         }
     }
 
@@ -329,20 +333,22 @@ public actor Store {
     public func deleteProfile(id: UUID) throws { try db.run("DELETE FROM profiles WHERE id = ?", [.text(id.uuidString)]) }
 
     public func save(blocklist list: Blocklist, replacingEntries: Bool = true) throws {
+        try db.transaction { try write(blocklist: list, replacingEntries: replacingEntries) }
+    }
+
+    private func write(blocklist list: Blocklist, replacingEntries: Bool = true) throws {
         var meta = list
         meta.entries = []
         let json = try encoder.encode(meta)
-        try db.transaction {
-            try db.run("INSERT INTO blocklists (id, sort_order, enabled, json) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET sort_order = excluded.sort_order, enabled = excluded.enabled, json = excluded.json",
-                       [.text(list.id.uuidString), .int(list.sortOrder), .bool(list.isEnabled), .blob(json)])
-            if replacingEntries {
-                guard let key = try db.query("SELECT key FROM list_keys WHERE list_id = ?", [.text(list.id.uuidString)], { $0.int(0) }).first else {
-                    throw SQLiteError(code: SQLITE_CORRUPT, message: "Missing blocklist key", sql: "list_keys")
-                }
-                try db.run("DELETE FROM list_values WHERE key = ?", [.int(key)])
-                try db.runMany("INSERT OR IGNORE INTO list_values (key, value) VALUES (?, ?)", list.entries) {
-                    [.int(key), .text($0.value)]
-                }
+        try db.run("INSERT INTO blocklists (id, sort_order, enabled, json) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET sort_order = excluded.sort_order, enabled = excluded.enabled, json = excluded.json",
+                   [.text(list.id.uuidString), .int(list.sortOrder), .bool(list.isEnabled), .blob(json)])
+        if replacingEntries {
+            guard let key = try db.query("SELECT key FROM list_keys WHERE list_id = ?", [.text(list.id.uuidString)], { $0.int(0) }).first else {
+                throw SQLiteError(code: SQLITE_CORRUPT, message: "Missing blocklist key", sql: "list_keys")
+            }
+            try db.run("DELETE FROM list_values WHERE key = ?", [.int(key)])
+            try db.runMany("INSERT OR IGNORE INTO list_values (key, value) VALUES (?, ?)", list.entries) {
+                [.int(key), .text($0.value)]
             }
         }
     }
@@ -395,6 +401,16 @@ public actor Store {
     // MARK: - Whole-database operations
 
     /// Replaces rules/groups wholesale (used by "import rules, replace existing").
+    /// Commit a refresh as one snapshot. A failed write must not leave a half-updated group.
+    public func saveFirewall(group: RuleGroup, rules: [Rule], blocklist: Blocklist?) throws {
+        try db.transaction {
+            try write(groups: [group])
+            try db.run("DELETE FROM rules WHERE group_id = ?", [.text(group.id.uuidString)])
+            try write(rules: rules)
+            if let blocklist { try write(blocklist: blocklist) }
+        }
+    }
+
     public func replaceRules(groups: [RuleGroup], rules: [Rule]) throws {
         try db.transaction {
             try db.run("DELETE FROM rules")

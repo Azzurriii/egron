@@ -55,6 +55,9 @@ extension AppModel {
 
     /// Starts a download for every subscribed list that is due (`BlocklistDownload.isDue`). Runs at launch and then once a minute.
     func refreshDueBlocklists(now: Date = Date()) {
+        for group in groups where group.subscription?.isDue(at: now) == true && !refreshingRuleGroups.contains(group.id) {
+            Task { [weak self] in await self?.refreshRuleGroup(group.id) }
+        }
         for list in blocklists where BlocklistDownload.isDue(list, now: now) && !refreshingBlocklistIDs.contains(list.id) {
             let id = list.id
             Task { [weak self] in await self?.refreshBlocklist(id) }

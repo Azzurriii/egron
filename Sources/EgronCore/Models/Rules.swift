@@ -309,12 +309,38 @@ public enum GroupColor: String, Sendable, Codable, CaseIterable, Hashable {
     case blue, purple, orange, gray, green, red, teal, pink, indigo, yellow
 }
 
+public struct RuleSubscription: Sendable, Codable, Hashable {
+    public let url: URL
+    public var updatedAt: Date
+    public var checkedAt: Date
+    public var lastError: String?
+
+    public init(url: URL, at date: Date) {
+        self.url = url
+        updatedAt = date
+        checkedAt = date
+    }
+
+    public func isDue(at now: Date) -> Bool {
+        let interval = lastError == nil ? BlocklistDownload.refreshInterval : BlocklistDownload.retryInterval
+        return now < checkedAt || now.timeIntervalSince(checkedAt) >= interval
+    }
+}
+
 public struct RuleGroup: Sendable, Codable, Hashable, Identifiable {
     public var id: UUID
     public var name: String
     public var color: GroupColor
     public var isEnabled: Bool
     public var sortOrder: Int
+
+    public var subscription: RuleSubscription?
+
+    public var localCopy: RuleGroup {
+        var copy = self
+        copy.subscription = nil
+        return copy
+    }
 
     public init(id: UUID = UUID(), name: String, color: GroupColor = .blue, isEnabled: Bool = true, sortOrder: Int = 0) {
         self.id = id; self.name = name; self.color = color; self.isEnabled = isEnabled; self.sortOrder = sortOrder

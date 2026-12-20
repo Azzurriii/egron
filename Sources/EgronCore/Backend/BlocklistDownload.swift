@@ -108,7 +108,7 @@ public enum BlocklistDownload {
     }
 
     static func redirectedRequest(_ request: URLRequest) -> URLRequest? {
-        guard request.url?.scheme?.lowercased() == "https" else { return nil }
+        guard let url = request.url, subscriptionURL(url.absoluteString) == url else { return nil }
         var redirected = request
         redirected.setValue(nil, forHTTPHeaderField: "If-None-Match")
         return redirected
@@ -141,18 +141,29 @@ public enum BlocklistDownload {
         }
     }
 
-    private static func download(_ url: URL, tag: String?) async throws -> (Data, HTTPURLResponse) {
+    public static func ruleGroup(_ url: URL) async throws -> FirewallImport {
+        guard subscriptionURL(url.absoluteString) == url else { throw Failure.notHTTPS }
+        let data: Data, response: HTTPURLResponse
+        do { (data, response) = try await download(url, tag: nil, limit: RulesArchive.maxBytes) }
+        catch Failure.tooLarge { throw RulesArchive.ImportError.tooLarge }
+        guard response.statusCode == 200 else { throw Failure.http(response.statusCode) }
+        let result = try FirewallImport.readFile(data, littleSnitchOnly: true)
+        guard !result.isEmpty else { throw RulesArchive.ImportError.invalid("No usable rules or blocklist entries.") }
+        return result
+    }
+
+    private static func download(_ url: URL, tag: String?, limit: Int = BlocklistParser.maxBytes) async throws -> (Data, HTTPURLResponse) {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 60
         config.timeoutIntervalForResource = 300
         config.httpCookieAcceptPolicy = .never
         config.httpShouldSetCookies = false
         config.urlCache = nil
-        let delegate = Collector(limit: BlocklistParser.maxBytes)
+        let delegate = Collector(limit: limit)
         let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         var request = URLRequest(url: url)
-        request.setValue("text/plain, */*;q=0.1", forHTTPHeaderField: "Accept")
+        request.setValue("text/plain, application/json, */*;q=0.1", forHTTPHeaderField: "Accept")
         request.setValue(tag, forHTTPHeaderField: "If-None-Match")
         let task = session.dataTask(with: request)
         let data = try await withTaskCancellationHandler {

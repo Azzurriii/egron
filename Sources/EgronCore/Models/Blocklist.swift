@@ -82,6 +82,7 @@ public struct BlocklistEntry: Sendable, Hashable, Codable {
 /// an HTTPS address the user subscribed to, which Egron downloads again every week (`BlocklistDownload`).
 public enum BlocklistSource: Sendable, Hashable, Codable {
     case imported(path: String)
+    case ruleGroup(UUID)
     /// `version` is the `TrackerCatalog.version` the entries came from.
     case builtIn(version: Int)
     case remote(url: URL)
@@ -125,6 +126,7 @@ public struct Blocklist: Sendable, Codable, Hashable, Identifiable {
 
     public var sourceDescription: String {
         switch source {
+        case .ruleGroup: "Rule group"
         case .imported: "Imported file"
         case .builtIn: "Built into Egron"
         case .remote(let url): url.host() ?? "Subscription"
@@ -132,11 +134,13 @@ public struct Blocklist: Sendable, Codable, Hashable, Identifiable {
     }
     public var location: String {
         switch source {
+        case .ruleGroup: name
         case .imported(let p): p
         case .builtIn: "Egron"
         case .remote(let url): url.absoluteString
         }
     }
+    public var ruleGroupID: UUID? { if case .ruleGroup(let id) = source { id } else { nil } }
     public var isBuiltIn: Bool { if case .builtIn = source { true } else { false } }
     public var remoteURL: URL? { if case .remote(let url) = source { url } else { nil } }
 
