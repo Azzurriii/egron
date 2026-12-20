@@ -4,6 +4,31 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-20
+
+### Added
+
+- **Lockdown** blocks every incoming and outgoing connection without changing your rules
+  ([#81](https://github.com/Azzurriii/egron/issues/81)). Turn it on in Settings > Protection > Lockdown after
+  confirming. It comes before Pause, rules, blocklists and modes, and only loopback and the macOS DHCP client are
+  exempt. While it is on, the menu bar shows a lock and **End Lockdown** replaces Pause. It stays on across restarts.
+- **The `egron` command line tool** for status, rule explanations, rules, mode, profiles, blocklists and history, with
+  JSON output ([#23](https://github.com/Azzurriii/egron/issues/23)). Install it from Settings > General. Changes go
+  through the running app and ask you to authenticate.
+- **Import Little Snitch and LuLu rules** into a new group after a preview, and export rules as Little Snitch rules
+  ([#19](https://github.com/Azzurriii/egron/issues/19)).
+- **Subscribe to `.lsrules` rule groups** over HTTPS. They refresh weekly, keep the last good copy when an update
+  fails, and are read-only.
+- **Activity Bars and Traffic Meter** menu bar graphs ([#111](https://github.com/Azzurriii/egron/issues/111)).
+  Activity Bars shows five minutes in ten bars, scaled to the recent average. Traffic Meter shows ten segments per
+  direction.
+- **Monochrome** menu bar item, and a live preview of it in Settings > General.
+
+### Changed
+
+- Rates and Traffic Meter update every second; Lines, Stream and Bars advance every three seconds.
+- Network Monitor search stays responsive while typing on long lists.
+
 ## [1.7.7] - 2026-12-16
 
 ### Fixed
