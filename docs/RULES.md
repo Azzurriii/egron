@@ -16,7 +16,9 @@ flows and pending alerts and asks macOS to drop open sockets it still tracks. It
 saw or no longer controls. The extension saves Lockdown in its configuration and restores it on restart, even with
 the app closed. Older configurations default to off.
 
-The free switch in Settings > Protection and the menu bar panel requires an active filter to turn on. It cancels any pause and
+Lockdown is free. Turning it on requires an active filter and confirmation in Settings > Protection.
+While it is on, the menu bar shows a lock and the panel replaces Pause with End Lockdown.
+You can end Lockdown immediately from the panel or Settings. Enabling Lockdown cancels any pause and
 disables Pause and the filter switch until Lockdown ends. Turning it off restores normal evaluation without editing
 rules. Monitoring-only mode cannot enforce Lockdown.
 

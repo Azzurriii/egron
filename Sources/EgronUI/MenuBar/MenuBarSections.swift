@@ -239,13 +239,30 @@ struct MenuBarPauseRow: View {
     var body: some View {
         PanelCard(height: MenuBarMetrics.pause, padding: EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12)) {
             HStack(spacing: 10) {
-                LockdownToggle().controlSize(.small)
-                Spacer(minLength: 8)
-                if let pause = model.pause {
-                    PauseTimeLeft(pause: pause).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if model.lockdown {
+                    Label(model.status.isFiltering ? "Lockdown" : "Lockdown requested", systemImage: "lock.fill")
+                        .font(.callout.weight(.semibold))
+                    Spacer(minLength: 4)
+                    Button("End Lockdown") { model.setLockdown(false) }
+                        .buttonStyle(.borderedProminent).controlSize(.small).fixedSize()
+                } else {
+                    Image(systemName: model.pause == nil ? "pause" : "play.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(model.pause == nil ? Theme.accent : Theme.attention)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill((model.pause == nil ? Theme.accent : Theme.attention).opacity(0.14)))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(model.pause == nil ? "Pause protection" : "Protection paused")
+                            .font(.callout.weight(.semibold)).lineLimit(1)
+                        if let pause = model.pause {
+                            PauseTimeLeft(pause: pause).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    PauseControl()
+                        .menuStyle(.button).buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
                 }
-                PauseControl()
-                    .menuStyle(.button).buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
             }
             .frame(maxHeight: .infinity)
         }

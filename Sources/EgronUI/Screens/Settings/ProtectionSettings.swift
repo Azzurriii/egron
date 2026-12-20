@@ -50,15 +50,24 @@ struct ProtectionSettings: View {
     }
 }
 
-struct LockdownToggle: View {
+private struct LockdownToggle: View {
+    @State private var confirmLockdown = false
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Toggle(isOn: Binding(get: { model.lockdown }, set: { model.setLockdown($0) })) {
+        Toggle(isOn: Binding(get: { model.lockdown }, set: { on in
+            if on { confirmLockdown = true } else { model.setLockdown(false) }
+        })) {
             Label("Lockdown", systemImage: model.lockdown ? "lock.fill" : "lock.open")
         }
         .toggleStyle(.switch)
         .disabled(!model.lockdown && !(model.status.isFiltering && model.filterEnabled))
+        .confirmationDialog("Turn on Lockdown?", isPresented: $confirmLockdown, titleVisibility: .visible) {
+            Button("Turn On Lockdown", role: .destructive) { model.setLockdown(true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This Mac will lose internet and local network access. Calls and downloads may stop. Lockdown stays on even if you quit Egron. You can end it from the menu bar or here.")
+        }
         .help(model.lockdown ? "End Lockdown and resume normal filtering" : "Block network connections except loopback and macOS DHCP")
     }
 }

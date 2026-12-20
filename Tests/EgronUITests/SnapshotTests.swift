@@ -80,8 +80,11 @@ import EgronCore
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let model = AppModel.preview
         model.status = .active
+        let panelSize = CGSize(width: MenuBarMetrics.width, height: MenuBarMetrics.height)
+        try Self.render(MenuBarPanel().environment(model).background(.background), size: panelSize,
+                        appearance: .aqua, to: out.appendingPathComponent("menubar-normal.png"))
         model.setLockdown(true)
-        try Self.render(MenuBarPanel().environment(model).background(.background), size: CGSize(width: MenuBarMetrics.width, height: MenuBarMetrics.height),
+        try Self.render(MenuBarPanel().environment(model).background(.background), size: panelSize,
                         appearance: .aqua, to: out.appendingPathComponent("menubar-lockdown.png"))
         try Self.render(ProtectionSettings().environment(model), size: CGSize(width: 640, height: 640),
                         appearance: .darkAqua, to: out.appendingPathComponent("protection-lockdown.png"))
