@@ -14,6 +14,7 @@
 	<key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+	<key>LSUIElement</key><true/>
 	<key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSHumanReadableCopyright</key><string>Egron</string>
 	<key>NSLocationUsageDescription</key><string>Egron reads the name of the Wi-Fi network you are on to switch profiles automatically, which macOS only provides to apps with Location access. Egron reads your location only if you choose Location Services for the map in Settings, rounds it to about a kilometer and never stores it.</string>
