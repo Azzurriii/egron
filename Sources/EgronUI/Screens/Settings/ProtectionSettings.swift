@@ -12,11 +12,13 @@ struct ProtectionSettings: View {
                 }
                 Toggle("Filter connections", isOn: Binding(get: { model.filterEnabled }, set: { model.setFilterEnabled($0) }))
                     .disabled(model.lockdown)
-                LockdownToggle()
                 pauseRow
                 Toggle("Switch profiles automatically", isOn: model.setting(\.switchProfilesAutomatically))
             } header: {
                 Text("Filtering")
+            }
+            Section("Lockdown") {
+                LockdownToggle()
             }
             if !model.trackerCatalog.isEmpty {
                 Section {
@@ -55,12 +57,9 @@ private struct LockdownToggle: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Toggle(isOn: Binding(get: { model.lockdown }, set: { on in
+        Toggle("Block internet and local network access", isOn: Binding(get: { model.lockdown }, set: { on in
             if on { confirmLockdown = true } else { model.setLockdown(false) }
-        })) {
-            Label("Lockdown", systemImage: model.lockdown ? "lock.fill" : "lock.open")
-        }
-        .toggleStyle(.switch)
+        }))
         .disabled(!model.lockdown && !(model.status.isFiltering && model.filterEnabled))
         .confirmationDialog("Turn on Lockdown?", isPresented: $confirmLockdown, titleVisibility: .visible) {
             Button("Turn On Lockdown", role: .destructive) { model.setLockdown(true) }
