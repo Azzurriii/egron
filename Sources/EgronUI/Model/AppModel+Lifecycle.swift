@@ -105,6 +105,7 @@ extension AppModel {
             refreshConnections()
             await purgeSessionRules()
             await pinTeamlessAppRefs()
+            await pinAppleProgramsBySigningID()
         } catch {
             persistenceFailed(error)
             bootstrapDefaults()
@@ -195,6 +196,33 @@ extension AppModel {
     /// without a team now means Apple's own software (`AppRef.matches`), so the team of the app installed with that
     /// identifier is pinned in, once. An app that is gone, or whose signature does not validate, keeps the rule as it
     /// was (it then matches only Apple-signed code).
+    /// Rules pinned to the build of an Apple program found by path move to its signing identifier, when that build is
+    /// still the one on disk: the same code the rule was made for, so the next macOS or Safari update keeps them.
+    func pinAppleProgramsBySigningID(
+        fileSigning: @escaping @Sendable (String) -> CodeSigning = AppIdentityResolver.fileSigning(executablePath:)
+    ) async {
+        let pinnedPaths = Set(rules.compactMap { rule -> String? in
+            guard case .app(let ref) = rule.condition.app, ref.identifyBy == .path, ref.appleSigningID == nil,
+                  ref.pinnedHash != nil else { return nil }
+            return ref.path
+        })
+        guard !pinnedPaths.isEmpty else { return }
+        let signings: [String: CodeSigning] = await Task.detached(priority: .utility) {
+            Dictionary(uniqueKeysWithValues: pinnedPaths.map { ($0, fileSigning($0)) })
+        }.value
+        var changed: [Rule] = []
+        for i in rules.indices {
+            guard case .app(var ref) = rules[i].condition.app, ref.identifyBy == .path, ref.appleSigningID == nil,
+                  let path = ref.path, let signing = signings[path], signing.kind == .appleSystem,
+                  let hash = ref.pinnedHash, hash == signing.cdhash else { continue }
+            ref.pin(to: signing)
+            guard ref.appleSigningID != nil else { continue }
+            rules[i].condition.app = .app(ref)
+            changed.append(rules[i])
+        }
+        if !changed.isEmpty { persist(.rules(changed)) }
+    }
+
     func pinTeamlessAppRefs() async {
         let teamless: (AppRef) -> Bool = { $0.identifyBy == .signature && $0.teamID == nil && $0.bundleID != nil }
         var refs: [AppRef] = rules.compactMap { if case .app(let r) = $0.condition.app, teamless(r) { r } else { nil } }

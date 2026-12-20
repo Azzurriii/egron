@@ -25,7 +25,7 @@ public struct LittleSnitchExport: Sendable {
                 if ref.identifyBy == .signature, let id = ref.bundleID, let team = ref.teamID,
                    !id.isEmpty, !team.isEmpty, !id.contains("/"), !team.contains("/") {
                     row["process"] = "identifier.\(team)/\(id)"
-                } else if ref.identifyBy == .path, ref.pinnedHash == nil, let path = ref.path, path.hasPrefix("/") {
+                } else if ref.identifyBy == .path, ref.isUnpinned, let path = ref.path, path.hasPrefix("/") {
                     row["process"] = path
                 } else { skip("Pinned build or signature without a team"); continue }
             case .group, .appleServices: skip("Application group or Apple services"); continue

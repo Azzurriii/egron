@@ -105,6 +105,7 @@ public enum RuleAnalyzer {
         case (.any, _): appOK = true
         case (.app(let x), .app(let y)):
             appOK = x.isSameApp(as: y) && x.identifyBy == y.identifyBy && (x.pinnedHash == nil || x.pinnedHash == y.pinnedHash)
+                && (x.appleSigningID == nil || x.appleSigningID == y.appleSigningID)
         case (.group(let x), .group(let y)): appOK = x == y
         case (.appleServices, .appleServices): appOK = true
         default: appOK = false

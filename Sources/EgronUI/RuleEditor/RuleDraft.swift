@@ -95,7 +95,7 @@ struct RuleDraft {
         notes = rule.notes
         isEnabled = rule.isEnabled
         isPriority = rule.isPriority
-        if case .app(let ref) = c.app { allowUpdatesAtPath = ref.identifyBy == .path && ref.pinnedHash == nil } else { allowUpdatesAtPath = false }
+        if case .app(let ref) = c.app { allowUpdatesAtPath = ref.identifyBy == .path && ref.isUnpinned } else { allowUpdatesAtPath = false }
     }
 
     func generatedTitle(appGroups: [AppGroup], now: Date = Date()) -> String {
@@ -109,19 +109,19 @@ struct RuleDraft {
         return nil
     }
 
-    /// The code directory hash of the program at a path; injectable for tests.
-    var codeHash: (String) -> String? = AppIdentityResolver.codeHash(executablePath:)
+    /// The signature of the program at a path; injectable for tests.
+    var fileSigning: (String) -> CodeSigning = AppIdentityResolver.fileSigning(executablePath:)
     /// `build()` runs on every render of the editor; the file's signature is read once per path.
-    private let hashMemo = HashMemo()
+    private let signingMemo = SigningMemo()
 
-    private final class HashMemo {
+    private final class SigningMemo {
         var path: String?
-        var hash: String?
+        var signing = CodeSigning(kind: .unsigned)
     }
 
-    private func pathHash(_ path: String) -> String? {
-        if hashMemo.path != path { hashMemo.path = path; hashMemo.hash = codeHash(path) }
-        return hashMemo.hash
+    private func pathSigning(_ path: String) -> CodeSigning {
+        if signingMemo.path != path { signingMemo.path = path; signingMemo.signing = fileSigning(path) }
+        return signingMemo.signing
     }
 
     func build(now: Date = Date()) -> Result<Rule, DraftErrors> {
@@ -135,10 +135,10 @@ struct RuleDraft {
                 ref.identifyBy = ref.bundleID == nil ? .path : identifyBy
                 if ref.identifyBy == .path && ref.path == nil { errors.append("This application has no known file path, so it can’t be identified by path.") }
                 if ref.identifyBy == .path, !allowUpdatesAtPath, let path = ref.path {
-                    // Pinned to the program as it is now, unless the rule already names a build.
-                    ref.pinnedHash = ref.pinnedHash ?? pathHash(path)
+                    // Pinned to the program as it is now, unless the rule already names a build or an Apple program.
+                    if ref.isUnpinned { ref.pin(to: pathSigning(path)) }
                 } else {
-                    ref.pinnedHash = nil
+                    ref.pinnedHash = nil; ref.appleSigningID = nil
                 }
                 app = .app(ref)
             } else { errors.append("Choose an application."); app = .any }
