@@ -49,7 +49,8 @@ struct CommandLineToolInstaller: View {
 
         let agent = SMAppService.agent(plistName: "EgronCLI.plist")
         do {
-            if agent.status == .notRegistered { try agent.register() }
+            // An agent that was never registered often reports .notFound rather than .notRegistered.
+            if agent.status == .notRegistered || agent.status == .notFound { try agent.register() }
             switch agent.status {
             case .enabled:
                 didRegister()

@@ -48,8 +48,20 @@ final class Uninstaller: AppUninstaller {
             catch { notes.append("Remove the Egron command line agent in Login Items.") }
         }
         let link = "/usr/local/bin/egron"
-        if (try? FileManager.default.destinationOfSymbolicLink(atPath: link)) == Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/egron").path {
-            notes.append("Remove the command line link at \(link).")
+        let tool = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/egron").path
+        if (try? FileManager.default.destinationOfSymbolicLink(atPath: link)) == tool {
+            if unlink(link) != 0 {
+                // Elevate only this constant command. rm without -r removes the link itself and
+                // cannot delete a directory put there in its place.
+                let script = NSAppleScript(source: """
+                    do shell script "/bin/rm /usr/local/bin/egron" with administrator privileges
+                    """)
+                var details: NSDictionary?
+                _ = script?.executeAndReturnError(&details)
+            }
+            if (try? FileManager.default.destinationOfSymbolicLink(atPath: link)) == tool {
+                notes.append("Remove the command line link at \(link).")
+            }
         }
         removeUserFiles(keepingData: keepingData)
         let app = Bundle.main.bundleURL
