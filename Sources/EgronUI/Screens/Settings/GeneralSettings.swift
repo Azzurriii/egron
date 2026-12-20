@@ -50,6 +50,15 @@ struct GeneralSettings: View {
             }
             .pickerStyle(.segmented)
             .disabled(!s.showMenuBarIcon)
+            if s.showMenuBarIcon {
+                LabeledContent("Preview") {
+                    MenuBarIcon()
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 8)
+                        .frame(height: 28)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+                }
+            }
             MenuBarDetailOptions()
                 .disabled(!s.showMenuBarIcon || !s.showNetworkSpeed)
         }

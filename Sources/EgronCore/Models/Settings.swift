@@ -8,6 +8,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var menuBarShowsGraph: Bool = true
     public var menuBarShowsMode: Bool = true
     public var menuBarGraphShape: MenuBarGraphShape = .stream
+    public var menuBarMonochrome = false
     /// Keep the Dock icon even with no window open. It also shows while a window is open, or the menu bar icon is hidden.
     public var showDockIcon: Bool = false
     public var launchAtLogin: Bool = false
@@ -36,6 +37,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
+        case menuBarMonochrome
         case showMenuBarIcon, showNetworkSpeed, menuBarShowsRates, menuBarShowsGraph, menuBarShowsMode, menuBarGraphShape, showDockIcon, launchAtLogin, showAlerts, playAlertSound, historyRetentionDays
         case switchProfilesAutomatically, showLocations, defaultAlertScope, defaultAlertRemember, resolveHostNames
         case allowIncomingFromLocalNetwork, updateCityDatabaseMonthly, homeLocationSource, pinnedHomeLocation
@@ -53,6 +55,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         menuBarShowsMode = try c.decodeIfPresent(Bool.self, forKey: .menuBarShowsMode) ?? menuBarShowsMode
         menuBarGraphShape = (try? c.decodeIfPresent(MenuBarGraphShape.self, forKey: .menuBarGraphShape))
             ?? (c.contains(.showNetworkSpeed) && showNetworkSpeed ? .lines : menuBarGraphShape)
+        menuBarMonochrome = try c.decodeIfPresent(Bool.self, forKey: .menuBarMonochrome) ?? menuBarMonochrome
         showDockIcon = try c.decodeIfPresent(Bool.self, forKey: .showDockIcon) ?? showDockIcon
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? launchAtLogin
         showAlerts = try c.decodeIfPresent(Bool.self, forKey: .showAlerts) ?? showAlerts
@@ -77,9 +80,17 @@ public enum MenuBarGraphShape: String, Sendable, Codable, Hashable, CaseIterable
     case lines
     case stream
     case bars
+    case activityBars
+    case trafficMeter = "compactBars" // Preserve the original preference key.
 
     public var id: String { rawValue }
     public var title: String {
-        switch self { case .lines: "Lines"; case .stream: "Stream"; case .bars: "Bars" }
+        switch self {
+        case .lines: "Lines"
+        case .stream: "Stream"
+        case .bars: "Bars"
+        case .activityBars: "Activity Bars"
+        case .trafficMeter: "Traffic Meter"
+        }
     }
 }

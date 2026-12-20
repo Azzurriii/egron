@@ -32,16 +32,16 @@ private final class Flag: @unchecked Sendable {
         let m = AppModel.preview
         m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 500, bytesOut: 100))
         m.secondTick(1)
-        for n in 2...(MenuBarSpeedImage.historyLength + 1) { m.secondTick(n) }
+        for n in 2...(MenuBarSpeedImage.historyLength + 3) { m.secondTick(n) }
         #expect(m.speedHistory == Array(repeating: RatePoint(received: 0, sent: 0), count: MenuBarSpeedImage.historyLength))
         let fired = Flag()
         withObservationTracking {
             _ = m.speedHistory
         } onChange: { fired.set() }
-        m.secondTick(32)
+        for n in 34...36 { m.secondTick(n) }
         #expect(!fired.isSet)
         m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 1, bytesOut: 0))
-        m.secondTick(33)
+        for n in 37...39 { m.secondTick(n) }
         #expect(fired.isSet)
     }
 

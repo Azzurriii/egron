@@ -424,6 +424,7 @@ struct MenuBarDetailOptions: View {
             ForEach(MenuBarGraphShape.allCases) { Text($0.title).tag($0) }
         }
         .disabled(!s.menuBarShowsGraph)
+        Toggle("Monochrome", isOn: model.setting(\.menuBarMonochrome))
     }
 }
 

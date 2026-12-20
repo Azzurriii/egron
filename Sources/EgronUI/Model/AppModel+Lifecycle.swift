@@ -453,6 +453,31 @@ extension AppModel {
         return low
     }
 
+    private func updateMenuBarHistory(_ point: RatePoint) {
+        guard settings.showMenuBarIcon && settings.showNetworkSpeed && settings.menuBarShowsGraph else {
+            pendingMenuBarSamples.removeAll(keepingCapacity: true)
+            if !speedHistory.isEmpty { speedHistory = [] }
+            if !activityHistory.isEmpty { activityHistory = [] }
+            return
+        }
+
+        // Keep both histories ready when switching styles. Only publish completed intervals.
+        pendingMenuBarSamples.append(point)
+        let interval = MenuBarSpeedImage.secondsPerStep
+        if pendingMenuBarSamples.count.isMultiple(of: interval) {
+            let next = (speedHistory + pendingMenuBarSamples.suffix(interval)).suffix(MenuBarSpeedImage.historyLength)
+            if !speedHistory.elementsEqual(next) { speedHistory = Array(next) }
+        }
+
+        guard pendingMenuBarSamples.count == MenuBarSpeedImage.activitySecondsPerStep else { return }
+        let count = Double(pendingMenuBarSamples.count)
+        let average = RatePoint(received: pendingMenuBarSamples.reduce(0) { $0 + $1.received } / count,
+                                sent: pendingMenuBarSamples.reduce(0) { $0 + $1.sent } / count)
+        pendingMenuBarSamples.removeAll(keepingCapacity: true)
+        let next = (activityHistory + [average]).suffix(MenuBarSpeedImage.stepCount)
+        if !activityHistory.elementsEqual(next) { activityHistory = Array(next) }
+    }
+
     /// Observable state is written only when it changed, so an idle second redraws nothing.
     func secondTick(_ n: Int) {
         let now = Date()
@@ -465,16 +490,7 @@ extension AppModel {
         if liveInRate != inRate { liveInRate = inRate }
         if liveOutRate != outRate { liveOutRate = outRate }
         if appRates != rates { appRates = rates }
-        if settings.showMenuBarIcon && settings.showNetworkSpeed && settings.menuBarShowsGraph {
-            let point = RatePoint(received: inRate, sent: outRate)
-            let full = speedHistory.count == MenuBarSpeedImage.historyLength
-            if !full || !speedHistory.allSatisfy({ $0 == point }) {
-                if full { speedHistory.removeFirst() }
-                speedHistory.append(point)
-            }
-        } else if !speedHistory.isEmpty {
-            speedHistory = []
-        }
+        updateMenuBarHistory(RatePoint(received: inRate, sent: outRate))
         accumulatedIn = 0; accumulatedOut = 0; accumulatedByApp.removeAll(keepingCapacity: true)
         if !flowChanges.isEmpty { refreshConnections() }
         applyMatchCounts()
