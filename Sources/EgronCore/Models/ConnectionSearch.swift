@@ -14,13 +14,15 @@ public struct ConnectionQuery: Sendable, Equatable {
         public var value: String
         public var isNegated: Bool
         let foldedValue: String
+        let hostDots: Int
         let cidr: CIDR?
 
         public init(field: Field?, value: String, isNegated: Bool = false) {
             self.field = field
             self.value = value
             self.isNegated = isNegated
-            self.foldedValue = value.lowercased()
+            self.foldedValue = field == .host ? DomainName.normalize(value) : value.lowercased()
+            self.hostDots = field == .host ? foldedValue.utf8.count(where: { $0 == 46 }) : 0
             self.cidr = field == .ip ? CIDR(value) : nil
         }
 
@@ -122,7 +124,7 @@ public struct ConnectionQuery: Sendable, Equatable {
     /// Suggestions for the word being typed at the end of `text`: field names while typing one, then values for that
     /// field from `values`, best match first.
     public static func completions(for text: String, limit: Int = 8, values: (Field) -> [String]) -> [Completion] {
-        guard let last = scan(text).last, !(text.last?.isWhitespace ?? true) || last.isOpen else { return [] }
+        guard limit > 0, let last = scan(text).last, !(text.last?.isWhitespace ?? true) || last.isOpen else { return [] }
         let head = String(Array(text)[..<last.start])
         var word = last.raw
         var sign = ""
@@ -143,9 +145,15 @@ public struct ConnectionQuery: Sendable, Equatable {
 
         var seen = Set<String>()
         var starts: [String] = [], contains: [String] = []
-        for value in values(field) where !value.isEmpty && seen.insert(value.lowercased()).inserted {
+        for value in values(field) where !value.isEmpty {
             let v = value.lowercased()
-            if folded.isEmpty || v.hasPrefix(folded) { starts.append(value) } else if v.contains(folded) { contains.append(value) }
+            guard seen.insert(v).inserted else { continue }
+            if folded.isEmpty || v.hasPrefix(folded) {
+                starts.append(value)
+                if starts.count == limit { break }
+            } else if contains.count < limit && v.contains(folded) {
+                contains.append(value)
+            }
         }
         return (starts + contains).prefix(limit).map { value in
             let term = Term(field: field, value: value, isNegated: !sign.isEmpty)
@@ -156,14 +164,12 @@ public struct ConnectionQuery: Sendable, Equatable {
     // MARK: - Matching
 
     public func matches(_ connection: Connection, in context: Context = Context()) -> Bool {
-        let hasTextTerms = terms.contains { $0.field == nil }
-        let genericFields = hasTextTerms ? Self.genericFields(connection, context: context) : []
-        return terms.allSatisfy { term in
+        terms.allSatisfy { term in
             let matched: Bool
             if let field = term.field {
                 matched = Self.matches(field, term: term, connection: connection, context: context)
             } else {
-                matched = genericFields.contains { $0.contains(term.foldedValue) }
+                matched = Self.matchesText(term.foldedValue, connection, context)
             }
             return term.isNegated ? !matched : matched
         }
@@ -180,7 +186,7 @@ public struct ConnectionQuery: Sendable, Equatable {
                 .contains { $0.lowercased().contains(folded) }
         case .host:
             guard let host = endpoint.host else { return false }
-            return Self.host(DomainName.normalize(host), matches: DomainName.normalize(value))
+            return Self.host(DomainName.normalize(host), matches: term)
         case .ip:
             if let cidr = term.cidr {
                 guard let address = IPAddress(endpoint.ip) else { return false }
@@ -224,32 +230,34 @@ public struct ConnectionQuery: Sendable, Equatable {
 
     /// Match whole trailing labels, so `example.com` includes `chat.example.com` but not `notexample.com`,
     /// `example.com.evil.net` or `example.company.io`. Only the last label may be partial, as `chat.example.c` while typing.
-    private static func host(_ host: String, matches needle: String) -> Bool {
-        guard !needle.isEmpty else { return false }
-        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
-        for index in labels.indices {
-            let suffix = labels[index...].joined(separator: ".")
-            if suffix.hasPrefix(needle), !suffix.dropFirst(needle.count).contains(".") { return true }
+    private static func host(_ host: String, matches term: Term) -> Bool {
+        guard !term.foldedValue.isEmpty else { return false }
+        // Only the suffix with the same number of labels can match.
+        var dots = term.hostDots
+        for i in host.indices.reversed() where host[i] == "." {
+            if dots == 0 { return host[host.index(after: i)...].hasPrefix(term.foldedValue) }
+            dots -= 1
         }
-        return false
+        return dots == 0 && host.hasPrefix(term.foldedValue)
     }
 
-    /// Keep bare-word search identical to the original connection search.
-    private static func genericFields(_ connection: Connection, context: Context) -> [String] {
-        let endpoint = connection.endpoint
-        var values = [
-            connection.app.name,
-            endpoint.host ?? "",
-            endpoint.ip,
-            String(endpoint.port),
-            endpoint.transport.title,
-            PortServices.name(for: endpoint.port) ?? "",
-        ]
-        if context.showLocations {
-            values += [endpoint.geo?.city ?? "", endpoint.geo?.country ?? "", endpoint.geo?.countryCode ?? ""]
+    /// Stop at the first match without building a lowercased array for every flow.
+    private static func matchesText(_ needle: String, _ connection: Connection, _ context: Context) -> Bool {
+        func contains(_ value: String) -> Bool {
+            let folded = value.lowercased()
+            // Most network fields are ASCII. Skip Unicode substring search on obvious misses,
+            // but retain canonical equivalence for names containing non-ASCII characters.
+            if let first = needle.utf8.first, !folded.utf8.contains(first),
+               folded.utf8.allSatisfy({ $0 < 128 }) { return false }
+            return folded.contains(needle)
         }
-        if context.searchesInterface { values += [connection.interface.name, connection.interface.displayName] }
-        return values.map { $0.lowercased() }
+        let endpoint = connection.endpoint
+        if contains(connection.app.name) || contains(endpoint.host ?? "") || contains(endpoint.ip)
+            || contains(String(endpoint.port)) || contains(endpoint.transport.title)
+            || contains(PortServices.name(for: endpoint.port) ?? "") { return true }
+        if context.showLocations, let geo = endpoint.geo,
+           contains(geo.city) || contains(geo.country) || contains(geo.countryCode) { return true }
+        return context.searchesInterface && (contains(connection.interface.name) || contains(connection.interface.displayName))
     }
 
     // MARK: - Parsing

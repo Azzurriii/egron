@@ -42,24 +42,29 @@ extension AppModel {
     /// Suggestions for the word being typed in the Network Monitor search field, from what is recorded.
     public func searchCompletions(for text: String) -> [ConnectionQuery.Completion] {
         ConnectionQuery.completions(for: text) { field in
-            // The most recent flows are enough to suggest from, and keep typing quick over long ranges.
-            let list = (timeSelection.map { connections(activeIn: $0)[...] }
-                ?? connectionsSince(Date().addingTimeInterval(-monitorRange.duration))).prefix(5_000)
-            let locations = settings.showLocations
             switch field {
-            case .app: return list.map(\.app.name)
-            case .host: return list.compactMap(\.endpoint.host)
-            case .ip: return list.map(\.endpoint.ip)
-            case .port: return list.map { String($0.endpoint.port) }
+            case .app: return recentSearchValues { $0.app.name }
+            case .host: return recentSearchValues { $0.endpoint.host }
+            case .ip: return recentSearchValues { $0.endpoint.ip }
+            case .port: return recentSearchValues { String($0.endpoint.port) }
             case .proto: return TransportProtocol.allCases.map(\.rawValue)
-            case .country: return locations ? list.compactMap { $0.endpoint.geo.flatMap { $0.isLocal ? nil : $0.country } } : []
-            case .city: return locations ? list.compactMap { $0.endpoint.geo.flatMap { $0.isLocal ? nil : $0.city } } : []
+            case .country: return settings.showLocations ? recentSearchValues { $0.endpoint.geo.flatMap { $0.isLocal ? nil : $0.country } } : []
+            case .city: return settings.showLocations ? recentSearchValues { $0.endpoint.geo.flatMap { $0.isLocal ? nil : $0.city } } : []
             case .verdict: return [RuleAction.allow.rawValue, RuleAction.deny.rawValue]
             case .rule: return rules.map(ruleTitle)
             case .list: return blocklists.map(\.name)
             case .dir: return ["in", "out"]
             }
         }
+    }
+
+    // Bound suggestions by recent flows, even when a chart selection spans a long history.
+    private func recentSearchValues(_ value: (Connection) -> String?) -> [String] {
+        if let span = timeSelection {
+            return connectionsSince(span.lowerBound).lazy.filter { $0.wasActive(in: span) }
+                .prefix(5_000).compactMap(value)
+        }
+        return connectionsSince(clock().addingTimeInterval(-monitorRange.duration)).prefix(5_000).compactMap(value)
     }
 
     /// The parser runs only when the trimmed search text changes, not once per connection.

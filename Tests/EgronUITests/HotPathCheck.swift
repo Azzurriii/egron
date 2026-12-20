@@ -47,5 +47,13 @@ import EgronCore
         vm.refresh()
         return vm.groups.count
     }
+    for text in ["missing", "host:site1.example", "app:Browser", "site1"] {
+        m.searchText = text
+        bench("monitor search \(text)", 5) { _ in
+            vm.refresh()
+            return vm.groups.reduce(0) { $0 + $1.childCount }
+        }
+    }
+    bench("host suggestions", 10) { _ in m.searchCompletions(for: "host:h").count }
     vm.stop()
 }

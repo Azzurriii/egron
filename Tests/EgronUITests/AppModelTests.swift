@@ -121,6 +121,43 @@ struct NoLoginItem: LoginItemControlling {
         #expect(vm.groups[0].servers.map(\.title) == ["files.chat.example"])
     }
 
+    @Test func incompleteFieldDoesNotExpandEveryGroup() {
+        let m = T.model()
+        let vm = MonitorViewModel()
+        vm.start(model: m)
+        defer { vm.stop() }
+        let expanded = m.monitorExpanded
+        m.searchText = "host:"
+        vm.refresh()
+        #expect(vm.groups.count == 2)
+        #expect(m.monitorExpanded == expanded)
+    }
+
+    @Test func monitorPublishesLatestSearchAndClearsIt() async throws {
+        let m = T.model()
+        let vm = MonitorViewModel()
+        vm.start(model: m)
+        defer { vm.stop() }
+
+        m.searchText = "app:Browser"
+        await Task.yield()
+        m.searchText = "app:Slack"
+        for _ in 0..<200 where vm.groups.map(\.title) != ["Slack"] {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(vm.groups.map(\.title) == ["Slack"])
+        #expect(vm.groups.first?.childCount == 2)
+
+        m.searchText = "host:missing"
+        await Task.yield()
+        m.searchText = ""
+        for _ in 0..<200 where vm.groups.count != 2 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(vm.groups.count == 2)
+        #expect(vm.emptyReason == nil)
+    }
+
     @Test func ruleSearchUsesTheDecidingRuleName() {
         let m = T.model()
         m.monitorRange = .h24
@@ -154,6 +191,7 @@ struct NoLoginItem: LoginItemControlling {
         // A span 40 to 20 minutes ago widens the monitor's range so its chart shows it, and replaces the trailing window.
         m.selectTime(now.addingTimeInterval(-2_400) ... now.addingTimeInterval(-1_200), now: now)
         #expect(m.monitorRange == .h1 && m.timeSelection != nil)
+        #expect(m.searchCompletions(for: "host:").map(\.label) == ["host:older.example"])
         vm.refresh()
         #expect(vm.groups.flatMap(\.servers).map(\.title) == ["older.example"])
         #expect(m.connections(activeIn: m.timeSelection!).compactMap(\.endpoint.host) == ["older.example"])
