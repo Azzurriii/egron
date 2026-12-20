@@ -453,23 +453,29 @@ extension AppModel {
         return low
     }
 
-    private func updateMenuBar(_ point: RatePoint, tick: Int) {
-        let visible = settings.showMenuBarIcon && settings.showNetworkSpeed
-        let interval = MenuBarSpeedImage.secondsPerStep
-        guard visible && settings.menuBarShowsGraph else {
+    private func updateMenuBarHistory(_ point: RatePoint) {
+        guard settings.showMenuBarIcon && settings.showNetworkSpeed && settings.menuBarShowsGraph else {
             pendingMenuBarSamples.removeAll(keepingCapacity: true)
             if !speedHistory.isEmpty { speedHistory = [] }
-            if visible && tick.isMultiple(of: interval) && menuBarRate != point { menuBarRate = point }
+            if !activityHistory.isEmpty { activityHistory = [] }
             return
         }
 
-        // Publish the latest rate and a complete interval together so older peaks stay fixed.
+        // Keep both histories ready when switching styles. Only publish completed intervals.
         pendingMenuBarSamples.append(point)
-        guard pendingMenuBarSamples.count == interval else { return }
-        defer { pendingMenuBarSamples.removeAll(keepingCapacity: true) }
-        if menuBarRate != point { menuBarRate = point }
-        let next = (speedHistory + pendingMenuBarSamples).suffix(MenuBarSpeedImage.historyLength)
-        if !speedHistory.elementsEqual(next) { speedHistory = Array(next) }
+        let interval = MenuBarSpeedImage.secondsPerStep
+        if pendingMenuBarSamples.count.isMultiple(of: interval) {
+            let next = (speedHistory + pendingMenuBarSamples.suffix(interval)).suffix(MenuBarSpeedImage.historyLength)
+            if !speedHistory.elementsEqual(next) { speedHistory = Array(next) }
+        }
+
+        guard pendingMenuBarSamples.count == MenuBarSpeedImage.activitySecondsPerStep else { return }
+        let count = Double(pendingMenuBarSamples.count)
+        let average = RatePoint(received: pendingMenuBarSamples.reduce(0) { $0 + $1.received } / count,
+                                sent: pendingMenuBarSamples.reduce(0) { $0 + $1.sent } / count)
+        pendingMenuBarSamples.removeAll(keepingCapacity: true)
+        let next = (activityHistory + [average]).suffix(MenuBarSpeedImage.stepCount)
+        if !activityHistory.elementsEqual(next) { activityHistory = Array(next) }
     }
 
     /// Observable state is written only when it changed, so an idle second redraws nothing.
@@ -484,7 +490,7 @@ extension AppModel {
         if liveInRate != inRate { liveInRate = inRate }
         if liveOutRate != outRate { liveOutRate = outRate }
         if appRates != rates { appRates = rates }
-        updateMenuBar(RatePoint(received: inRate, sent: outRate), tick: n)
+        updateMenuBarHistory(RatePoint(received: inRate, sent: outRate))
         accumulatedIn = 0; accumulatedOut = 0; accumulatedByApp.removeAll(keepingCapacity: true)
         if !flowChanges.isEmpty { refreshConnections() }
         applyMatchCounts()

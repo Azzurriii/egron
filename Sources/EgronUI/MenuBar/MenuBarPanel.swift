@@ -64,8 +64,14 @@ public struct MenuBarIcon: View {
     public var body: some View {
         if let model, model.settings.showNetworkSpeed {
             let layout = MenuBarSpeedImage.Layout(model.settings)
-            let image = MenuBarSpeedImage.image(history: layout.usesHistory ? model.speedHistory : [],
-                                                current: model.menuBarRate, layout: layout, mode: model.mode,
+            // A graph-only history should not redraw on every live rate change.
+            let history: [RatePoint] = switch layout.graph {
+            case .activityBars: model.activityHistory
+            case .lines, .bars, .stream: model.speedHistory
+            case .trafficMeter, nil: []
+            }
+            let current = layout.usesLiveRate ? model.menuBarRate : RatePoint(received: 0, sent: 0)
+            let image = MenuBarSpeedImage.image(history: history, current: current, layout: layout, mode: model.mode,
                                                 status: model.status, paused: isPaused)
             Image(nsImage: image).accessibilityLabel(image.accessibilityDescription ?? "Egron")
         } else {

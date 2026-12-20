@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import EgronCore
 
-/// One second of whole system traffic, in bytes per second.
+/// Whole-system upload and download rates in bytes per second.
 public struct RatePoint: Sendable, Hashable {
     public var received: Double
     public var sent: Double
@@ -14,7 +14,7 @@ enum MenuBarSpeedImage {
         var graph: MenuBarGraphShape?
         var mode: Bool
         var monochrome = false
-        var usesHistory: Bool { graph != nil && graph != .trafficMeter }
+        var usesLiveRate: Bool { rates || graph == .trafficMeter }
 
         init(rates: Bool, graph: MenuBarGraphShape?, mode: Bool = false) {
             self.rates = rates || graph == nil
@@ -29,7 +29,8 @@ enum MenuBarSpeedImage {
         }
     }
 
-    private static let stepCount = meterThresholds.count
+    static let stepCount = 10
+    static let activitySecondsPerStep = 30
     static let secondsPerStep = 3
     static let historyLength = stepCount * secondsPerStep
 
@@ -39,9 +40,8 @@ enum MenuBarSpeedImage {
     private static let centerGap: CGFloat = 1
     private static let graphRowHeight = rowHeight - graphInset - centerGap / 2
     private static let graphWidth: CGFloat = 56
-    private static let activityCount = 7
     private static let activityPitch: CGFloat = 4
-    private static let activityWidth = CGFloat(activityCount) * activityPitch - 1
+    private static let activityWidth = CGFloat(stepCount) * activityPitch - 1
     // Fixed thresholds in bytes per second keep a steady transfer at the same level as history scrolls.
     private static let meterThresholds: [Double] = [
         0, 2_000, 5_000, 15_000, 50_000, 150_000, 500_000, 1_500_000, 5_000_000, 15_625_000
@@ -76,7 +76,12 @@ enum MenuBarSpeedImage {
                       status: FilterStatus, paused: Bool) -> NSImage {
         let columns = columns(layout)
         let filtering = status.isFiltering
-        let steps = layout.usesHistory ? steps(history, activity: layout.graph == .activityBars) : []
+        let steps: [RatePoint]
+        switch layout.graph {
+        case .activityBars: steps = Array(history.suffix(stepCount))
+        case .lines, .bars, .stream: steps = Self.steps(history)
+        case .trafficMeter, nil: steps = []
+        }
         let image = NSImage(size: NSSize(width: columns.width, height: height), flipped: true) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             if paused {
@@ -91,7 +96,7 @@ enum MenuBarSpeedImage {
                 case .lines: drawLines(x: x, steps: steps, colors: colors)
                 case .stream: drawStream(x: x, steps: steps, colors: colors)
                 case .bars: drawBars(x: x, steps: steps, colors: colors)
-                case .activityBars: drawActivityBars(x: x, steps: steps)
+                case .activityBars: drawActivityBars(x: x, steps: steps, colors: layout.monochrome ? nil : colors)
                 case .trafficMeter: drawMeter(x: x, rate: current, colors: colors)
                 }
             }
@@ -103,7 +108,7 @@ enum MenuBarSpeedImage {
             return true
         }
         image.isTemplate = layout.monochrome
-        let rate = layout.rates || !layout.usesHistory ? current : steps.last ?? RatePoint(received: 0, sent: 0)
+        let rate = layout.usesLiveRate ? current : steps.last ?? RatePoint(received: 0, sent: 0)
         image.accessibilityDescription = accessibilityText(received: rate.received, sent: rate.sent,
                                                            mode: layout.mode ? mode : nil, status: status, paused: paused)
         return image
@@ -192,21 +197,35 @@ enum MenuBarSpeedImage {
         return totals.map { CGFloat(min(1, $0 / ceiling)) }
     }
 
-    private static func drawActivityBars(x: CGFloat, steps: [RatePoint]) {
+    private static func drawActivityBars(x: CGFloat, steps: [RatePoint], colors: GraphColors?) {
         let levels = activityLevels(steps)
         let trackHeight = height - 2 * graphInset
         let ink = NSColor.labelColor
-        for i in 0..<activityCount {
+        for i in 0..<stepCount {
             let left = x + CGFloat(i) * activityPitch
             var rect = NSRect(x: left, y: graphInset, width: activityPitch - 1, height: trackHeight)
             ink.withAlphaComponent(0.16).setFill()
             NSBezierPath(roundedRect: rect, xRadius: 1.5, yRadius: 1.5).fill()
-            let index = i - (activityCount - levels.count)
+            let index = i - (stepCount - levels.count)
             guard index >= 0, levels[index] > 0 else { continue }
             rect.size.height = max(1, (levels[index] * trackHeight).rounded())
             rect.origin.y = height - graphInset - rect.height
-            ink.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: 1.5, yRadius: 1.5).fill()
+            let bar = NSBezierPath(roundedRect: rect, xRadius: 1.5, yRadius: 1.5)
+            guard let colors else {
+                ink.setFill()
+                bar.fill()
+                continue
+            }
+            let step = steps[index]
+            let uploadShare = step.sent / (step.sent + step.received)
+            NSGraphicsContext.saveGraphicsState()
+            bar.addClip()
+            colors.incoming.setFill()
+            rect.fill()
+            colors.outgoing.setFill()
+            rect.size.height *= uploadShare
+            rect.fill()
+            NSGraphicsContext.restoreGraphicsState()
         }
     }
 
@@ -248,27 +267,18 @@ enum MenuBarSpeedImage {
         return { height * CGFloat((max(0, $0) / peak).squareRoot()) }
     }
 
-    static func steps(_ history: [RatePoint], activity: Bool = false) -> [RatePoint] {
-        let count = activity ? activityCount : stepCount
+    static func steps(_ history: [RatePoint]) -> [RatePoint] {
         var steps: [RatePoint] = []
-        steps.reserveCapacity(count)
+        steps.reserveCapacity(stepCount)
         var end = history.count
-        while end > 0, steps.count < count {
+        while end > 0, steps.count < stepCount {
             let start = max(0, end - secondsPerStep)
-            let interval = history[start..<end]
-            if activity {
-                // Average both directions over the same interval before combining them.
-                let n = Double(interval.count)
-                steps.append(RatePoint(received: interval.reduce(0) { $0 + $1.received } / n,
-                                       sent: interval.reduce(0) { $0 + $1.sent } / n))
-            } else {
-                var peak = history[start]
-                for point in interval.dropFirst() {
-                    peak.received = max(peak.received, point.received)
-                    peak.sent = max(peak.sent, point.sent)
-                }
-                steps.append(peak)
+            var peak = history[start]
+            for point in history[(start + 1)..<end] {
+                peak.received = max(peak.received, point.received)
+                peak.sent = max(peak.sent, point.sent)
             }
+            steps.append(peak)
             end = start
         }
         steps.reverse()

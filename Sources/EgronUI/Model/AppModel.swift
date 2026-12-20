@@ -137,7 +137,8 @@ public final class AppModel {
     public internal(set) var liveInRate: Double = 0
     public internal(set) var liveOutRate: Double = 0
     public internal(set) var appRates: [String: Double] = [:]
-    var menuBarRate = RatePoint(received: 0, sent: 0)
+    var menuBarRate: RatePoint { RatePoint(received: liveInRate, sent: liveOutRate) }
+    var activityHistory: [RatePoint] = []
     @ObservationIgnored var pendingMenuBarSamples: [RatePoint] = []
     public internal(set) var speedHistory: [RatePoint] = []
     /// Bucketed history. Not observed because it changes on every sample; read it through `trafficSeries(for:)` and

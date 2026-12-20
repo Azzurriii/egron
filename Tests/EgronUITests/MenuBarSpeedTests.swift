@@ -58,12 +58,56 @@ import EgronCore
         #expect(MenuBarSpeedImage.activityLevels([idle]) == [0])
         #expect(MenuBarSpeedImage.activityLevels([upload, download]) == [1.0 / 3, 1.0 / 3])
         let burst = RatePoint(received: 60_000, sent: 0)
-        let history = [burst, burst, burst] + Array(repeating: [upload, idle, download], count: 7).flatMap { $0 }
-        let steps = MenuBarSpeedImage.steps(history, activity: true)
-        #expect(steps == Array(repeating: RatePoint(received: 200, sent: 200), count: 7))
-        let levels = MenuBarSpeedImage.activityLevels(Array(steps.dropFirst()) + [burst])
+        let levels = MenuBarSpeedImage.activityLevels(Array(repeating: upload, count: 9) + [burst])
         #expect(levels.last == 1)
         #expect(levels.dropLast().allSatisfy { $0 < 0.1 })
+    }
+
+    @Test func activityBarsKeepTenCompleteThirtySecondAverages() {
+        let model = AppModel.preview
+        model.settings.menuBarGraphShape = .activityBars
+        model.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 600, bytesOut: 300))
+        model.secondTick(1)
+        let first = model.menuBarRate
+        for n in 2...29 { model.secondTick(n) }
+        #expect(model.activityHistory.isEmpty)
+        model.secondTick(30)
+        let average = RatePoint(received: first.received / 30, sent: first.sent / 30)
+        model.settings.menuBarGraphShape = .bars
+        #expect(model.activityHistory == [average])
+        for n in 31...329 { model.secondTick(n) }
+        model.settings.menuBarGraphShape = .activityBars
+        #expect(model.activityHistory.count == 10)
+        #expect(model.activityHistory.first == average)
+        model.secondTick(330)
+        #expect(model.activityHistory == Array(repeating: RatePoint(received: 0, sent: 0), count: 10))
+        model.settings.menuBarShowsGraph = false
+        model.secondTick(331)
+        #expect(model.activityHistory.isEmpty)
+        #expect(model.pendingMenuBarSamples.isEmpty)
+    }
+
+    @Test func activityBarsStackUploadAboveDownloadUnlessMonochrome() throws {
+        var layout = MenuBarSpeedImage.Layout(rates: false, graph: .activityBars)
+        #expect(!layout.usesLiveRate)
+        let point = RatePoint(received: 1000, sent: 1000)
+        for mono in [false, true] {
+            layout.monochrome = mono
+            let image = MenuBarSpeedImage.image(history: [point], current: point, layout: layout,
+                                                mode: .alert, status: .active, paused: false)
+            let renderer = ImageRenderer(content: Image(nsImage: image).foregroundStyle(.black))
+            renderer.scale = 2
+            let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+            let x = bitmap.pixelsWide - 3
+            let top = try #require(bitmap.colorAt(x: x, y: 32)?.usingColorSpace(.sRGB))
+            let bottom = try #require(bitmap.colorAt(x: x, y: 38)?.usingColorSpace(.sRGB))
+            if mono {
+                #expect(top == bottom)
+            } else {
+                #expect(top.redComponent > top.blueComponent)
+                #expect(bottom.blueComponent > bottom.redComponent)
+            }
+        }
     }
 
     @Test func meterLightsWholeSegmentsAndCapsAtTen() {
@@ -136,22 +180,21 @@ import EgronCore
                 })
                 #expect(widths.count == 1)
                 let compact = MenuBarSpeedImage.width(.init(rates: rates, graph: .activityBars, mode: mode))
-                #expect(widths == [compact + 29])
+                #expect(widths == [compact + 17])
             }
         }
         #expect(MenuBarSpeedImage.width(.init(rates: false, graph: .stream)) < MenuBarSpeedImage.width(.init(rates: true, graph: .stream)))
         #expect(MenuBarSpeedImage.width(.init(rates: true, graph: .stream)) < MenuBarSpeedImage.width(.init(rates: true, graph: .stream, mode: true)))
     }
 
-    @Test func ratesAndGraphStayFixedBetweenCompletedIntervals() {
+    @Test func liveRatesChangeWithoutMovingCompletedGraphIntervals() {
         let m = AppModel.preview
         for n in 1...3 { m.secondTick(n) }
         let first = m.speedHistory
         #expect(first.count == 3)
         m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 500, bytesOut: 0))
         m.secondTick(4)
-        #expect(m.liveInRate > 0)
-        #expect(m.menuBarRate.received == 0)
+        #expect(m.menuBarRate.received > 0)
         #expect(m.speedHistory == first)
         m.secondTick(5)
         #expect(m.menuBarRate.received == 0)
@@ -161,7 +204,7 @@ import EgronCore
         #expect(MenuBarSpeedImage.steps(m.speedHistory).first == first.first)
     }
 
-    @Test func meterHoldsRatesWhileHistoryKeepsSpikes() {
+    @Test func meterFollowsLiveRatesWhileHistoryKeepsSpikes() {
         let m = AppModel.preview
         m.settings.menuBarGraphShape = .trafficMeter
         m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 500, bytesOut: 0))
@@ -176,21 +219,20 @@ import EgronCore
         #expect(m.menuBarRate.sent == m.liveOutRate)
         #expect(MenuBarSpeedImage.steps(m.speedHistory) == [RatePoint(received: peak, sent: m.liveOutRate)])
         m.secondTick(4)
-        #expect(m.menuBarRate.sent > 0)
-        #expect(m.liveOutRate == 0)
+        #expect(m.menuBarRate.sent == 0)
         #expect(m.speedHistory.count == 3)
     }
 
-    @Test func ratesOnlyRespectUpdateInterval() {
+    @Test func ratesOnlyFollowEachSecond() {
         let m = AppModel.preview
         m.settings.menuBarShowsGraph = false
         for n in 1...3 {
             m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 500, bytesOut: 0))
             m.secondTick(n)
-            #expect(m.menuBarRate.received == (n == 3 ? m.liveInRate : 0))
+            #expect(m.menuBarRate.received == m.liveInRate)
         }
         #expect(m.speedHistory.isEmpty)
-        for n in 4...6 { m.secondTick(n) }
+        m.secondTick(4)
         #expect(m.menuBarRate.received == 0)
     }
 
