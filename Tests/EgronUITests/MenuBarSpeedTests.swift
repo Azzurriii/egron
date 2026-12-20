@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 import Testing
 import EgronCore
 @testable import EgronUI
@@ -12,7 +13,7 @@ import EgronCore
         #expect(m.speedHistory.isEmpty)
 
         m.settings.showNetworkSpeed = true
-        for n in 0..<40 {
+        for n in 1...39 {
             m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: UInt64(n), bytesOut: 1))
             m.secondTick(n)
         }
@@ -26,14 +27,14 @@ import EgronCore
 
     @Test func hiddenGraphDoesNotCollectHistory() {
         let m = AppModel.preview
-        m.secondTick(1)
-        #expect(m.speedHistory.count == 1)
+        for n in 1...3 { m.secondTick(n) }
+        #expect(m.speedHistory.count == 3)
         m.settings.menuBarShowsGraph = false
-        m.secondTick(2)
+        m.secondTick(4)
         #expect(m.speedHistory.isEmpty)
         m.settings.menuBarShowsGraph = true
         m.settings.showMenuBarIcon = false
-        m.secondTick(3)
+        m.secondTick(5)
         #expect(m.speedHistory.isEmpty)
     }
 
@@ -49,6 +50,50 @@ import EgronCore
         #expect(steps.last == RatePoint(received: 30, sent: 3))
     }
 
+    @Test func meterLightsWholeSegmentsAndCapsAtTen() {
+        #expect(MenuBarSpeedImage.meterLevel(0) == 0)
+        #expect(MenuBarSpeedImage.meterLevel(1) == 1)
+        #expect(MenuBarSpeedImage.meterLevel(24_000) == 4)
+        #expect(MenuBarSpeedImage.meterLevel(1_700_000) == 8)
+        #expect(MenuBarSpeedImage.meterLevel(1e12) == 10)
+        #expect(MenuBarSpeedImage.width(.init(rates: false, graph: .trafficMeter)) == 56)
+    }
+
+    @Test func trafficMeterIgnoresEarlierUploadPeaks() throws {
+        let settings = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"menuBarGraphShape":"compactBars"}"#.utf8))
+        #expect(settings.menuBarGraphShape == .trafficMeter)
+        #expect(settings.menuBarGraphShape.title == "Traffic Meter")
+        let layout = MenuBarSpeedImage.Layout(rates: false, graph: .trafficMeter)
+        func render(_ history: [RatePoint]) -> NSImage {
+            MenuBarSpeedImage.image(history: history, current: .init(received: 0, sent: 0), layout: layout,
+                                    mode: .alert, status: .monitoringOnly, paused: false)
+        }
+        let idle = render([])
+        let afterUpload = render([.init(received: 0, sent: 24_000), .init(received: 0, sent: 0)])
+        #expect(afterUpload.accessibilityDescription == idle.accessibilityDescription)
+        #expect(afterUpload.tiffRepresentation == idle.tiffRepresentation)
+    }
+
+    @Test func allGraphsUseTwentyPointsWithOnePointInsets() throws {
+        let peak = RatePoint(received: 24_000, sent: 24_000)
+        let history = Array(repeating: peak, count: 6) + Array(repeating: RatePoint(received: 0, sent: 0), count: 6)
+        for shape in MenuBarGraphShape.allCases {
+            let image = MenuBarSpeedImage.image(history: history, current: peak,
+                                                layout: .init(rates: false, graph: shape), mode: .alert, status: .active, paused: false)
+            for scale in [1, 2] {
+                let renderer = ImageRenderer(content: Image(nsImage: image))
+                renderer.scale = CGFloat(scale)
+                let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+                let rows = (0..<bitmap.pixelsHigh).filter { y in
+                    (0..<bitmap.pixelsWide).contains { x in (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0 }
+                }
+                #expect(bitmap.pixelsHigh == 22 * scale)
+                #expect(rows.first == scale)
+                #expect(rows.last == 21 * scale - 1)
+            }
+        }
+    }
+
     @Test func widthDependsOnlyOnLayout() {
         let history = (0..<30).map { RatePoint(received: Double($0 * 1000), sent: Double($0)) }
         for showsRates in [true, false] {
@@ -57,7 +102,7 @@ import EgronCore
                     let layout = MenuBarSpeedImage.Layout(rates: showsRates, graph: graph, mode: showsMode)
                     var widths: Set<CGFloat> = []
                     for (rate, status) in [(0.0, FilterStatus.active), (4e12, .monitoringOnly)] {
-                        widths.insert(MenuBarSpeedImage.image(history: history, received: rate, sent: rate, layout: layout, mode: .alert,
+                        widths.insert(MenuBarSpeedImage.image(history: history, current: .init(received: rate, sent: rate), layout: layout, mode: .alert,
                                                               status: status, paused: false).size.width)
                     }
                     #expect(widths == [MenuBarSpeedImage.width(layout)])
@@ -66,12 +111,100 @@ import EgronCore
         }
     }
 
-    @Test func layoutIsNeverEmptyAndAllShapesShareOneWidth() {
+    @Test func layoutKeepsAllGraphStylesAligned() {
         #expect(MenuBarSpeedImage.Layout(rates: false, graph: nil).rates)
-        let widths = Set(MenuBarGraphShape.allCases.map { MenuBarSpeedImage.width(.init(rates: true, graph: $0)) })
-        #expect(widths.count == 1)
+        for rates in [true, false] {
+            for mode in [true, false] {
+                let widths = Set(MenuBarGraphShape.allCases.map {
+                    MenuBarSpeedImage.width(.init(rates: rates, graph: $0, mode: mode))
+                })
+                #expect(widths.count == 1)
+            }
+        }
         #expect(MenuBarSpeedImage.width(.init(rates: false, graph: .stream)) < MenuBarSpeedImage.width(.init(rates: true, graph: .stream)))
         #expect(MenuBarSpeedImage.width(.init(rates: true, graph: .stream)) < MenuBarSpeedImage.width(.init(rates: true, graph: .stream, mode: true)))
+    }
+
+    @Test func ratesAndGraphStayFixedBetweenCompletedIntervals() {
+        let m = AppModel.preview
+        for n in 1...3 { m.secondTick(n) }
+        let first = m.speedHistory
+        #expect(first.count == 3)
+        m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 500, bytesOut: 0))
+        m.secondTick(4)
+        #expect(m.liveInRate > 0)
+        #expect(m.menuBarRate.received == 0)
+        #expect(m.speedHistory == first)
+        m.secondTick(5)
+        #expect(m.menuBarRate.received == 0)
+        #expect(m.speedHistory == first)
+        m.secondTick(6)
+        #expect(m.speedHistory.count == 6)
+        #expect(MenuBarSpeedImage.steps(m.speedHistory).first == first.first)
+    }
+
+    @Test func meterHoldsRatesWhileHistoryKeepsSpikes() {
+        let m = AppModel.preview
+        m.settings.menuBarGraphShape = .trafficMeter
+        m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 500, bytesOut: 0))
+        m.secondTick(1)
+        let peak = m.liveInRate
+        #expect(peak > 0)
+        m.secondTick(2)
+        #expect(m.speedHistory.isEmpty)
+        #expect(m.liveInRate == 0)
+        m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 0, bytesOut: 500))
+        m.secondTick(3)
+        #expect(m.menuBarRate.sent == m.liveOutRate)
+        #expect(MenuBarSpeedImage.steps(m.speedHistory) == [RatePoint(received: peak, sent: m.liveOutRate)])
+        m.secondTick(4)
+        #expect(m.menuBarRate.sent > 0)
+        #expect(m.liveOutRate == 0)
+        #expect(m.speedHistory.count == 3)
+    }
+
+    @Test func ratesOnlyRespectUpdateInterval() {
+        let m = AppModel.preview
+        m.settings.menuBarShowsGraph = false
+        for n in 1...3 {
+            m.handle(TrafficSampleEvent(app: T.slack, at: Date(), bytesIn: 500, bytesOut: 0))
+            m.secondTick(n)
+            #expect(m.menuBarRate.received == (n == 3 ? m.liveInRate : 0))
+        }
+        #expect(m.speedHistory.isEmpty)
+        for n in 4...6 { m.secondTick(n) }
+        #expect(m.menuBarRate.received == 0)
+    }
+
+    @Test func monochromeUsesTemplateRenderingAndSettingsRoundTrip() throws {
+        var settings = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!settings.menuBarMonochrome)
+        settings.menuBarGraphShape = .trafficMeter
+        settings.menuBarMonochrome = true
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(decoded == settings)
+        let current = RatePoint(received: 1000, sent: 500)
+        for shape in MenuBarGraphShape.allCases {
+            settings.menuBarGraphShape = shape
+            let image = MenuBarSpeedImage.image(history: [current], current: current,
+                                                layout: .init(settings), mode: .alert, status: .active, paused: false)
+            #expect(image.isTemplate)
+            #expect(image.tiffRepresentation != nil)
+        }
+    }
+
+    @Test func graphHasNoFilterStatusDashes() throws {
+        for shape in MenuBarGraphShape.allCases {
+            let layout = MenuBarSpeedImage.Layout(rates: false, graph: shape)
+            func render(_ status: FilterStatus) throws -> Data {
+                let image = MenuBarSpeedImage.image(history: [], current: .init(received: 0, sent: 0), layout: layout,
+                                                    mode: .alert, status: status, paused: false)
+                return try #require(image.tiffRepresentation)
+            }
+            let active = try render(.active)
+            let monitoring = try render(.monitoringOnly)
+            #expect(active == monitoring)
+        }
     }
 
     @Test func layoutFollowsSettings() {

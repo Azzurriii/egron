@@ -63,10 +63,10 @@ public struct MenuBarIcon: View {
 
     public var body: some View {
         if let model, model.settings.showNetworkSpeed {
-            let paused = isPaused
-            let image = MenuBarSpeedImage.image(history: model.speedHistory, received: model.liveInRate, sent: model.liveOutRate,
-                                                layout: MenuBarSpeedImage.Layout(model.settings), mode: model.mode,
-                                                status: model.status, paused: paused)
+            let layout = MenuBarSpeedImage.Layout(model.settings)
+            let image = MenuBarSpeedImage.image(history: layout.usesHistory ? model.speedHistory : [],
+                                                current: model.menuBarRate, layout: layout, mode: model.mode,
+                                                status: model.status, paused: isPaused)
             Image(nsImage: image).accessibilityLabel(image.accessibilityDescription ?? "Egron")
         } else {
             Image(nsImage: Self.image(paused: isPaused))

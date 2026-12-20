@@ -453,6 +453,25 @@ extension AppModel {
         return low
     }
 
+    private func updateMenuBar(_ point: RatePoint, tick: Int) {
+        let visible = settings.showMenuBarIcon && settings.showNetworkSpeed
+        let interval = MenuBarSpeedImage.secondsPerStep
+        guard visible && settings.menuBarShowsGraph else {
+            pendingMenuBarSamples.removeAll(keepingCapacity: true)
+            if !speedHistory.isEmpty { speedHistory = [] }
+            if visible && tick.isMultiple(of: interval) && menuBarRate != point { menuBarRate = point }
+            return
+        }
+
+        // Publish the latest rate and a complete interval together so older peaks stay fixed.
+        pendingMenuBarSamples.append(point)
+        guard pendingMenuBarSamples.count == interval else { return }
+        defer { pendingMenuBarSamples.removeAll(keepingCapacity: true) }
+        if menuBarRate != point { menuBarRate = point }
+        let next = (speedHistory + pendingMenuBarSamples).suffix(MenuBarSpeedImage.historyLength)
+        if !speedHistory.elementsEqual(next) { speedHistory = Array(next) }
+    }
+
     /// Observable state is written only when it changed, so an idle second redraws nothing.
     func secondTick(_ n: Int) {
         let now = Date()
@@ -465,16 +484,7 @@ extension AppModel {
         if liveInRate != inRate { liveInRate = inRate }
         if liveOutRate != outRate { liveOutRate = outRate }
         if appRates != rates { appRates = rates }
-        if settings.showMenuBarIcon && settings.showNetworkSpeed && settings.menuBarShowsGraph {
-            let point = RatePoint(received: inRate, sent: outRate)
-            let full = speedHistory.count == MenuBarSpeedImage.historyLength
-            if !full || !speedHistory.allSatisfy({ $0 == point }) {
-                if full { speedHistory.removeFirst() }
-                speedHistory.append(point)
-            }
-        } else if !speedHistory.isEmpty {
-            speedHistory = []
-        }
+        updateMenuBar(RatePoint(received: inRate, sent: outRate), tick: n)
         accumulatedIn = 0; accumulatedOut = 0; accumulatedByApp.removeAll(keepingCapacity: true)
         if !flowChanges.isEmpty { refreshConnections() }
         applyMatchCounts()

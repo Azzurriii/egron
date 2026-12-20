@@ -13,6 +13,8 @@ enum MenuBarSpeedImage {
         var rates: Bool
         var graph: MenuBarGraphShape?
         var mode: Bool
+        var monochrome = false
+        var usesHistory: Bool { graph != nil && graph != .trafficMeter }
 
         init(rates: Bool, graph: MenuBarGraphShape?, mode: Bool = false) {
             self.rates = rates || graph == nil
@@ -23,19 +25,28 @@ enum MenuBarSpeedImage {
         init(_ settings: AppSettings) {
             self.init(rates: settings.menuBarShowsRates, graph: settings.menuBarShowsGraph ? settings.menuBarGraphShape : nil,
                       mode: settings.menuBarShowsMode)
+            monochrome = settings.menuBarMonochrome
         }
     }
 
-    private static let stepCount = 10
-    private static let secondsPerStep = 3
+    private static let stepCount = meterThresholds.count
+    static let secondsPerStep = 3
     static let historyLength = stepCount * secondsPerStep
 
     private static let height: CGFloat = 22
-    private static let rowHeight: CGFloat = 11
+    private static let rowHeight = height / 2
+    private static let graphInset: CGFloat = 1
+    private static let centerGap: CGFloat = 1
+    private static let graphRowHeight = rowHeight - graphInset - centerGap / 2
     private static let graphWidth: CGFloat = 56
+    // Fixed thresholds in bytes per second keep a steady transfer at the same level as history scrolls.
+    private static let meterThresholds: [Double] = [
+        0, 2_000, 5_000, 15_000, 50_000, 150_000, 500_000, 1_500_000, 5_000_000, 15_625_000
+    ]
+    private static let barPitch = graphWidth / CGFloat(stepCount)
+    private static let barWidth = (barPitch * 0.7).rounded()
     private static let symbolWidth: CGFloat = 16
     private static let gap: CGFloat = 4
-    private static let halfHeight = height / 2 - 2
     private static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
     private static let unitFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
     private static let valueWidth = widest(["999", "99.9"], font: valueFont)
@@ -58,10 +69,11 @@ enum MenuBarSpeedImage {
 
     static func width(_ layout: Layout) -> CGFloat { columns(layout).width }
 
-    static func image(history: [RatePoint], received: Double, sent: Double, layout: Layout, mode: OperatingMode,
+    static func image(history: [RatePoint], current: RatePoint, layout: Layout, mode: OperatingMode,
                       status: FilterStatus, paused: Bool) -> NSImage {
         let columns = columns(layout)
         let filtering = status.isFiltering
+        let steps = layout.usesHistory ? steps(history) : []
         let image = NSImage(size: NSSize(width: columns.width, height: height), flipped: true) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             if paused {
@@ -69,23 +81,28 @@ enum MenuBarSpeedImage {
                 ctx.beginTransparencyLayer(auxiliaryInfo: nil)
             }
             if let x = columns.graph, let shape = layout.graph {
-                let steps = steps(history)
+                let colors: GraphColors = layout.monochrome
+                    ? (.black.withAlphaComponent(0.62), .black)
+                    : (NSColor(Theme.outgoing), NSColor(Theme.incoming))
                 switch shape {
-                case .lines: drawLines(x: x, steps: steps, filtering: filtering)
-                case .stream: drawStream(x: x, steps: steps, filtering: filtering)
-                case .bars: drawBars(x: x, steps: steps, filtering: filtering)
+                case .lines: drawLines(x: x, steps: steps, colors: colors)
+                case .stream: drawStream(x: x, steps: steps, colors: colors)
+                case .bars: drawBars(x: x, steps: steps, colors: colors)
+                case .trafficMeter: drawMeter(x: x, rate: current, colors: colors)
                 }
             }
             if let x = columns.rates {
-                drawRate(x: x, top: 0, rate: sent)
-                drawRate(x: x, top: rowHeight, rate: received)
+                drawRate(x: x, top: 0, rate: current.sent)
+                drawRate(x: x, top: rowHeight, rate: current.received)
             }
             if let x = columns.mode { drawSymbol(mode, x: x, filtering: filtering) }
             if paused { ctx.endTransparencyLayer() }
             return true
         }
-        image.accessibilityDescription = accessibilityText(received: received, sent: sent, mode: layout.mode ? mode : nil,
-                                                           status: status, paused: paused)
+        image.isTemplate = layout.monochrome
+        let rate = layout.rates || !layout.usesHistory ? current : steps.last ?? RatePoint(received: 0, sent: 0)
+        image.accessibilityDescription = accessibilityText(received: rate.received, sent: rate.sent,
+                                                           mode: layout.mode ? mode : nil, status: status, paused: paused)
         return image
     }
 
@@ -95,8 +112,7 @@ enum MenuBarSpeedImage {
         return parts.compactMap { $0 }.joined(separator: ", ")
     }
 
-    private static var outgoing: NSColor { NSColor(Theme.outgoing) }
-    private static var incoming: NSColor { NSColor(Theme.incoming) }
+    private typealias GraphColors = (outgoing: NSColor, incoming: NSColor)
 
     private static func drawRate(x: CGFloat, top: CGFloat, rate: Double) {
         let parts = Formatting.rateParts(rate)
@@ -113,36 +129,62 @@ enum MenuBarSpeedImage {
                                width: symbol.size.width, height: symbol.size.height))
     }
 
-    private static func drawLines(x: CGFloat, steps: [RatePoint], filtering: Bool) {
-        for (top, values, color) in [(CGFloat(0), steps.map(\.sent), outgoing), (rowHeight, steps.map(\.received), incoming)] {
-            let baseline = top + rowHeight - 0.75
-            if !filtering { line(x: x, y: baseline, width: 0.6, alpha: 0.6, dashed: true) }
-            drawArea(values, x: x, base: baseline, sign: -1, height: 9, color: color, fill: 0.22, lineWidth: 1.2)
+    private static func drawLines(x: CGFloat, steps: [RatePoint], colors: GraphColors) {
+        let lineWidth: CGFloat = 1.2
+        let rows = [(graphInset, steps.map(\.sent), colors.outgoing),
+                    (rowHeight + centerGap / 2, steps.map(\.received), colors.incoming)]
+        for (top, values, color) in rows {
+            let baseline = top + graphRowHeight - lineWidth / 2
+            drawArea(values, x: x, base: baseline, sign: -1, height: graphRowHeight - lineWidth,
+                     color: color, fill: 0.22, lineWidth: lineWidth)
         }
     }
 
-    private static func drawStream(x: CGFloat, steps: [RatePoint], filtering: Bool) {
+    private static func drawStream(x: CGFloat, steps: [RatePoint], colors: GraphColors) {
         let center = height / 2
-        drawArea(steps.map(\.sent), x: x, base: center, sign: -1, height: halfHeight, color: outgoing, fill: 0.28, lineWidth: 1)
-        drawArea(steps.map(\.received), x: x, base: center, sign: 1, height: halfHeight, color: incoming, fill: 0.28, lineWidth: 1)
-        line(x: x, y: center, width: 1, alpha: 1, dashed: !filtering)
+        let lineWidth: CGFloat = 1
+        let amplitude = center - graphInset - lineWidth / 2
+        drawArea(steps.map(\.sent), x: x, base: center, sign: -1, height: amplitude, color: colors.outgoing, fill: 0.28, lineWidth: lineWidth)
+        drawArea(steps.map(\.received), x: x, base: center, sign: 1, height: amplitude, color: colors.incoming, fill: 0.28, lineWidth: lineWidth)
+        let axis = NSBezierPath()
+        axis.move(to: NSPoint(x: x, y: center))
+        axis.line(to: NSPoint(x: x + graphWidth, y: center))
+        stroke(axis, color: .labelColor, width: 1)
     }
 
-    private static func drawBars(x: CGFloat, steps: [RatePoint], filtering: Bool) {
+    static func meterLevel(_ rate: Double) -> Int {
+        guard rate > 0 else { return 0 }
+        return meterThresholds.prefix { rate >= $0 }.count
+    }
+
+    private static func barLeft(_ x: CGFloat, slot: Int) -> CGFloat {
+        x + CGFloat(slot) * barPitch + (barPitch - barWidth) / 2
+    }
+
+    private static func drawMeter(x: CGFloat, rate: RatePoint, colors: GraphColors) {
+        let idle = NSColor.labelColor.withAlphaComponent(0.14)
+        let rows = [(rate.sent, graphInset, colors.outgoing), (rate.received, rowHeight + centerGap / 2, colors.incoming)]
+        for (value, y, color) in rows {
+            let level = meterLevel(value)
+            for i in meterThresholds.indices {
+                let rect = NSRect(x: barLeft(x, slot: i), y: y, width: barWidth, height: graphRowHeight)
+                (i < level ? color : idle).setFill()
+                NSBezierPath(roundedRect: rect, xRadius: 1, yRadius: 1).fill()
+            }
+        }
+    }
+
+    private static func drawBars(x: CGFloat, steps: [RatePoint], colors: GraphColors) {
         let center = height / 2
-        let up = scale(steps.map(\.sent), height: halfHeight), down = scale(steps.map(\.received), height: halfHeight)
-        let pitch = graphWidth / CGFloat(stepCount)
-        let barWidth = (pitch * 0.7).rounded()
-        let outgoing = outgoing, incoming = incoming
+        let up = scale(steps.map(\.sent), height: graphRowHeight), down = scale(steps.map(\.received), height: graphRowHeight)
         for (i, step) in steps.enumerated() {
-            let left = x + CGFloat(slot(i, count: steps.count)) * pitch + (pitch - barWidth) / 2
+            let left = barLeft(x, slot: slot(i, count: steps.count))
             let sent = up(step.sent), received = down(step.received)
-            outgoing.setFill()
-            if sent > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center - 0.6 - sent, width: barWidth, height: sent), xRadius: 1, yRadius: 1).fill() }
-            incoming.setFill()
-            if received > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center + 0.6, width: barWidth, height: received), xRadius: 1, yRadius: 1).fill() }
+            colors.outgoing.setFill()
+            if sent > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center - centerGap / 2 - sent, width: barWidth, height: sent), xRadius: 1, yRadius: 1).fill() }
+            colors.incoming.setFill()
+            if received > 0 { NSBezierPath(roundedRect: NSRect(x: left, y: center + centerGap / 2, width: barWidth, height: received), xRadius: 1, yRadius: 1).fill() }
         }
-        if !filtering { line(x: x, y: center, width: 0.8, alpha: 1, dashed: true) }
     }
 
     private static func drawArea(_ values: [Double], x: CGFloat, base: CGFloat, sign: CGFloat, height: CGFloat,
@@ -158,7 +200,7 @@ enum MenuBarSpeedImage {
         area.line(to: NSPoint(x: points[points.count - 1].x, y: base))
         area.line(to: NSPoint(x: points[0].x, y: base))
         area.close()
-        color.withAlphaComponent(fill).setFill()
+        color.withAlphaComponent(fill * color.alphaComponent).setFill()
         area.fill()
         stroke(edge, color: color, width: lineWidth)
     }
@@ -192,14 +234,6 @@ enum MenuBarSpeedImage {
 
     private static func slotX(_ x: CGFloat, _ i: Int, count: Int) -> CGFloat {
         x + graphWidth * CGFloat(slot(i, count: count)) / CGFloat(stepCount - 1)
-    }
-
-    private static func line(x: CGFloat, y: CGFloat, width: CGFloat, alpha: CGFloat, dashed: Bool) {
-        let path = NSBezierPath()
-        path.move(to: NSPoint(x: x, y: y))
-        path.line(to: NSPoint(x: x + graphWidth, y: y))
-        if dashed { path.setLineDash([2, 1.6], count: 2, phase: 0) }
-        stroke(path, color: NSColor.labelColor.withAlphaComponent(alpha), width: width)
     }
 
     private static func stroke(_ path: NSBezierPath, color: NSColor, width: CGFloat) {
