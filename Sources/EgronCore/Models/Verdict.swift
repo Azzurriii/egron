@@ -10,8 +10,8 @@ public struct Verdict: Sendable, Codable, Hashable {
         /// The user answered an alert with "Once": applies to that connection only, no rule exists.
         case oneTimeDecision
         case filterDisabled
-        /// Traffic the Mac needs, never filtered: the system DHCP client joining a network, and the filter extension's own
-        /// encrypted DNS lookups.
+        case lockdown
+        /// DHCP, loopback during Lockdown, or the extension's DNS relay outside Lockdown.
         case systemEssential
         /// An incoming connection no rule decides, from the local network (Settings can switch this off).
         case localNetworkIncoming

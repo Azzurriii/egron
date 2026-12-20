@@ -38,6 +38,7 @@ public enum StoreKey {
     public static let loginSession = "loginSession"
     /// Set once the built-in Apple Services group was created or offered, so an existing user is asked only once.
     public static let appleServicesOffered = "appleServicesOffered"
+    public static let lockdown = "lockdown"
     /// The current `FilterPause` as JSON, absent when not paused.
     public static let pause = "pause"
     /// Set once the built-in Known Trackers list was created or offered, so an existing user is asked only once.
@@ -172,7 +173,7 @@ public actor Store {
             rules: snapshot.rules, groups: snapshot.groups, blocklists: snapshot.blocklists, appGroups: snapshot.appGroups,
             profile: profile, mode: mode, filterEnabled: setting(StoreKey.filterEnabled) != "0",
             allowIncomingFromLocalNetwork: loadAppSettings().allowIncomingFromLocalNetwork,
-            pause: pause?.isCurrent(at: now) == true ? pause : nil)
+            pause: pause?.isCurrent(at: now) == true ? pause : nil, lockdown: setting(StoreKey.lockdown) == "1")
         let apps = try loadApps()
         try finishRead()
         return StoredConfiguration(configuration: configuration, profiles: snapshot.profiles, apps: apps)

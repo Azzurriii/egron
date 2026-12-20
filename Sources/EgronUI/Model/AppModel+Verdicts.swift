@@ -17,7 +17,7 @@ extension AppModel {
     }
 
     func reevaluateVerdictNow(ofFlow id: String) {
-        guard let c = flows[id], c.verdict.isReevaluable,
+        guard !lockdown, let c = flows[id], c.verdict.isReevaluable,
               var verdict = evaluate(ConnectionRequest(app: c.app, endpoint: c.endpoint, direction: c.direction, interface: c.interface), now: c.decidedAt),
               verdict.source != .filterDisabled, verdict.source != .paused else { return }
         if verdict.action == .ask {
@@ -45,7 +45,7 @@ extension AppModel {
     /// One-time decisions, observed-only flows and every flow while the filter is off keep their recorded verdict.
     /// A flow no rule decides any more keeps its action but loses its attribution to the deleted rule or blocklist.
     func reevaluateVerdicts() async {
-        guard let evaluator else { return }
+        guard !lockdown, let evaluator else { return }
         let configuration = engineConfiguration
         let snapshot = flows.values.compactMap { c -> FlowSnapshot? in
             guard c.verdict.isReevaluable else { return nil }
@@ -85,7 +85,7 @@ private extension Verdict {
     /// One-time answers and observed-only flows are history that no rule can change.
     var isReevaluable: Bool {
         switch source {
-        case .oneTimeDecision, .filterDisabled, .paused: false
+        case .oneTimeDecision, .filterDisabled, .paused, .lockdown: false
         default: true
         }
     }

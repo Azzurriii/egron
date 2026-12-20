@@ -69,6 +69,9 @@ struct SidebarFooter: View {
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline.opacity(0.5)))
             .accessibilityElement(children: .combine)
 
+            LockdownToggle()
+                .padding(.horizontal, Theme.Spacing.m)
+
             Button { openSettings() } label: {
                 Label("Settings", systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -76,6 +79,19 @@ struct SidebarFooter: View {
             .padding(.horizontal, Theme.Spacing.m).padding(.vertical, 6)
         }
         .padding(Theme.Spacing.m)
+    }
+}
+
+struct LockdownToggle: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { model.lockdown }, set: { model.setLockdown($0) })) {
+            Label("Lockdown", systemImage: model.lockdown ? "lock.fill" : "lock.open")
+        }
+        .toggleStyle(.switch)
+        .disabled(!model.lockdown && !(model.status.isFiltering && model.filterEnabled))
+        .help(model.lockdown ? "End Lockdown and resume normal filtering" : "Block network connections except loopback and macOS DHCP")
     }
 }
 

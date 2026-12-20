@@ -3,6 +3,23 @@
 `RuleEngine` (EgronCore/Engine/RuleEngine.swift) is deterministic: no I/O, no clock reads (time is a parameter), no randomness.
 Order of rules in a list never matters.
 
+## Lockdown
+
+Lockdown comes first, before the filter setting, Pause, priority rules, blocklists, profiles and mode. It denies
+incoming and outgoing connections with `Verdict.Source.lockdown`. Only two exceptions pass (`.systemEssential`):
+
+* Numeric loopback addresses (`127.0.0.0/8`, including IPv4-mapped addresses, and `::1`). A host name alone never qualifies.
+* The Apple-signed system DHCP client at `/usr/libexec/configd` using UDP server port 67 or 547.
+
+External DNS is blocked, including Egron's encrypted DNS relay and its network fallback. The extension checks new
+flows and pending alerts and asks macOS to drop open sockets it still tracks. It cannot revoke connections it never
+saw or no longer controls. The extension saves Lockdown in its configuration and restores it on restart, even with
+the app closed. Older configurations default to off.
+
+The free switch in the sidebar and menu bar panel requires an active filter to turn on. It cancels any pause and
+disables Pause and the filter switch until Lockdown ends. Turning it off restores normal evaluation without editing
+rules. Monitoring-only mode cannot enforce Lockdown.
+
 ## 1. Which rules apply
 A rule is considered only if all of these hold:
 1. the rule is enabled and its group is enabled;
@@ -45,7 +62,7 @@ What counts as evidence depends on how lookups travel:
 * Encrypted DNS of macOS (a DNS settings profile) or of another app: no answer is visible, so claims nothing contradicts are
   used as is.
 
-Egron's own lookups: connections of the filter extension's own process are always allowed, whatever rules, blocklists and the
+Egron's own lookups outside Lockdown: connections of the filter extension's own process are always allowed, whatever rules, blocklists and the
 mode say (`Verdict.Source.systemEssential`, "DNS lookups relayed by Egron"), and shown in the Network Monitor. The
 process connects only for the DNS proxy, and holding or dropping those connections would stop every lookup on the Mac.
 
@@ -118,17 +135,17 @@ It is stored as `{"kind":"any","only":"appleDomains"}`, so a filter extension ol
 instead of rejecting the configuration.
 
 ## 5. Pause
-While protection is paused (`FilterPause` in the configuration), every connection is allowed with `Verdict.Source.paused` and still
+Outside Lockdown, while protection is paused (`FilterPause` in the configuration), every connection is allowed with `Verdict.Source.paused` and still
 logged. The filter switch comes first; the pause comes before rules and blocklists. A timed pause ends at its time in the extension
 even when the app is not running; a pause until restart ends when `kern.boottime` changes.
 
 ## 6. No match
 Outgoing: the operating mode decides (Alert = ask, Silent Allow = allow, Silent Deny = deny).
-Incoming: the active profile's incoming default (deny if there is no profile). Filter switched off: everything is allowed,
+Incoming: the active profile's incoming default (deny if there is no profile). Filter switched off outside Lockdown: everything is allowed,
 `Verdict.Source.filterDisabled`.
 
 ## 7. Verdict
-`Verdict { action, source (.rule / .blocklist / .modeDefault / .incomingDefault / .oneTimeDecision / .filterDisabled / .paused), reason }`.
+`Verdict { action, source (.rule / .blocklist / .modeDefault / .incomingDefault / .oneTimeDecision / .filterDisabled / .paused / .systemEssential / .localNetworkIncoming / .lockdown), reason }`.
 `reason` is human readable, e.g. `Allow Slack → any server in slack.com`.
 
 ## Note on the design artboards

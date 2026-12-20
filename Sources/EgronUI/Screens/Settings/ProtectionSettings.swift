@@ -11,6 +11,7 @@ struct ProtectionSettings: View {
                     ForEach(OperatingMode.allCases) { Text($0.title).tag($0) }
                 }
                 Toggle("Filter connections", isOn: Binding(get: { model.filterEnabled }, set: { model.setFilterEnabled($0) }))
+                .disabled(model.lockdown)
                 pauseRow
                 Toggle("Switch profiles automatically", isOn: model.setting(\.switchProfilesAutomatically))
             } header: {

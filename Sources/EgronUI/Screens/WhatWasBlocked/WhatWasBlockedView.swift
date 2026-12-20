@@ -6,7 +6,7 @@ extension AppModel {
     public static let whatWasBlockedWindowID = "what-was-blocked"
 
     /// Pausing needs an active filter that is switched on.
-    var canPauseProtection: Bool { status.isFiltering && filterEnabled }
+    var canPauseProtection: Bool { status.isFiltering && filterEnabled && !lockdown }
 }
 
 /// Everything denied in the last hour, grouped by app, with a way to allow each connection, or all of them at once.
@@ -75,7 +75,7 @@ public struct WhatWasBlockedView: View {
             }
             Button("Allow All") { lastAllowAll = model.allowAllBlocked(blocked) }
                 .glassButton(prominent: true)
-                .disabled(blocked.isEmpty)
+                .disabled(blocked.isEmpty || model.lockdown)
                 .help("Allow every connection listed here")
         }
         .padding(Theme.Spacing.l)
@@ -83,7 +83,7 @@ public struct WhatWasBlockedView: View {
 
     @ViewBuilder private var notices: some View {
         let waiting = model.pendingAlerts.count
-        let alertsOff = model.mode == .alert && !model.settings.showAlerts
+        let alertsOff = !model.lockdown && model.mode == .alert && !model.settings.showAlerts
         if waiting > 0 || alertsOff {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 if waiting > 0 {
@@ -109,6 +109,7 @@ public struct WhatWasBlockedView: View {
                 Section {
                     ForEach(group.connections) { c in
                         BlockedRow(connection: c, now: now) { model.allowBlocked(c) }
+                            .disabled(model.lockdown)
                     }
                 } header: {
                     HStack(spacing: Theme.Spacing.s) {
@@ -127,7 +128,9 @@ public struct WhatWasBlockedView: View {
     private var pauseBar: some View {
         HStack(spacing: Theme.Spacing.m) {
             VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                if let pause = model.pause {
+                if model.lockdown {
+                    Label("Lockdown", systemImage: "lock.fill")
+                } else if let pause = model.pause {
                     Text("Protection is paused").font(.callout.weight(.semibold))
                     PauseTimeLeft(pause: pause).font(.caption).foregroundStyle(.secondary)
                 } else {
@@ -203,7 +206,7 @@ struct PauseControl: View {
             Menu("Pause") { PauseMenuItems() }
                 .fixedSize()
                 .disabled(!model.canPauseProtection)
-                .help(model.canPauseProtection ? "Allow every connection for a while" : "Turn the network filter on to pause it")
+                .help(model.lockdown ? "End Lockdown to pause protection" : model.canPauseProtection ? "Allow every connection for a while" : "Turn the network filter on to pause it")
         }
     }
 }

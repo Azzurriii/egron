@@ -74,6 +74,19 @@ import EgronCore
         }
     }
 
+    @Test func renderLockdown() throws {
+        guard let dir = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DIR"] else { return }
+        let out = URL(fileURLWithPath: dir)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let model = AppModel.preview
+        model.status = .active
+        model.setLockdown(true)
+        try Self.render(MenuBarPanel().environment(model).background(.background), size: CGSize(width: MenuBarMetrics.width, height: MenuBarMetrics.height),
+                        appearance: .aqua, to: out.appendingPathComponent("menubar-lockdown.png"))
+        try Self.render(SidebarView().environment(model), size: CGSize(width: 220, height: 600),
+                        appearance: .darkAqua, to: out.appendingPathComponent("sidebar-lockdown.png"))
+    }
+
     @Test func renderScreens() throws {
         guard let dir = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DIR"] else { return }
         let out = URL(fileURLWithPath: dir)

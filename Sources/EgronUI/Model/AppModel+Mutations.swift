@@ -25,6 +25,7 @@ extension AppModel {
     }
 
     public func setFilterEnabled(_ enabled: Bool) {
+        guard !lockdown || enabled else { return }
         filterEnabled = enabled
         persist(.setting(StoreKey.filterEnabled, enabled ? "1" : "0"))
         let config = engineConfiguration

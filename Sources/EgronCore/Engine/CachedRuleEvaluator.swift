@@ -14,7 +14,7 @@ extension RuleEngine.Configuration {
             h.combine(rule.schedule)
         }
         h.combine(groups); h.combine(appGroups); h.combine(profile); h.combine(mode); h.combine(filterEnabled)
-        h.combine(allowIncomingFromLocalNetwork); h.combine(pause)
+        h.combine(allowIncomingFromLocalNetwork); h.combine(pause); h.combine(lockdown)
         for list in blocklists {
             h.combine(list.id); h.combine(list.name); h.combine(list.isEnabled); h.combine(list.entries.count); h.combine(list.updatedAt)
         }

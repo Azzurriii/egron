@@ -37,23 +37,25 @@ public struct RuleEngine: Sendable {
         public var appGroups: [AppGroup]
         public var profile: Profile?
         public var mode: OperatingMode
-        /// When false the engine allows everything (`Verdict.Source.filterDisabled`).
+        /// Outside Lockdown, false allows everything (`Verdict.Source.filterDisabled`).
         public var filterEnabled: Bool
         /// Incoming connections no rule decides are allowed from the local network (`ConnectionRequest.isFromLocalNetwork`).
         public var allowIncomingFromLocalNetwork: Bool
-        /// While active, every connection is allowed (`Verdict.Source.paused`).
+        /// Outside Lockdown, a pause allows every connection (`Verdict.Source.paused`).
         public var pause: FilterPause?
+        public var lockdown: Bool
 
         public init(rules: [Rule] = [], groups: [RuleGroup] = [], blocklists: [Blocklist] = [], appGroups: [AppGroup] = [],
                     profile: Profile? = nil, mode: OperatingMode = .alert, filterEnabled: Bool = true,
-                    allowIncomingFromLocalNetwork: Bool = true, pause: FilterPause? = nil) {
+                    allowIncomingFromLocalNetwork: Bool = true, pause: FilterPause? = nil, lockdown: Bool = false) {
             self.rules = rules; self.groups = groups; self.blocklists = blocklists; self.appGroups = appGroups
             self.profile = profile; self.mode = mode; self.filterEnabled = filterEnabled
             self.allowIncomingFromLocalNetwork = allowIncomingFromLocalNetwork; self.pause = pause
+            self.lockdown = lockdown
         }
 
         private enum CodingKeys: String, CodingKey {
-            case rules, groups, blocklists, appGroups, profile, mode, filterEnabled, allowIncomingFromLocalNetwork, pause
+            case rules, groups, blocklists, appGroups, profile, mode, filterEnabled, allowIncomingFromLocalNetwork, pause, lockdown
         }
 
         /// Tolerant decoding: a configuration saved by an older version allows the local network.
@@ -64,7 +66,8 @@ public struct RuleEngine: Sendable {
                       profile: try c.decodeIfPresent(Profile.self, forKey: .profile), mode: try c.decode(OperatingMode.self, forKey: .mode),
                       filterEnabled: try c.decode(Bool.self, forKey: .filterEnabled),
                       allowIncomingFromLocalNetwork: try c.decodeIfPresent(Bool.self, forKey: .allowIncomingFromLocalNetwork) ?? true,
-                      pause: try c.decodeIfPresent(FilterPause.self, forKey: .pause))
+                      pause: try c.decodeIfPresent(FilterPause.self, forKey: .pause),
+                      lockdown: try c.decodeIfPresent(Bool.self, forKey: .lockdown) ?? false)
         }
     }
 
@@ -113,10 +116,10 @@ public struct RuleEngine: Sendable {
 
     public init(rules: [Rule] = [], groups: [RuleGroup] = [], blocklists: [Blocklist] = [], appGroups: [AppGroup] = [],
                 profile: Profile? = nil, mode: OperatingMode = .alert, filterEnabled: Bool = true,
-                allowIncomingFromLocalNetwork: Bool = true) {
+                allowIncomingFromLocalNetwork: Bool = true, lockdown: Bool = false) {
         self.init(Configuration(rules: rules, groups: groups, blocklists: blocklists, appGroups: appGroups,
                                 profile: profile, mode: mode, filterEnabled: filterEnabled,
-                                allowIncomingFromLocalNetwork: allowIncomingFromLocalNetwork))
+                                allowIncomingFromLocalNetwork: allowIncomingFromLocalNetwork, lockdown: lockdown))
     }
 
     /// Visit enabled candidates without allocating a results array. Lifetime, schedule, identity
@@ -145,11 +148,17 @@ public struct RuleEngine: Sendable {
 
     public func evaluate(_ request: ConnectionRequest, now: Date = Date()) -> Verdict {
         let cfg = configuration
-        guard cfg.filterEnabled else {
+        guard cfg.filterEnabled || cfg.lockdown else {
             return Verdict(action: .allow, source: .filterDisabled, reason: "Filter is off, connection not evaluated")
         }
         if Self.isSystemDHCP(request) {
             return Verdict(action: .allow, source: .systemEssential, reason: "Network address setup by macOS, always allowed")
+        }
+        if cfg.lockdown {
+            if request.ip.flatMap(IPAddress.init)?.isLoopback == true {
+                return Verdict(action: .allow, source: .systemEssential, reason: "Lockdown allows loopback connections")
+            }
+            return Verdict(action: .deny, source: .lockdown, reason: "Blocked by Lockdown")
         }
         if let pause = cfg.pause, pause.isActive(at: now) {
             let until = pause.until.map { "until " + $0.formatted(date: .omitted, time: .shortened) } ?? "until the Mac restarts"

@@ -62,7 +62,10 @@ public struct MenuBarIcon: View {
     private var isPaused: Bool { model.map { $0.pause != nil && $0.status.isFiltering } ?? false }
 
     public var body: some View {
-        if let model, model.settings.showNetworkSpeed {
+        if let model, model.lockdown {
+            Image(systemName: model.status.isFiltering ? "lock.shield.fill" : "exclamationmark.shield")
+                .accessibilityLabel(model.status.isFiltering ? "Egron, Lockdown" : "Egron, Lockdown requested, filter unavailable")
+        } else if let model, model.settings.showNetworkSpeed {
             let layout = MenuBarSpeedImage.Layout(model.settings)
             // A graph-only history should not redraw on every live rate change.
             let history: [RatePoint] = switch layout.graph {

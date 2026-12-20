@@ -14,12 +14,12 @@ import os
 ///   break networking for the whole Mac.
 /// - A held connection that is not answered within `FilterIPC.alertTimeout` is denied.
 /// - Held connections are judged again when a configuration arrives and, while a rule has a schedule, at every
-///   minute, so a scheduled rule that starts applying decides them. Connections already open are not cut.
+///   minute, so a scheduled rule that starts applying decides them. Only Lockdown requests drops for already tracked sockets.
 /// - A flow whose remote address is not known yet (an unconnected UDP socket) is decided when its first data
 ///   moves, never allowed unchecked.
 /// - The only payload read is plain DNS on UDP port 53, to learn which name a connection to a bare address is for.
 ///   The DNS proxy (`DNSProxyProvider`) adds the answers it relays to the same names.
-/// - Connections of this process (the DNS proxy relaying lookups) are always allowed.
+/// - Connections of this process (the DNS proxy relaying lookups) are allowed outside Lockdown.
 /// - A UDP flow macOS reports as inbound is judged as outgoing when it comes from a server the same process sent UDP
 ///   to recently (`RecentUDPPeers`): it is a reply, such as QUIC, not a new incoming connection.
 final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
@@ -48,7 +48,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     }
 
     private var held: [UUID: Held] = [:]
-    private var tracked: [UUID: Connection] = [:]
+    private var tracked: [UUID: (flow: NEFilterSocketFlow, connection: Connection)] = [:]
     /// Last running byte totals reported per flow.
     private var counters: [UUID: (received: UInt64, sent: UInt64)] = [:]
     /// Flows waiting for their remote address before they can be evaluated.
@@ -69,6 +69,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
             if let pause = saved.pause, !pause.isCurrent(at: Date()) { saved.pause = nil }
             engine = RuleEngine(IPCServer.shared.blocklists.fill(saved))
         }
+        DNSRelay.shared.setLockdown(engine.configuration.lockdown)
         let server = IPCServer.shared
         // After the saved copy, so settings the app sent before the filter started win over it.
         server.control.attach(onConfiguration: { [weak self] config in self?.apply(config) },
@@ -94,7 +95,13 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         minuteTimer?.cancel()
         minuteTimer = nil
         let pending = lock.withLock { () -> [Held] in
-            let all = Array(held.values); held.removeAll(); return all
+            let all = Array(held.values)
+            held.removeAll()
+            tracked.removeAll()
+            counters.removeAll()
+            undecided.removeAll()
+            lookups.removeAll()
+            return all
         }
         for item in pending {
             resumeFlow(item.flow, with: item.pausedOnData ? NEFilterDataVerdict.allow() : NEFilterNewFlowVerdict.allow())
@@ -104,7 +111,15 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
 
     private func apply(_ configuration: FilterConfiguration) {
         let compiled = RuleEngine(configuration, reusing: lock.withLock { engine })
-        lock.withLock { engine = compiled }
+        let open = lock.withLock {
+            let entering = configuration.lockdown && !engine.configuration.lockdown
+            engine = compiled
+            return entering ? Array(tracked.values) : []
+        }
+        DNSRelay.shared.setLockdown(configuration.lockdown)
+        for (flow, connection) in open where compiled.evaluate(connection.request).action == .deny {
+            update(flow, using: .drop(), for: .any)
+        }
         Self.saveConfiguration(configuration)
         // A new rule may decide connections that are waiting for an answer.
         reevaluateHeld(with: compiled)
@@ -117,7 +132,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         let now = Date()
         for (id, item) in waiting {
             let c = item.connection
-            var verdict = compiled.evaluate(ConnectionRequest(app: c.app, endpoint: c.endpoint, direction: c.direction, interface: c.interface), now: now)
+            var verdict = compiled.evaluate(c.request, now: now)
             if case .some(let evidence) = item.evidence {
                 var endpoint = c.endpoint
                 endpoint.host = evidence
@@ -151,7 +166,10 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     }
 
     override func handleNewFlow(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {
-        guard let socketFlow = flow as? NEFilterSocketFlow, isFiltering else { return .allow() }
+        guard isFiltering else { return .allow() }
+        guard let socketFlow = flow as? NEFilterSocketFlow else {
+            return lock.withLock { engine.configuration.lockdown } ? .drop() : .allow()
+        }
         guard let remote = Self.remote(of: socketFlow) else {
             lock.withLock { _ = undecided.insert(flow.identifier) }
             return Self.reporting(.filterDataVerdict(withFilterInbound: true, peekInboundBytes: 1,
@@ -159,7 +177,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         }
         switch decide(socketFlow, remote: remote) {
         case .allow(let connection):
-            track(flow, connection)
+            guard track(socketFlow, connection) else { return .drop() }
             guard Self.isDNSLookup(socketFlow, connection) else { return Self.reporting(.allow()) }
             startInspectingLookups(of: flow, by: connection.app)
             return Self.reporting(.filterDataVerdict(withFilterInbound: true, peekInboundBytes: Int.max,
@@ -168,8 +186,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
             reportBlocked(connection)
             return .drop()
         case .ask(let connection, let alert, let evidence):
-            hold(socketFlow, connection, alert, pausedOnData: false, evidence: evidence)
-            return .pause()
+            return hold(socketFlow, connection, alert, pausedOnData: false, evidence: evidence) ? .pause() : .drop()
         }
     }
 
@@ -202,7 +219,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     }
 
     private var isFiltering: Bool {
-        lock.withLock { enabled && engine.configuration.filterEnabled }
+        lock.withLock { engine.configuration.lockdown || (enabled && engine.configuration.filterEnabled) }
     }
 
     /// Evaluates a flow that was waiting for its remote address. Returns `nil` when the flow was not waiting, or
@@ -210,13 +227,13 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private func decideDeferred(_ flow: NEFilterFlow) -> NEFilterDataVerdict? {
         guard lock.withLock({ undecided.remove(flow.identifier) }) != nil else { return nil }
         guard let socketFlow = flow as? NEFilterSocketFlow, let remote = Self.remote(of: socketFlow) else {
-            let mode = lock.withLock { engine.configuration.mode }
+            let config = lock.withLock { engine.configuration }
             log.error("flow has no remote address after sending data; applying the mode default")
-            return mode == .silentAllow ? .allow() : .drop()
+            return !config.lockdown && config.mode == .silentAllow ? .allow() : .drop()
         }
         switch decide(socketFlow, remote: remote) {
         case .allow(let connection):
-            track(flow, connection)
+            guard track(socketFlow, connection) else { return .drop() }
             guard Self.isDNSLookup(socketFlow, connection) else { return .allow() }
             startInspectingLookups(of: flow, by: connection.app)
             return nil
@@ -224,8 +241,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
             reportBlocked(connection)
             return .drop()
         case .ask(let connection, let alert, let evidence):
-            hold(socketFlow, connection, alert, pausedOnData: true, evidence: evidence)
-            return .pause()
+            return hold(socketFlow, connection, alert, pausedOnData: true, evidence: evidence) ? .pause() : .drop()
         }
     }
 
@@ -257,12 +273,12 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
             ?? NetworkInterface(name: "unknown", kind: .other)
         // This process connects only for the DNS proxy, which relays every lookup on the Mac. Holding or dropping its
         // connections would stop all lookups, so they are allowed and shown, like the system's DHCP client.
-        if pid == getpid() {
+        if pid == getpid(), !currentEngine.configuration.lockdown {
             let endpoint = Endpoint(host: flow.remoteHostname.flatMap { $0.isEmpty ? nil : $0 }, ip: remote.ip, port: remote.port, transport: transport)
             return .allow(Connection(app: app, endpoint: endpoint, direction: direction, interface: interface,
                                      state: transport == .tcp ? .established : .datagram, firstSeen: now,
                                      establishedAt: transport == .tcp ? now : nil, isLive: true, pid: pid,
-                                     verdict: Verdict(action: .allow, source: .systemEssential, reason: "DNS lookups relayed by Egron, always allowed")))
+                                     verdict: Verdict(action: .allow, source: .systemEssential, reason: "DNS lookups relayed by Egron")))
         }
         func judge(_ host: String?) -> (Endpoint, Verdict) {
             let endpoint = Endpoint(host: host, ip: remote.ip, port: remote.port, transport: transport, onLocalSubnet: onLocalSubnet)
@@ -296,21 +312,35 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         }
     }
 
-    private func hold(_ flow: NEFilterSocketFlow, _ connection: Connection, _ alert: PendingAlert, pausedOnData: Bool, evidence: String??) {
-        lock.withLock { held[alert.id] = Held(flow: flow, connection: connection, alert: alert, pausedOnData: pausedOnData, evidence: evidence) }
+    private func hold(_ flow: NEFilterSocketFlow, _ connection: Connection, _ alert: PendingAlert, pausedOnData: Bool, evidence: String??) -> Bool {
+        guard lock.withLock({
+            guard !engine.configuration.lockdown else { return false }
+            held[alert.id] = Held(flow: flow, connection: connection, alert: alert, pausedOnData: pausedOnData, evidence: evidence)
+            return true
+        }) else { return false }
         IPCServer.shared.send(.alert(alert))
         DispatchQueue.global().asyncAfter(deadline: .now() + FilterIPC.alertTimeout) { [weak self] in
             self?.finish(alert.id, verdict: Verdict(action: .deny, source: .oneTimeDecision,
                                                     reason: "Denied because the alert was not answered in time"))
         }
+        return true
     }
 
-    private func track(_ flow: NEFilterFlow, _ connection: Connection) {
-        lock.withLock {
-            tracked[flow.identifier] = connection
+    /// A decision (including an alert answer) may have raced the switch. Register under the same lock
+    /// that snapshots open sockets so a flow cannot slip between evaluation and the snapshot.
+    private func track(_ flow: NEFilterSocketFlow, _ connection: Connection) -> Bool {
+        var connection = connection
+        let allowed = lock.withLock {
+            if engine.configuration.lockdown {
+                connection.verdict = engine.evaluate(connection.request)
+                guard connection.verdict.action == .allow else { return false }
+            }
+            tracked[flow.identifier] = (flow, connection)
             noteSent(connection, at: Date())
+            return true
         }
-        IPCServer.shared.send(.opened(connection))
+        if allowed { IPCServer.shared.send(.opened(connection)) } else { reportBlocked(connection) }
+        return allowed
     }
 
     private func reportBlocked(_ connection: Connection) {
@@ -362,12 +392,11 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         guard var item = lock.withLock({ held.removeValue(forKey: alertID) }) else { return }
         IPCServer.shared.send(.alertClosed(id: alertID))
         item.connection.verdict = verdict
-        if verdict.action == .deny {
-            reportBlocked(item.connection)
-            resumeFlow(item.flow, with: item.pausedOnData ? NEFilterDataVerdict.drop() : NEFilterNewFlowVerdict.drop())
-        } else {
-            track(item.flow, item.connection)
+        if verdict.action == .deny { reportBlocked(item.connection) }
+        if verdict.action == .allow && track(item.flow, item.connection) {
             resumeFlow(item.flow, with: item.pausedOnData ? NEFilterDataVerdict.allow() : Self.reporting(.allow()))
+        } else {
+            resumeFlow(item.flow, with: item.pausedOnData ? NEFilterDataVerdict.drop() : NEFilterNewFlowVerdict.drop())
         }
     }
 
@@ -382,7 +411,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
             let closing = report.event == .flowClosed
             if closing { lock.withLock { undecided.remove(id); lookups[id] = nil } }
             guard let connection = lock.withLock({ () -> Connection? in
-                let connection = closing ? tracked.removeValue(forKey: id) : tracked[id]
+                let connection = (closing ? tracked.removeValue(forKey: id) : tracked[id])?.connection
                 // Still in use: replies may keep arriving for a while after the last report.
                 if let connection { noteSent(connection, at: now) }
                 return connection
@@ -476,7 +505,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
 
     private static let configurationName = "configuration.json"
 
-    private static func loadConfiguration() -> FilterConfiguration? {
+    static func loadConfiguration() -> FilterConfiguration? {
         guard let url = storageURL?.appendingPathComponent(configurationName), let data = try? Data(contentsOf: url) else { return nil }
         return FilterIPC.decode(FilterConfiguration.self, from: data)
     }
@@ -489,5 +518,11 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         guard let url = storageDirectory?.appendingPathComponent(configurationName), let data = FilterIPC.encode(slim) else { return }
         try? data.write(to: url, options: [.atomic])
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+}
+
+private extension Connection {
+    var request: ConnectionRequest {
+        ConnectionRequest(app: app, endpoint: endpoint, direction: direction, interface: interface)
     }
 }
