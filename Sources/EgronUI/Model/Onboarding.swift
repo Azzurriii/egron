@@ -2,7 +2,7 @@ import Foundation
 
 /// One screen of the setup assistant, in the order they are shown.
 public enum OnboardingStep: String, CaseIterable, Sendable, Identifiable {
-    case welcome, location, filter, mode, trackers, basics, done
+    case welcome, location, filter, mode, trackers, basics, commandLine, done
 
     public var id: String { rawValue }
 }
@@ -23,6 +23,8 @@ public struct OnboardingPlan: Hashable, Sendable {
     public var needsMove: Bool
     /// The Known Trackers question is still unanswered and the app has the catalog.
     public var offersTrackers: Bool
+    /// This build includes the command line tool and its background item is not enabled yet.
+    public var offersCommandLineTool = false
 
     public var steps: [OnboardingStep] {
         OnboardingStep.allCases.filter { step in
@@ -30,6 +32,7 @@ public struct OnboardingPlan: Hashable, Sendable {
             case .location: needsMove
             case .filter: true
             case .trackers: kind != .repair && offersTrackers
+            case .commandLine: kind != .repair && offersCommandLineTool
             case .welcome, .mode, .basics, .done: kind != .repair
             }
         }

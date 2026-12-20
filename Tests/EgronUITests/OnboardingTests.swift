@@ -73,8 +73,8 @@ private final class FakeAppLocation: AppLocating, @unchecked Sendable {
     // MARK: - Step order
 
     @Test func theFirstRunShowsEveryStepInOrder() {
-        let plan = OnboardingPlan(kind: .firstRun, needsMove: true, offersTrackers: true)
-        #expect(plan.steps == [.welcome, .location, .filter, .mode, .trackers, .basics, .done])
+        let plan = OnboardingPlan(kind: .firstRun, needsMove: true, offersTrackers: true, offersCommandLineTool: true)
+        #expect(plan.steps == [.welcome, .location, .filter, .mode, .trackers, .basics, .commandLine, .done])
         var walked: [OnboardingStep] = [.welcome]
         while let next = plan.step(after: walked.last!) { walked.append(next) }
         #expect(walked == plan.steps)
@@ -88,10 +88,11 @@ private final class FakeAppLocation: AppLocating, @unchecked Sendable {
         // A run saved at a step it no longer shows resumes at the next one.
         #expect(plan.resumeStep(from: .location) == .filter)
         #expect(plan.resumeStep(from: .trackers) == .basics)
+        #expect(plan.resumeStep(from: .commandLine) == .done)
     }
 
     @Test func theRepairShowsOnlyLocationAndFilter() {
-        #expect(OnboardingPlan(kind: .repair, needsMove: true, offersTrackers: true).steps == [.location, .filter])
+        #expect(OnboardingPlan(kind: .repair, needsMove: true, offersTrackers: true, offersCommandLineTool: true).steps == [.location, .filter])
         #expect(OnboardingPlan(kind: .repair, needsMove: false, offersTrackers: true).steps == [.filter])
     }
 

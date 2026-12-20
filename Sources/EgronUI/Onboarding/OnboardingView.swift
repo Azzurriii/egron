@@ -52,6 +52,7 @@ struct OnboardingView: View {
         case .mode: modeStep
         case .trackers: trackers
         case .basics: basics
+        case .commandLine: commandLine
         case .done: done
         }
     }
@@ -187,6 +188,14 @@ struct OnboardingView: View {
         }
     }
 
+    private var commandLine: some View {
+        page("Command line tool", "Check status, explain decisions and change rules from Terminal.") {
+            symbol("terminal")
+        } content: {
+            card { LabeledContent("/usr/local/bin/egron") { CommandLineToolInstaller() } }
+        }
+    }
+
     private var done: some View {
         page("You’re all set") {
             symbol("checkmark.seal")
@@ -231,7 +240,7 @@ struct OnboardingView: View {
 
     private var primary: Action {
         switch step {
-        case .welcome, .basics: ("Continue", { model.advanceOnboarding() })
+        case .welcome, .basics, .commandLine: ("Continue", { model.advanceOnboarding() })
         case .location:
             (model.appLocation.installedCopy != nil ? "Open Egron in Applications" : "Move to Applications", { model.moveToApplications() })
         case .filter:
@@ -264,10 +273,11 @@ struct OnboardingView: View {
 extension OnboardingView {
     /// A view of one step against the empty preview model, for previews and snapshots.
     static func preview(_ kind: OnboardingPlan.Kind, _ step: OnboardingStep, needsMove: Bool = true, offersTrackers: Bool = true,
-                        issue: FilterSetupIssue? = nil) -> some View {
+                        offersCommandLineTool: Bool = true, issue: FilterSetupIssue? = nil) -> some View {
         let model = AppModel.preview
         model.filterSetupIssue = issue
-        model.onboardingPlan = OnboardingPlan(kind: kind, needsMove: needsMove, offersTrackers: offersTrackers)
+        model.onboardingPlan = OnboardingPlan(kind: kind, needsMove: needsMove, offersTrackers: offersTrackers,
+                                              offersCommandLineTool: offersCommandLineTool)
         model.onboardingStep = step
         return OnboardingView().environment(model)
     }

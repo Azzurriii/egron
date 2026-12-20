@@ -25,14 +25,24 @@ struct CommandLineToolInstaller: View {
             }
     }
 
+    /// This build includes the tool.
+    static var isBundled: Bool {
+        let bundle = Bundle.main.bundleURL
+        return bundle.pathExtension == "app"
+            && FileManager.default.isExecutableFile(atPath: bundle.appendingPathComponent("Contents/MacOS/egron").path)
+            && FileManager.default.fileExists(atPath: bundle.appendingPathComponent("Contents/Library/LaunchAgents/EgronCLI.plist").path)
+    }
+
+    /// Whether setup offers the tool: bundled, and its background item is not enabled yet.
+    static var isOffered: Bool {
+        isBundled && SMAppService.agent(plistName: "EgronCLI.plist").status != .enabled
+    }
+
     private func install() {
         needsApproval = false
         defer { showingResult = true }
         let bundle = Bundle.main.bundleURL
-        guard bundle.pathExtension == "app",
-              FileManager.default.isExecutableFile(atPath: bundle.appendingPathComponent("Contents/MacOS/egron").path),
-              FileManager.default.fileExists(atPath: bundle.appendingPathComponent("Contents/Library/LaunchAgents/EgronCLI.plist").path)
-        else {
+        guard Self.isBundled else {
             message = "This build does not include the command line tool."
             return
         }

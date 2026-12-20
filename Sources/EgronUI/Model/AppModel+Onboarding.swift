@@ -120,7 +120,8 @@ extension AppModel {
     }
 
     func presentOnboarding(_ kind: OnboardingPlan.Kind, at step: OnboardingStep) {
-        let plan = OnboardingPlan(kind: kind, needsMove: appLocation.needsMove, offersTrackers: !trackerCatalog.isEmpty)
+        let plan = OnboardingPlan(kind: kind, needsMove: appLocation.needsMove, offersTrackers: !trackerCatalog.isEmpty,
+                                  offersCommandLineTool: CommandLineToolInstaller.isOffered)
         onboardingPlan = plan
         setOnboardingStep(plan.resumeStep(from: step))
     }
