@@ -29,11 +29,12 @@ final class MonitorViewModel {
     @ObservationIgnored private var model: AppModel?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var tickTask: Task<Void, Never>?
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var lastSearch = ""
     @ObservationIgnored private var pendingReveal: String?
     @ObservationIgnored private var hoveredRegions: Set<HoverRegion> = []
     @ObservationIgnored private var holdRelease: Task<Void, Never>?
-    /// The order the rows were last shown in and what it was built for. Not observed: `rebuild` reads and writes
+    /// The order the rows were last shown in and what it was built for. Not observed: the monitor reads and writes
     /// it, and must not depend on its own output.
     @ObservationIgnored private var shownOrder = ShownOrder()
     /// The base domain of each host seen, so grouping by domain does not work it out again for every row each second.
@@ -43,7 +44,7 @@ final class MonitorViewModel {
         sortOrder = Self.defaultSortOrder
     }
 
-    static let defaultSortOrder = [KeyPathComparator(\MonitorRow.lastSeen, order: .reverse)]
+    nonisolated static let defaultSortOrder = [KeyPathComparator(\MonitorRow.lastSeen, order: .reverse)]
 
     var firstColumnTitle: String {
         switch model?.monitorGrouping ?? .apps {
@@ -72,6 +73,7 @@ final class MonitorViewModel {
     func stop() {
         generation += 1
         tickTask?.cancel(); tickTask = nil
+        searchTask?.cancel(); searchTask = nil
         model = nil
         holdRelease?.cancel(); holdRelease = nil
         hoveredRegions.removeAll()
@@ -113,28 +115,50 @@ final class MonitorViewModel {
         track()
     }
 
-    private func track() {
+    private func track(immediate: Bool = true) {
         guard let model else { return }
+        searchTask?.cancel()
+        searchTask = nil
         let gen = generation
-        let pass = withObservationTracking {
-            rebuild(model)
+        let input = withObservationTracking {
+            snapshot(model)
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, self.generation == gen else { return }
-                self.track()
+                self.track(immediate: false)
             }
         }
-        finish(pass)
+        // Keep initial display and explicit refresh synchronous. Coalesce typing, but
+        // don't delay live updates for an already displayed search.
+        if immediate || (input.query.text.isEmpty && lastSearch.isEmpty) {
+            finish(input, input.build())
+        } else {
+            let typing = !input.query.text.isEmpty && input.query.text != lastSearch
+            searchTask = Task { [weak self] in
+                if typing { try? await Task.sleep(for: .milliseconds(100)) }
+                guard !Task.isCancelled else { return }
+                let result = await input.search()
+                guard !Task.isCancelled, self?.model?.currentConnectionQuery() == input.query else { return }
+                self?.finish(input, result)
+            }
+        }
     }
 
-    /// Side effects of a rebuild. Run outside the tracking closure so that writing state such as the expanded
-    /// groups does not make the next change of it trigger another full rebuild.
-    private func finish(_ pass: RebuildPass) {
+    private func finish(_ input: Snapshot, _ result: ResultRows) {
         guard let model else { return }
+        baseDomains = result.baseDomains
+        inRangeCount = result.inRangeCount
+        shownOrder = ShownOrder(basis: input.basis, index: result.index)
+        now = input.now
+        rowsByID = result.index
+        emptyReason = result.reason
+        hasLoaded = true
+        let term = input.query.text
         if !model.monitorExpansionSeeded, let first = groups.first { model.monitorExpanded.insert(first.id); model.monitorExpansionSeeded = true }
-        if pass.term != lastSearch {
-            lastSearch = pass.term
-            if !pass.term.isEmpty { model.monitorExpanded.formUnion(groups.map(\.id)) }
+        if term != lastSearch {
+            lastSearch = term
+            // A field awaiting its value (e.g. "host:") still shows every flow.
+            if !input.query.isEmpty { model.monitorExpanded.formUnion(groups.map(\.id)) }
         }
         applyPendingReveal()
     }
@@ -169,9 +193,7 @@ final class MonitorViewModel {
 
     // MARK: - Derivation
 
-    private struct RebuildPass { var term: String }
-
-    private func rebuild(_ model: AppModel) -> RebuildPass {
+    private func snapshot(_ model: AppModel) -> Snapshot {
         _ = tick
         let now = model.clock()
         let range = model.monitorRange
@@ -183,52 +205,86 @@ final class MonitorViewModel {
         let context = model.searchContext(for: query)
         let selection = model.timeSelection
         let hold = holdsRowOrder
-        let inRange = selection.map { model.connections(activeIn: $0)[...] } ?? model.connectionsSince(now.addingTimeInterval(-range.duration))
-        inRangeCount = inRange.count
-        let searched = query.isEmpty ? inRange : inRange.filter { query.matches($0, in: context) }[...]
-        let visible = filters.isActive ? searched.filter(filters.accepts)[...] : searched
-
-        let reason: MonitorEmptyReason?
-        if model.connections.isEmpty { reason = .noConnections }
-        else if inRange.isEmpty { reason = selection == nil ? .outOfRange(range) : .noneInSelection }
-        else if searched.isEmpty { reason = .noSearchResults(term) }
-        else if visible.isEmpty { reason = .filtered }
-        else { reason = nil }
-
-        if baseDomains.count > 50_000 { baseDomains.removeAll(keepingCapacity: true) }
-        var built = Self.makeGroups(from: visible, grouping: grouping, sortOrder: sortOrder, baseDomains: &baseDomains,
-                                    previous: shownOrder.index)
-        let basis = ShownOrder.Basis(grouping: grouping, range: range, selection: selection, filters: filters, term: term,
-                                     sortOrder: sortOrder)
-        if hold, shownOrder.basis == basis { built = shownOrder.applied(to: built) }
-        let index = MonitorRowIndex(built, serverCount: visible.count)
-        shownOrder = ShownOrder(basis: basis, index: index)
-
-        self.now = now
-        self.rowsByID = index
-        self.emptyReason = reason
-        self.hasLoaded = true
-        return RebuildPass(term: term)
+        let since = selection?.lowerBound ?? now.addingTimeInterval(-range.duration)
+        let basis = ShownOrder.Basis(grouping: grouping, range: range, selection: selection, filters: filters,
+                                     term: term, sortOrder: sortOrder)
+        return Snapshot(now: now, basis: basis, query: query, context: context, connections: model.connectionsSince(since),
+                        hasConnections: !model.connections.isEmpty, hold: hold, previous: shownOrder,
+                        domains: baseDomains.count > 50_000 ? [:] : baseDomains)
     }
 
-    private static func makeGroups(from list: ArraySlice<Connection>, grouping: ConnectionGrouping, sortOrder: [KeyPathComparator<MonitorRow>],
-                                   baseDomains: inout [String: String], previous: MonitorRowIndex) -> [MonitorRow] {
-        func key(_ c: Connection) -> String {
-            switch grouping {
+    private nonisolated struct ResultRows {
+        let index: MonitorRowIndex
+        let reason: MonitorEmptyReason?
+        let inRangeCount: Int
+        let baseDomains: [String: String]
+    }
+
+    /// Only value types cross the actor boundary. A cancelled pass never publishes its rows or caches.
+    private nonisolated struct Snapshot {
+        let now: Date
+        let basis: ShownOrder.Basis
+        let query: ConnectionQuery
+        let context: ConnectionQuery.Context
+        let connections: ArraySlice<Connection>
+        let hasConnections: Bool
+        let hold: Bool
+        let previous: ShownOrder
+        let domains: [String: String]
+
+        @concurrent func search() async -> ResultRows { build() }
+
+        func build() -> ResultRows {
+            // Filter and bucket indices in one pass, without copying matching flows.
+            var cache = domains
+            var buckets: [String: [Int]] = [:]
+            var inRangeCount = 0, visibleCount = 0
+            var hasSearchMatch = false
+            let filtering = basis.filters.isActive
+            for i in connections.indices {
+                if i.isMultiple(of: 256), Task.isCancelled {
+                    return ResultRows(index: MonitorRowIndex(), reason: nil, inRangeCount: 0, baseDomains: domains)
+                }
+                let flow = connections[i]
+                if let span = basis.selection, !flow.wasActive(in: span) { continue }
+                inRangeCount += 1
+                if !query.isEmpty && !query.matches(flow, in: context) { continue }
+                hasSearchMatch = true
+                if filtering && !basis.filters.accepts(flow) { continue }
+                buckets[key(flow, cache: &cache), default: []].append(i)
+                visibleCount += 1
+            }
+            let reason: MonitorEmptyReason?
+            if !hasConnections { reason = .noConnections }
+            else if inRangeCount == 0 { reason = basis.selection == nil ? .outOfRange(basis.range) : .noneInSelection }
+            else if !hasSearchMatch { reason = .noSearchResults(query.text) }
+            else if visibleCount == 0 { reason = .filtered }
+            else { reason = nil }
+
+            var built = MonitorViewModel.makeGroups(from: connections, buckets: buckets, grouping: basis.grouping,
+                                                     sortOrder: basis.sortOrder, previous: previous.index)
+            if hold, previous.basis == basis { built = previous.applied(to: built) }
+            return ResultRows(index: MonitorRowIndex(built, serverCount: visibleCount), reason: reason,
+                              inRangeCount: inRangeCount, baseDomains: cache)
+        }
+
+        private func key(_ c: Connection, cache: inout [String: String]) -> String {
+            switch basis.grouping {
             case .apps: return c.app.id
             case .domains:
                 let host = c.endpoint.displayHost
-                if let known = baseDomains[host] { return known }
+                if let known = cache[host] { return known }
                 let base = DomainName.baseDomain(of: host)
-                baseDomains[host] = base
+                cache[host] = base
                 return base
             case .countries: return c.endpoint.geo?.countryCode ?? "??"
             }
         }
-        // Bucket positions instead of copying every Connection into temporary arrays.
-        var buckets: [String: [Int]] = [:]
-        for i in list.indices { buckets[key(list[i]), default: []].append(i) }
+    }
 
+    private nonisolated static func makeGroups(from list: ArraySlice<Connection>, buckets: [String: [Int]],
+                                               grouping: ConnectionGrouping, sortOrder: [KeyPathComparator<MonitorRow>],
+                                               previous: MonitorRowIndex) -> [MonitorRow] {
         // Filtering and bucketing preserve AppModel's newest-first order, including the id tie-break.
         let needsServerSort = sortOrder != defaultSortOrder
         let groups = buckets.map { k, indices -> MonitorRow in
@@ -274,7 +330,7 @@ final class MonitorViewModel {
         return MonitorRowOrder.sorted(groups, using: sortOrder)
     }
 
-    private static func serverRow(_ c: Connection, grouping: ConnectionGrouping) -> MonitorRow {
+    private nonisolated static func serverRow(_ c: Connection, grouping: ConnectionGrouping) -> MonitorRow {
         let geo = c.endpoint.geo
         return MonitorRow(
             id: c.id, kind: .server, grouping: grouping, title: c.endpoint.displayHost,
@@ -345,7 +401,7 @@ nonisolated enum MonitorRowOrder {
 }
 
 /// Keep each large row only in its table array. Lookups store two offsets instead of a second row.
-struct MonitorRowIndex {
+nonisolated struct MonitorRowIndex {
     let groups: [MonitorRow]
     private var positions: [String: (group: Int, server: Int?)] = [:]
     var isEmpty: Bool { groups.isEmpty }
@@ -373,7 +429,7 @@ struct MonitorRowIndex {
     }
 }
 
-private struct ShownOrder {
+private nonisolated struct ShownOrder {
     struct Basis: Equatable {
         var grouping: ConnectionGrouping
         var range: TrafficRange

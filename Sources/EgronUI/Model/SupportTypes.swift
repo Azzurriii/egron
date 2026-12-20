@@ -114,7 +114,7 @@ public enum MonitorDecision: String, CaseIterable, Sendable, Hashable, Identifia
     public var title: String { switch self { case .all: "All Rules"; case .allowed: "Allowed"; case .denied: "Denied" } }
 }
 
-public struct MonitorFilter: Equatable, Sendable {
+public nonisolated struct MonitorFilter: Equatable, Sendable {
     public enum Direction: String, CaseIterable, Sendable, Hashable, Identifiable {
         case all, outgoing, incoming
         public var id: String { rawValue }

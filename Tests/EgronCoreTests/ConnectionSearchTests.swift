@@ -58,6 +58,9 @@ import Testing
         #expect(matches("host:example.com", c))
         #expect(matches("host:chat.example.com", c))
         #expect(matches("host:chat.example.c", c))
+        #expect(matches("host:EXAMPLE.COM.", c))
+        #expect(matches("host:co", c))
+        #expect(!matches("host:chat.example", c))
         #expect(!matches("host:example.com", connection(host: "notexample.com")))
         #expect(!matches("host:example.com", connection(host: "example.com.evil.net")))
         #expect(!matches("host:example.com", connection(host: "example.company.io")))
@@ -194,6 +197,10 @@ import Testing
         #expect(ConnectionQuery.completions(for: "slack co", values: values).map(\.text) == ["slack country:"])
         #expect(ConnectionQuery.completions(for: "c", values: values).map(\.label) == ["country:", "city:"])
         #expect(ConnectionQuery.completions(for: "-ve", values: values).map(\.text) == ["-verdict:"])
+        let limited = ConnectionQuery.completions(for: "host:a", limit: 2) { _ in
+            ["beta", "alpha", "ALPHA", "gamma", "apple", "another"]
+        }
+        #expect(limited.map(\.label) == ["host:alpha", "host:apple"])
         let countries = ConnectionQuery.completions(for: "slack country:", values: values)
         #expect(countries.map(\.label) == ["country:Germany", "country:\"United States\"", "country:Ireland"])
         #expect(countries[0].text == "slack country:Germany ")
