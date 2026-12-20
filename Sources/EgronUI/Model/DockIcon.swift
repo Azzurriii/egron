@@ -2,7 +2,8 @@ import AppKit
 import Observation
 
 /// Egron lives in the menu bar. The Dock icon shows when the user turns it on, while a window is open, or when the
-/// menu bar icon is hidden, so the app can always be reached.
+/// menu bar icon is hidden, so the app can always be reached. `LSUIElement` starts the app without one, so a launch
+/// at login doesn't flash the Dock icon before this controller runs.
 @MainActor
 public final class DockIconController {
     private let model: AppModel
