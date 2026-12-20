@@ -47,6 +47,7 @@ struct TrackersScreen: View {
                         case .companies: companyTable(companies)
                         }
                     }
+                    .alternatingRowBackgrounds((grouping == .apps ? apps.isEmpty : companies.isEmpty) ? .disabled : .enabled)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
                     .overlay {
                         if (grouping == .apps ? apps.isEmpty : companies.isEmpty) { ContentUnavailableView.search(text: model.searchText) }

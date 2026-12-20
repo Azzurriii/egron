@@ -8,8 +8,17 @@ struct MonitorTable: View {
     @Binding var showInspector: Bool
 
     var body: some View {
+        if vm.emptyReason == .noConnections {
+            MonitorEmptyView(reason: .noConnections, vm: vm)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            table
+        }
+    }
+
+    private var table: some View {
         @Bindable var model = model
-        Table(of: MonitorRow.self, selection: selection, sortOrder: $vm.sortOrder, columnCustomization: $model.monitorColumns) {
+        return Table(of: MonitorRow.self, selection: selection, sortOrder: $vm.sortOrder, columnCustomization: $model.monitorColumns) {
             TableColumn(vm.firstColumnTitle, value: \.title) { row in
                 // Cells made while scrolling or expanding lose the environment, and the flag needs the model.
                 MonitorNameCell(row: row).environment(model)
@@ -76,6 +85,7 @@ struct MonitorTable: View {
         .onChange(of: model.monitorColumns[visibility: "interface"]) { _, visibility in
             if visibility != .visible { vm.stopSorting(by: \MonitorRow.interface) }
         }
+        .alternatingRowBackgrounds(vm.emptyReason == nil ? .enabled : .disabled)
         .overlay { if let reason = vm.emptyReason { MonitorEmptyView(reason: reason, vm: vm) } }
         // Rows stay where they are while the pointer is over the list (see `MonitorViewModel.holdsRowOrder`).
         .onHover { vm.pointer($0, over: .list) }

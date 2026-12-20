@@ -23,6 +23,14 @@ private struct RuleStatCell: View {
 extension RulesScreen {
     @ViewBuilder
     func rulesTable(rows: [RuleRow], allCount: Int) -> some View {
+        if allCount == 0 {
+            emptyState(allCount: allCount)
+        } else {
+            filledRulesTable(rows: rows, allCount: allCount)
+        }
+    }
+
+    private func filledRulesTable(rows: [RuleRow], allCount: Int) -> some View {
         Table(of: RuleRow.self, selection: $selection, sortOrder: $sortOrder, columnCustomization: $columns) {
             TableColumn("On", value: \.enabledSort) { row in
                 Toggle("Enabled", isOn: Binding(get: { row.rule.isEnabled }, set: { model.setRuleEnabled(row.id, $0) }))
@@ -103,6 +111,7 @@ extension RulesScreen {
             edit(selection)
             return .handled
         }
+        .alternatingRowBackgrounds(rows.isEmpty ? .disabled : .enabled)
         .overlay {
             if rows.isEmpty { emptyState(allCount: allCount) }
         }

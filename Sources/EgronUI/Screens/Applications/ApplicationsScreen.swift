@@ -24,6 +24,7 @@ struct ApplicationsScreen: View {
                            message: "Applications appear here the first time they use the network.")
             } else {
                 table(rows, apps: appsByID)
+                    .alternatingRowBackgrounds(rows.isEmpty ? .disabled : .enabled)
                     .overlay {
                         if rows.isEmpty {
                             ContentUnavailableView {

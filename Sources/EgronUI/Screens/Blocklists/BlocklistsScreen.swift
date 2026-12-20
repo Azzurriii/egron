@@ -148,6 +148,7 @@ struct BlocklistsScreen: View {
             if let id = ids.first { show(id) }
         }
         .onDeleteCommand { if let list = model.blocklists.first(where: { $0.id == model.selectedBlocklistID }), !list.isBuiltIn && list.ruleGroupID == nil { removalTarget = list.id } }
+        .alternatingRowBackgrounds(lists.isEmpty ? .disabled : .enabled)
         .overlay {
             if lists.isEmpty { ContentUnavailableView.search(text: model.searchText) }
         }
