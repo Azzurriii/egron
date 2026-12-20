@@ -83,8 +83,8 @@ import EgronCore
         model.setLockdown(true)
         try Self.render(MenuBarPanel().environment(model).background(.background), size: CGSize(width: MenuBarMetrics.width, height: MenuBarMetrics.height),
                         appearance: .aqua, to: out.appendingPathComponent("menubar-lockdown.png"))
-        try Self.render(SidebarView().environment(model), size: CGSize(width: 220, height: 600),
-                        appearance: .darkAqua, to: out.appendingPathComponent("sidebar-lockdown.png"))
+        try Self.render(ProtectionSettings().environment(model), size: CGSize(width: 640, height: 640),
+                        appearance: .darkAqua, to: out.appendingPathComponent("protection-lockdown.png"))
     }
 
     @Test func renderScreens() throws {

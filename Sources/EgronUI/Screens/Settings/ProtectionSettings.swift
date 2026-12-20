@@ -11,7 +11,8 @@ struct ProtectionSettings: View {
                     ForEach(OperatingMode.allCases) { Text($0.title).tag($0) }
                 }
                 Toggle("Filter connections", isOn: Binding(get: { model.filterEnabled }, set: { model.setFilterEnabled($0) }))
-                .disabled(model.lockdown)
+                    .disabled(model.lockdown)
+                LockdownToggle()
                 pauseRow
                 Toggle("Switch profiles automatically", isOn: model.setting(\.switchProfilesAutomatically))
             } header: {
@@ -46,5 +47,18 @@ struct ProtectionSettings: View {
         } else {
             LabeledContent("Pause protection") { PauseControl() }
         }
+    }
+}
+
+struct LockdownToggle: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { model.lockdown }, set: { model.setLockdown($0) })) {
+            Label("Lockdown", systemImage: model.lockdown ? "lock.fill" : "lock.open")
+        }
+        .toggleStyle(.switch)
+        .disabled(!model.lockdown && !(model.status.isFiltering && model.filterEnabled))
+        .help(model.lockdown ? "End Lockdown and resume normal filtering" : "Block network connections except loopback and macOS DHCP")
     }
 }
