@@ -99,7 +99,7 @@ extension AppModel {
             case .signature:
                 identity = "\(promptValue(ref.bundleID ?? "")) (team \(promptValue(ref.teamID ?? "Apple")))"
             case .path:
-                let scope = ref.pinnedHash == nil ? "any build" : "pinned build"
+                let scope = ref.appleSigningID.map { "Apple signed \(promptValue($0))" } ?? (ref.pinnedHash == nil ? "any build" : "pinned build")
                 identity = "\(promptValue(ref.path ?? "")) (\(scope))"
             }
         }
@@ -235,7 +235,7 @@ extension AppModel {
     private func validIdentity(_ ref: AppRef) -> Bool {
         switch ref.identifyBy {
         case .path: ref.path?.hasPrefix("/") == true
-        case .signature: ref.bundleID?.isEmpty == false && ref.pinnedHash == nil
+        case .signature: ref.bundleID?.isEmpty == false && ref.isUnpinned
         }
     }
 

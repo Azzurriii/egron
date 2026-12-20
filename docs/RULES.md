@@ -47,6 +47,12 @@ the verdict says the program changed. Allowing it from an alert moves the rule t
 **Update Rule**. A rule with **Allow updates at this path** has no pin and matches whatever is at the path, which is how rules made
 before pinning behave. Application group members are never pinned.
 
+Apple system software found by path (programs outside an app bundle, such as Safari's `PasswordBreachAgent`) is pinned to its
+signing identifier instead (`AppRef.appleSigningID`): the running code must validate as Apple system software
+(`CodeSigning.Kind.appleSystem`) with that identifier, at that path. macOS and Safari updates keep matching; ad hoc, Developer ID
+or other Apple code at the path does not. A rule pinned to an Apple program's build moves to its signing identifier when the
+program is allowed from an alert or with **Update Rule**.
+
 Host names: the name a process connects by, and answers it gets from its own DNS server, are claims. Only the system resolver's
 answers are evidence (`HostAttribution`). When evidence contradicts a claim (the name resolved, but not to this address) or names the
 address differently, the connection is judged both ways and the stricter verdict (deny, then ask, then allow) wins. A claim nothing

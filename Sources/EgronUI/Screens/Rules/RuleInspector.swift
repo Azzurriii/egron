@@ -39,6 +39,7 @@ struct RuleInspector: View {
     /// For an app identified by path: whether the rule is tied to the build seen when it was made.
     private var pathIdentity: String? {
         guard case .app(let ref) = rule.condition.app, ref.identifyBy == .path else { return nil }
+        if ref.appleSigningID != nil { return "Apple software at this path" }
         return ref.pinnedHash == nil ? "Any program at this path" : "Only the build seen when the rule was made"
     }
     private var sentence: String { RuleSentence.make(rule, appGroups: model.appGroups) }

@@ -130,6 +130,12 @@ public final class AppIdentityResolver: @unchecked Sendable {
     }
 
     /// The code directory hash of the file at `path` for this Mac's architecture, or `nil` when it is not signed.
+    /// The signature of the file at `path` itself, not of an enclosing bundle, checked offline.
+    public static func fileSigning(executablePath path: String) -> CodeSigning {
+        let url = URL(fileURLWithPath: path)
+        return codeSigning(for: url, fallback: url, offline: true)
+    }
+
     public static func codeHash(executablePath path: String) -> String? {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &code) == errSecSuccess, let code else { return nil }
@@ -241,7 +247,7 @@ public final class AppIdentityResolver: @unchecked Sendable {
         var infoRef: CFDictionary?
         guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &infoRef) == errSecSuccess,
               let info = infoRef as? [String: Any] else { return CodeSigning(kind: .unsigned) }
-        guard info[kSecCodeInfoIdentifier as String] != nil else { return CodeSigning(kind: .unsigned) }
+        guard let identifier = info[kSecCodeInfoIdentifier as String] as? String else { return CodeSigning(kind: .unsigned) }
 
         let flags = (info[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
         let teamID = info[kSecCodeInfoTeamIdentifier as String] as? String
@@ -249,10 +255,10 @@ public final class AppIdentityResolver: @unchecked Sendable {
         if flags & 0x0002 != 0 { return CodeSigning(kind: .adHoc, cdhash: cdhash) } // kSecCodeSignatureAdhoc
 
         if let appleAnchor, satisfies(appleAnchor) {
-            return CodeSigning(kind: .appleSystem, signerName: "Apple", teamID: teamID, cdhash: cdhash)
+            return CodeSigning(kind: .appleSystem, signerName: "Apple", teamID: teamID, cdhash: cdhash, identifier: identifier)
         }
         if let appleGenericAnchor, satisfies(appleGenericAnchor) {
-            return CodeSigning(kind: .developerID, signerName: signerName(info) ?? teamID, teamID: teamID, cdhash: cdhash)
+            return CodeSigning(kind: .developerID, signerName: signerName(info) ?? teamID, teamID: teamID, cdhash: cdhash, identifier: identifier)
         }
         // Signed, but the signature does not validate against an Apple-issued chain: treat as not verified.
         return CodeSigning(kind: .unsigned, signerName: signerName(info), teamID: teamID, cdhash: cdhash)

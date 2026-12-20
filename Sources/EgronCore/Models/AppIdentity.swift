@@ -9,9 +9,11 @@ public struct CodeSigning: Sendable, Codable, Hashable {
     /// The code directory hash (hex) of the code that ran, when it is signed (ad hoc included). For a connection it
     /// is the kernel's value for the running process; for a file, the value for this Mac's architecture.
     public var cdhash: String?
+    /// The signing identifier ("com.apple.PasswordBreachAgent"), when the code is signed.
+    public var identifier: String?
 
-    public init(kind: Kind, signerName: String? = nil, teamID: String? = nil, cdhash: String? = nil) {
-        self.kind = kind; self.signerName = signerName; self.teamID = teamID; self.cdhash = cdhash
+    public init(kind: Kind, signerName: String? = nil, teamID: String? = nil, cdhash: String? = nil, identifier: String? = nil) {
+        self.kind = kind; self.signerName = signerName; self.teamID = teamID; self.cdhash = cdhash; self.identifier = identifier
     }
 
     public static let apple = CodeSigning(kind: .appleSystem)
@@ -60,11 +62,14 @@ public struct AppIdentity: Sendable, Codable, Hashable, Identifiable {
         self.groupNames = groupNames
     }
 
-    /// A reference to this app. By path, it is pinned to the code that ran (`AppRef.pinnedHash`).
+    /// A reference to this app. By path, it is pinned to the code that ran (`AppRef.pinnedHash`), or for Apple system
+    /// software to its Apple signing identifier (`AppRef.appleSigningID`), which survives macOS and Safari updates.
     public func ref(by identify: IdentifyBy = .signature) -> AppRef {
         let by = bundleID == nil || signing.kind == .adHoc || signing.kind == .unsigned ? IdentifyBy.path : identify
-        return AppRef(name: name, letter: letter, tileHex: tileHex, bundleID: bundleID, teamID: signing.teamID, path: path,
-                      identifyBy: by, pinnedHash: by == .path ? signing.cdhash : nil)
+        var ref = AppRef(name: name, letter: letter, tileHex: tileHex, bundleID: bundleID, teamID: signing.teamID, path: path,
+                         identifyBy: by)
+        if by == .path { ref.pin(to: signing) }
+        return ref
     }
 }
 
@@ -89,14 +94,30 @@ public struct AppRef: Sendable, Codable, Hashable {
     /// Identified by path only: the code directory hash of the program the rule was made for. A program at the same
     /// path with other code (replaced, rebuilt, updated) does not match. `nil` matches whatever is at the path.
     public var pinnedHash: String?
+    /// Identified by path only: the program must be Apple system software with this signing identifier, whatever its
+    /// build. Set instead of `pinnedHash` for Apple-signed programs, whose code changes with every macOS update.
+    public var appleSigningID: String?
 
     public init(name: String, letter: String? = nil, tileHex: String = "#8E8E93", bundleID: String? = nil, teamID: String? = nil,
-                path: String? = nil, identifyBy: IdentifyBy = .signature, pinnedHash: String? = nil) {
+                path: String? = nil, identifyBy: IdentifyBy = .signature, pinnedHash: String? = nil, appleSigningID: String? = nil) {
         self.name = name
         self.letter = letter ?? name.first?.uppercased() ?? "?"
         self.tileHex = tileHex; self.bundleID = bundleID; self.teamID = teamID; self.path = path; self.identifyBy = identifyBy
-        self.pinnedHash = pinnedHash
+        self.pinnedHash = pinnedHash; self.appleSigningID = appleSigningID
     }
+
+    /// Ties a path reference to the program `signing` describes: Apple system software by its signing identifier,
+    /// anything else by its code directory hash.
+    public mutating func pin(to signing: CodeSigning) {
+        if signing.kind == .appleSystem, let id = signing.identifier, !id.isEmpty {
+            appleSigningID = id; pinnedHash = nil
+        } else {
+            pinnedHash = signing.cdhash; appleSigningID = nil
+        }
+    }
+
+    /// No pin: matches whatever program is at the path.
+    public var isUnpinned: Bool { pinnedHash == nil && appleSigningID == nil }
 
     public func matches(_ app: AppIdentity) -> Bool {
         switch identifyBy {
@@ -111,6 +132,7 @@ public struct AppRef: Sendable, Codable, Hashable {
             return app.signing.kind == .appleSystem
         case .path:
             guard let path, path == app.path else { return false }
+            if let appleSigningID { return app.signing.kind == .appleSystem && app.signing.identifier == appleSigningID }
             guard let pinnedHash else { return true }
             return app.signing.cdhash == pinnedHash
         }
@@ -118,7 +140,7 @@ public struct AppRef: Sendable, Codable, Hashable {
 
     /// Identified by path and pinned, but the program now at that path is different code.
     public func isChangedProgram(_ app: AppIdentity) -> Bool {
-        guard identifyBy == .path, let path, path == app.path, let pinnedHash else { return false }
+        guard identifyBy == .path, let path, path == app.path, appleSigningID == nil, let pinnedHash else { return false }
         return app.signing.cdhash != pinnedHash
     }
 

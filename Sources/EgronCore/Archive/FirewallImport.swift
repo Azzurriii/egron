@@ -131,6 +131,7 @@ public struct FirewallImport: Sendable {
         }
         let ref = resolve(path) ?? AppRef(name: (path as NSString).lastPathComponent, path: path, identifyBy: .path)
         if ref.identifyBy == .signature { return (.app(ref), "Matches the verified signature even if the program moves.") }
+        if ref.appleSigningID != nil { return (.app(ref), "Matches Apple software at the specified path, including updates.") }
         return (.app(ref), ref.pinnedHash == nil ? nil : "Limited to this build at the specified path.")
     }
 

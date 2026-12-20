@@ -254,6 +254,53 @@ private enum Tool {
         #expect(ref.pinnedHash == Tool.rebuilt && m.changedProgramRules(for: alert.app).isEmpty)
     }
 
+    @Test func allowingAChangedAppleProgramPinsItsRuleToTheSigningIdentity() async throws {
+        let m = try model()
+        m.setMode(.silentDeny)
+        let group = try #require(m.groups.first)
+        let path = "/System/Volumes/Preboot/Cryptexes/App/usr/libexec/PasswordBreachAgent"
+        func agent(_ hash: String) -> AppIdentity {
+            AppIdentity(name: "PasswordBreachAgent", path: path,
+                        signing: CodeSigning(kind: .appleSystem, cdhash: hash, identifier: "com.apple.PasswordBreachAgent"))
+        }
+        // A rule made before Apple programs were pinned by signing identity.
+        let old = AppRef(name: "PasswordBreachAgent", path: path, identifyBy: .path, pinnedHash: Tool.built)
+        let rule = try #require(m.addRule(Rule(action: .allow, condition: RuleCondition(app: .app(old)), groupID: group.id)))
+        let alert = PendingAlert(app: agent(Tool.rebuilt), endpoint: Endpoint(host: "registry.example", ip: "203.0.113.9", port: 443, transport: .tcp))
+        let count = m.rules.count
+        await m.resolveAlert(alert, decision: AlertDecision(action: .allow, serverScope: .host, remember: .forever))
+        #expect(m.rules.count == count)
+        guard case .app(let ref) = m.rule(id: rule.id)?.condition.app else { Issue.record("rule lost its app"); return }
+        #expect(ref.pinnedHash == nil && ref.appleSigningID == "com.apple.PasswordBreachAgent")
+        #expect(m.evaluate(ConnectionRequest(app: agent("3333333333333333333333333333333333333333"), endpoint: alert.endpoint))?.matchedRuleID == rule.id)
+    }
+
+    @Test func onLoadRulesPinnedToTheCurrentAppleBuildMoveToItsSigningIdentity() async throws {
+        let m = try model()
+        let group = try #require(m.groups.first)
+        let apple = CodeSigning(kind: .appleSystem, cdhash: Tool.built, identifier: "com.apple.true")
+        let current = try #require(m.addRule(Rule(action: .allow, condition: RuleCondition(app: .app(
+            AppRef(name: "true", path: "/usr/bin/true", identifyBy: .path, pinnedHash: Tool.built))), groupID: group.id)))
+        let stale = try #require(m.addRule(Rule(action: .deny, condition: RuleCondition(app: .app(
+            AppRef(name: "true", path: "/usr/bin/true", identifyBy: .path, pinnedHash: Tool.rebuilt))), groupID: group.id)))
+        let tool = try #require(m.addRule(Rule(action: .allow, condition: RuleCondition(app: .app(Tool.app(Tool.built).ref())), groupID: group.id)))
+        await m.pinAppleProgramsBySigningID { $0 == "/usr/bin/true" ? apple : CodeSigning(kind: .adHoc, cdhash: Tool.built) }
+        func ref(_ id: UUID) -> AppRef? { if case .app(let r) = m.rule(id: id)?.condition.app { r } else { nil } }
+        #expect(ref(current.id)?.appleSigningID == "com.apple.true" && ref(current.id)?.pinnedHash == nil)
+        #expect(ref(stale.id)?.pinnedHash == Tool.rebuilt && ref(stale.id)?.appleSigningID == nil)   // not the build on disk
+        #expect(ref(tool.id)?.pinnedHash == Tool.built && ref(tool.id)?.appleSigningID == nil)       // not Apple software
+    }
+
+    @Test func updateRuleMovesAnAppleProgramToItsSigningIdentity() throws {
+        let m = try model()
+        let group = try #require(m.groups.first)
+        let rule = try #require(m.addRule(Rule(action: .allow, condition: RuleCondition(app: .app(
+            AppRef(name: "true", path: "/usr/bin/true", identifyBy: .path, pinnedHash: Tool.built))), groupID: group.id)))
+        m.repinRuleToProgramOnDisk(rule.id)
+        guard case .app(let ref) = m.rule(id: rule.id)?.condition.app else { Issue.record("rule lost its app"); return }
+        #expect(ref.appleSigningID == "com.apple.true" && ref.pinnedHash == nil)
+    }
+
     @Test func denyingAChangedProgramKeepsTheOldPin() async throws {
         let m = try model()
         let group = try #require(m.groups.first)
@@ -280,7 +327,7 @@ private enum Tool {
         var unpinned = Tool.app(Tool.built).ref()
         unpinned.pinnedHash = nil
         var draft = RuleDraft(rule: Rule(action: .allow, condition: RuleCondition(), groupID: group))
-        draft.codeHash = { _ in Tool.rebuilt }
+        draft.fileSigning = { _ in CodeSigning(kind: .adHoc, cdhash: Tool.rebuilt) }
         draft.appKind = .app
         draft.appRef = unpinned
         draft.isPriority = true

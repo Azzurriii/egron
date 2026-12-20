@@ -109,12 +109,40 @@ import Testing
         #expect(!RuleAnalyzer.covers(first, second))
     }
 
+    private static let agentPath = "/System/Volumes/Preboot/Cryptexes/App/usr/libexec/PasswordBreachAgent"
+    private func agent(_ hash: String, kind: CodeSigning.Kind = .appleSystem, id: String = "com.apple.PasswordBreachAgent",
+                       path: String = agentPath) -> AppIdentity {
+        AppIdentity(name: "PasswordBreachAgent", path: path, signing: CodeSigning(kind: kind, cdhash: hash, identifier: id))
+    }
+
+    @Test func anAppleProgramIsPinnedToItsSigningIdentityAndKeepsItsRuleAcrossUpdates() {
+        let ref = agent(Self.built).ref()
+        #expect(ref.identifyBy == .path && ref.pinnedHash == nil && ref.appleSigningID == "com.apple.PasswordBreachAgent")
+        #expect(ref.matches(agent(Self.built)) && ref.matches(agent(Self.rebuilt)) && !ref.isChangedProgram(agent(Self.rebuilt)))
+        #expect(!ref.matches(agent(Self.rebuilt, kind: .adHoc)) && !ref.matches(agent(Self.rebuilt, kind: .developerID)))
+        #expect(!ref.matches(agent(Self.rebuilt, kind: .unsigned)) && !ref.matches(agent(Self.rebuilt, id: "com.apple.curl")))
+        #expect(!ref.matches(agent(Self.built, path: "/tmp/PasswordBreachAgent")))
+
+        let allow = Fx.rule(.allow, app: .app(ref))
+        #expect(Fx.engine([allow], mode: .silentDeny).evaluate(Fx.req(agent(Self.rebuilt))).matchedRuleID == allow.id)
+        #expect(RuleAnalyzer.suggestions(rules: [allow], groups: [Fx.group], now: Fx.t0, appInstalled: { _ in true },
+                                         codeHash: { _ in Self.rebuilt }).isEmpty)
+        #expect(!RuleAnalyzer.covers(allow, Fx.rule(.allow, app: .app(tool(Self.built).ref()), server: .domain("example.com"))))
+    }
+
+    @Test func aDeveloperIDProgramWithoutABundleStaysPinnedToItsBuild() {
+        let ref = agent(Self.built, kind: .developerID).ref()
+        #expect(ref.pinnedHash == Self.built && ref.appleSigningID == nil)
+    }
+
     @Test func codeHashesAreReadFromTheKernelAndFromFiles() throws {
         let running = try #require(AppIdentityResolver.runningCodeHash(pid: getpid()))
         #expect(running.count == 40 && running.allSatisfy(\.isHexDigit))
         let file = try #require(AppIdentityResolver.codeHash(executablePath: "/usr/bin/true"))
         #expect(file.count == 40)
         #expect(AppIdentityResolver.codeHash(executablePath: "/nonexistent/egron-test") == nil)
+        let signing = AppIdentityResolver.fileSigning(executablePath: "/usr/bin/true")
+        #expect(signing.kind == .appleSystem && signing.identifier == "com.apple.true" && signing.cdhash == file)
         #expect(AppIdentityResolver().runningIdentity(pid: getpid())?.signing.cdhash == running)
     }
 }

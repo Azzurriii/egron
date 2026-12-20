@@ -131,14 +131,15 @@ extension AppModel {
         rules.filter { if case .app(let ref) = $0.condition.app { ref.isChangedProgram(app) } else { false } }
     }
 
-    /// Pins `app`'s changed-program rules to the code it runs now. Returns the rules changed.
+    /// Pins `app`'s changed-program rules to the code it runs now (Apple system software to its signing identifier, so
+    /// the next update keeps them). Returns the rules changed.
     @discardableResult
     func repinChangedProgramRules(for app: AppIdentity) -> [Rule] {
-        guard let hash = app.signing.cdhash else { return [] }
+        guard app.signing.cdhash != nil else { return [] }
         var changed: [Rule] = []
         for var r in changedProgramRules(for: app) {
             guard case .app(var ref) = r.condition.app else { continue }
-            ref.pinnedHash = hash
+            ref.pin(to: app.signing)
             r.condition.app = .app(ref)
             updateRule(r)
             changed.append(r)
@@ -148,9 +149,10 @@ extension AppModel {
 
     /// Pins a rule to the program now at its path (Tidy Up's "Update Rule"). Does nothing when that file is not signed.
     public func repinRuleToProgramOnDisk(_ id: UUID) {
-        guard var r = rule(id: id), case .app(var ref) = r.condition.app, ref.identifyBy == .path, let path = ref.path,
-              let hash = AppIdentityResolver.codeHash(executablePath: path) else { return }
-        ref.pinnedHash = hash
+        guard var r = rule(id: id), case .app(var ref) = r.condition.app, ref.identifyBy == .path, let path = ref.path else { return }
+        let signing = AppIdentityResolver.fileSigning(executablePath: path)
+        guard signing.cdhash != nil else { return }
+        ref.pin(to: signing)
         r.condition.app = .app(ref)
         updateRule(r)
     }
