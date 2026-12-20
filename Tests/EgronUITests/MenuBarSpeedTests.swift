@@ -50,6 +50,22 @@ import EgronCore
         #expect(steps.last == RatePoint(received: 30, sent: 3))
     }
 
+    @Test func activityBarsCompareCombinedTrafficToTheVisibleAverage() {
+        let idle = RatePoint(received: 0, sent: 0)
+        let upload = RatePoint(received: 0, sent: 600)
+        let download = RatePoint(received: 600, sent: 0)
+        #expect(MenuBarSpeedImage.activityLevels([]).isEmpty)
+        #expect(MenuBarSpeedImage.activityLevels([idle]) == [0])
+        #expect(MenuBarSpeedImage.activityLevels([upload, download]) == [1.0 / 3, 1.0 / 3])
+        let burst = RatePoint(received: 60_000, sent: 0)
+        let history = [burst, burst, burst] + Array(repeating: [upload, idle, download], count: 7).flatMap { $0 }
+        let steps = MenuBarSpeedImage.steps(history, activity: true)
+        #expect(steps == Array(repeating: RatePoint(received: 200, sent: 200), count: 7))
+        let levels = MenuBarSpeedImage.activityLevels(Array(steps.dropFirst()) + [burst])
+        #expect(levels.last == 1)
+        #expect(levels.dropLast().allSatisfy { $0 < 0.1 })
+    }
+
     @Test func meterLightsWholeSegmentsAndCapsAtTen() {
         #expect(MenuBarSpeedImage.meterLevel(0) == 0)
         #expect(MenuBarSpeedImage.meterLevel(1) == 1)
@@ -111,14 +127,16 @@ import EgronCore
         }
     }
 
-    @Test func layoutKeepsAllGraphStylesAligned() {
+    @Test func layoutKeepsActivityBarsCompactAndOtherStylesAligned() {
         #expect(MenuBarSpeedImage.Layout(rates: false, graph: nil).rates)
         for rates in [true, false] {
             for mode in [true, false] {
-                let widths = Set(MenuBarGraphShape.allCases.map {
+                let widths = Set(MenuBarGraphShape.allCases.filter { $0 != .activityBars }.map {
                     MenuBarSpeedImage.width(.init(rates: rates, graph: $0, mode: mode))
                 })
                 #expect(widths.count == 1)
+                let compact = MenuBarSpeedImage.width(.init(rates: rates, graph: .activityBars, mode: mode))
+                #expect(widths == [compact + 29])
             }
         }
         #expect(MenuBarSpeedImage.width(.init(rates: false, graph: .stream)) < MenuBarSpeedImage.width(.init(rates: true, graph: .stream)))

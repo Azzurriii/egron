@@ -80,6 +80,7 @@ public enum MenuBarGraphShape: String, Sendable, Codable, Hashable, CaseIterable
     case lines
     case stream
     case bars
+    case activityBars
     case trafficMeter = "compactBars" // Preserve the original preference key.
 
     public var id: String { rawValue }
@@ -88,6 +89,7 @@ public enum MenuBarGraphShape: String, Sendable, Codable, Hashable, CaseIterable
         case .lines: "Lines"
         case .stream: "Stream"
         case .bars: "Bars"
+        case .activityBars: "Activity Bars"
         case .trafficMeter: "Traffic Meter"
         }
     }
