@@ -159,6 +159,62 @@ import Testing
         #expect(F.engine([], profile: p, mode: .silentDeny).evaluate(incoming).action == .allow)
     }
 
+    @Test func lockdownOverridesPriorityPauseAndModeAcrossFilterRestart() throws {
+        var allow = F.rule(.allow, direction: .both)
+        allow.isPriority = true
+        var config = F.engine([allow], blocklists: [F.blocklist(["slack.com"])], mode: .silentAllow).configuration
+        let cache = CachedRuleEvaluator()
+        #expect(cache.engine(for: config).evaluate(F.req()).matchedRuleID == allow.id)
+        config.lockdown = true
+        #expect(cache.engine(for: config).evaluate(F.req()).source == .lockdown)
+        config.pause = FilterPause(until: nil)
+        config.filterEnabled = false
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var shipping = BlocklistShipping()
+        let update = shipping.update(for: config)
+        let store = BlocklistContentStore(directory: dir)
+        #expect(store.merge(update)?.lockdown == true)
+        let file = dir.appendingPathComponent("configuration.json")
+        try #require(FilterIPC.encode(update.configuration)).write(to: file, options: .atomic)
+        let data = try Data(contentsOf: file)
+        let saved = try #require(FilterIPC.decode(FilterConfiguration.self, from: data))
+        var restored = BlocklistContentStore(directory: dir).fill(saved)
+        #expect(restored.blocklists.first?.entries == config.blocklists.first?.entries)
+        let engine = RuleEngine(restored)
+        for request in [F.req(), F.req(host: "localhost", ip: nil), F.req(host: "localhost", ip: "10.0.0.1"),
+                        F.req(ip: "192.168.1.2", direction: .incoming), F.req(port: 53, transport: .udp)] {
+            let verdict = engine.evaluate(request)
+            #expect(verdict.action == .deny && verdict.source == .lockdown)
+        }
+        restored.lockdown = false
+        restored.filterEnabled = true
+        restored.pause = nil
+        #expect(RuleEngine(restored).evaluate(F.req()).matchedRuleID == allow.id)
+    }
+
+    @Test func lockdownAllowsOnlyLoopbackAndSystemDHCP() {
+        let engine = RuleEngine(rules: [F.rule(.deny, direction: .both)], groups: [F.group], lockdown: true)
+        for ip in ["127.0.0.1", "127.9.8.7", "::1", "::ffff:127.0.0.1"] {
+            #expect(engine.evaluate(F.req(ip: ip)).action == .allow)
+            #expect(engine.evaluate(F.req(ip: ip, direction: .incoming)).action == .allow)
+        }
+        var daemon = AppIdentity(name: "configd", path: "/usr/libexec/configd", signing: .apple)
+        #expect(engine.evaluate(F.req(daemon, port: 67, transport: .udp, direction: .incoming)).action == .allow)
+        #expect(engine.evaluate(F.req(daemon, port: 547, transport: .udp)).action == .allow)
+        #expect(engine.evaluate(F.req(daemon, port: 53, transport: .udp)).action == .deny)
+        daemon.signing = .adHoc
+        #expect(engine.evaluate(F.req(daemon, port: 67, transport: .udp)).action == .deny)
+    }
+
+    @Test func legacyConfigurationsStartUnlocked() throws {
+        let data = try JSONEncoder().encode(FilterConfiguration())
+        var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "lockdown")
+        let legacy = try JSONSerialization.data(withJSONObject: object)
+        #expect(FilterIPC.decode(FilterConfiguration.self, from: legacy)?.lockdown == false)
+    }
+
     @Test func systemDHCPRepliesAreAllowedOverIncomingDenyAndRules() {
         let configd = AppIdentity(name: "configd", path: "/usr/libexec/configd", signing: .apple)
         let p = Profile(name: "Home", incomingDefault: .deny, enabledGroupIDs: [F.group.id])

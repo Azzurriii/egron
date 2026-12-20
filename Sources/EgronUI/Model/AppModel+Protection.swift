@@ -3,11 +3,20 @@ import EgronCore
 
 /// Pausing protection, recovering from blocked connections, priority rules, and rules pinned to a program's code.
 extension AppModel {
+    public func setLockdown(_ on: Bool) {
+        guard on != lockdown, !on || (filterEnabled && status.isFiltering) else { return }
+        lockdown = on
+        persist(.setting(StoreKey.lockdown, on ? "1" : "0"))
+        if on { clearPause() }
+        pushConfiguration()
+    }
+
     // MARK: - Pause
 
     /// Allows every connection for `duration`, or until the Mac restarts when `nil`. The filter extension ends the
     /// pause on time by itself; connections are still logged.
     public func pauseProtection(for duration: TimeInterval?) {
+        guard !lockdown else { return }
         let p = FilterPause(until: duration.map { clock().addingTimeInterval($0) })
         pause = p
         if let data = try? JSONEncoder().encode(p) { persist(.setting(StoreKey.pause, String(decoding: data, as: UTF8.self))) }
@@ -16,12 +25,17 @@ extension AppModel {
     }
 
     public func resumeProtection() {
+        guard pause != nil else { return }
+        clearPause()
+        pushConfiguration()
+    }
+
+    private func clearPause() {
         pauseExpiry?.cancel()
         pauseExpiry = nil
         guard pause != nil else { return }
         pause = nil
         persist(.setting(StoreKey.pause, ""))
-        pushConfiguration()
     }
 
     func schedulePauseExpiry() {
@@ -50,6 +64,7 @@ extension AppModel {
     public func allowBlocked(_ c: Connection) -> Rule? { allowBlockedConnection(c)?.rule }
 
     private func allowBlockedConnection(_ c: Connection) -> (rule: Rule, isNew: Bool)? {
+        guard !lockdown else { return nil }
         let server: ServerMatcher = c.endpoint.host.map { .host($0) } ?? CIDR(c.endpoint.ip).map { .cidr($0) } ?? .any
         let condition = RuleCondition(app: .app(c.app.ref()), server: server, port: .any, transport: .any,
                                       direction: c.direction == .incoming ? .incoming : .outgoing)

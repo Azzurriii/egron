@@ -14,6 +14,19 @@ final class DNSRelay: @unchecked Sendable {
     private let queue = DispatchQueue(label: FilterIPC.extensionBundleID + ".dns")
     private let lock = NSLock()
     private var configuration: EncryptedDNSConfiguration?
+    // The proxy may start before the content filter after an extension restart.
+    private var lockdown = FilterDataProvider.loadConfiguration()?.lockdown ?? false
+
+    func setLockdown(_ on: Bool) {
+        lock.withLock {
+            lockdown = on
+            if on {
+                client?.close()
+                client = nil
+            }
+        }
+    }
+
     private var client: EncryptedDNSClient?
     private var lastStatus: EncryptedDNSStatus?
     private var outage = EncryptedDNSOutage()
@@ -51,8 +64,9 @@ final class DNSRelay: @unchecked Sendable {
         if changed { IPCServer.shared.send(.encryptedDNS(status)) }
     }
 
-    private func encryptedClient(for upstream: DNSUpstream) -> EncryptedDNSClient {
+    private func encryptedClient(for upstream: DNSUpstream) -> EncryptedDNSClient? {
         lock.withLock {
+            guard !lockdown else { return nil }
             if let client, client.upstream == upstream { return client }
             client?.close()
             let made: EncryptedDNSClient = switch upstream.transport {
@@ -81,7 +95,7 @@ final class DNSRelay: @unchecked Sendable {
         guard query.count >= 12, query.count <= DNSWire.maxMessageSize else { reply(nil); return }
         let question = DNSWire.question(in: query)
         let now = Date()
-        guard let configuration = lock.withLock({ configuration }) else {
+        guard let configuration = lock.withLock({ lockdown ? nil : configuration }) else {
             // Turned on before the app sent where lookups go: nothing leaves unencrypted.
             reply(question.map { DNSWire.failure(for: query, $0) })
             return
@@ -95,7 +109,7 @@ final class DNSRelay: @unchecked Sendable {
         case .network:
             forwardToNetwork(query, question, source, reply: reply)
         case .encrypted(let upstream):
-            let client = encryptedClient(for: upstream)
+            guard let client = encryptedClient(for: upstream) else { reply(nil); return }
             if configuration.fallback == .useNetworkDNS {
                 // A server known to be down is not waited for. One lookup at a time still goes to it, to notice
                 // when it is back.
@@ -138,6 +152,7 @@ final class DNSRelay: @unchecked Sendable {
 
     /// Sends the lookup unencrypted to the server it was addressed to.
     private func forwardToNetwork(_ query: Data, _ question: DNSQuestion?, _ source: Source, reply: @escaping @Sendable (Data?) -> Void) {
+        guard !lock.withLock({ lockdown }) else { reply(nil); return }
         let scope = DNSEvidence.scope(fromEncryptedServer: false, app: source.app)
         PlainDNSExchange.run(query, to: source.server, overTCP: source.overTCP, queue: queue, timeout: Self.timeout) { [weak self] response in
             if let response { self?.record(response, for: question, scope: scope) }

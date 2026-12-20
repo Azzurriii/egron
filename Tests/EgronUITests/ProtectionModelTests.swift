@@ -27,6 +27,29 @@ private enum Tool {
                           verdict: Verdict(action: .deny, source: .modeDefault(.silentDeny), reason: "No rule matched: Silent Deny blocks it"))
     }
 
+    @Test func lockdownCancelsPauseAndSurvivesRelaunch() async throws {
+        let store = try Store(location: .memory)
+        let first = try model(store)
+        first.status = .monitoringOnly
+        first.setLockdown(true)
+        #expect(!first.lockdown)
+        first.status = .active
+        first.pauseProtection(for: nil)
+        first.setLockdown(true)
+        first.pauseProtection(for: 600)
+        first.setFilterEnabled(false)
+        #expect(first.filterEnabled && first.engineConfiguration.lockdown)
+        #expect(first.pause == nil && !first.canPauseProtection)
+        #expect(first.menuBarStatusText.contains("Lockdown"))
+        await first.flushPersistence()
+        let again = AppModel(store: store)
+        await again.load()
+        #expect(again.engineConfiguration.lockdown && again.pause == nil)
+        again.setLockdown(false)
+        await again.flushPersistence()
+        #expect(try await store.setting(StoreKey.lockdown) == "0")
+    }
+
     // MARK: - Pause
 
     @Test func pausingAllowsEverythingUntilResumed() throws {

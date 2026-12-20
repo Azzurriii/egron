@@ -20,6 +20,7 @@ private struct Decision: Encodable {
         case .oneTimeDecision: source = "oneTimeDecision"
         case .filterDisabled: source = "filterDisabled"
         case .systemEssential: source = "systemEssential"
+        case .lockdown: source = "lockdown"
         case .paused: source = "paused"
         }
     }
@@ -38,15 +39,15 @@ extension Output {
         case .status:
             struct Status: Encodable {
                 let liveFilterState = "unknown"
-                let filterEnabled, paused: Bool
+                let filterEnabled, paused, lockdown: Bool
                 let mode: OperatingMode
                 let activeProfile: String?
                 let ruleCount, blocklistCount: Int
             }
-            let status = Status(filterEnabled: config.filterEnabled, paused: config.pause != nil, mode: config.mode,
+            let status = Status(filterEnabled: config.filterEnabled, paused: config.pause != nil, lockdown: config.lockdown, mode: config.mode,
                                 activeProfile: config.profile?.name, ruleCount: config.rules.count,
                                 blocklistCount: config.blocklists.count)
-            let state = status.filterEnabled ? (status.paused ? "paused" : "on") : "off"
+            let state = status.lockdown ? "Lockdown" : status.filterEnabled ? (status.paused ? "paused" : "on") : "off"
             return try render(status, json: json, text: """
             Saved filter setting  \(state)
             Live filter state     unknown

@@ -55,6 +55,19 @@ import EgronCore
         }
     }
 
+    @Test func lockdownRecoveryKeepsPanelSizeEvenIfFilteringStops() {
+        let model = AppModel.preview
+        model.status = .active
+        let normal = size(of: model)
+        model.setLockdown(true)
+        #expect(model.lockdown && size(of: model) == normal)
+        model.status = .monitoringOnly
+        #expect(model.menuBarStatusText == model.status.text)
+        #expect(size(of: model) == normal)
+        model.setLockdown(false)
+        #expect(!model.lockdown && size(of: model) == normal)
+    }
+
     @Test func protectionOffIsNeverReportedAsActive() {
         let m = AppModel.preview
         m.status = .active

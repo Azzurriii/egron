@@ -88,10 +88,11 @@ extension AppModel {
             for c in snapshot.connections { ledger.registerApp(c.app) }
             if let raw = try await store.setting(StoreKey.mode), let m = OperatingMode(rawValue: raw) { mode = m }
             if let raw = try await store.setting(StoreKey.activeProfileID), let id = UUID(uuidString: raw), profiles.contains(where: { $0.id == id }) { activeProfileID = id }
-            filterEnabled = try await store.setting(StoreKey.filterEnabled) != "0"
+            lockdown = try await store.setting(StoreKey.lockdown) == "1"
+            filterEnabled = try await store.setting(StoreKey.filterEnabled) != "0" || lockdown
             blockedTodayStart = try await store.setting(StoreKey.blockedTodayStart).flatMap(Int.init)
             if let raw = try await store.setting(StoreKey.pause), let saved = try? JSONDecoder().decode(FilterPause.self, from: Data(raw.utf8)) {
-                if saved.isCurrent(at: clock(), boot: systemBoot()) { pause = saved; schedulePauseExpiry() } else { persist(.setting(StoreKey.pause, "")) }
+                if !lockdown, saved.isCurrent(at: clock(), boot: systemBoot()) { pause = saved; schedulePauseExpiry() } else { persist(.setting(StoreKey.pause, "")) }
             }
             bootstrapDefaults(freshInstall: freshInstall)
             if !freshInstall, !hasAppleServices, try await store.setting(StoreKey.appleServicesOffered) == nil { appleServicesOfferPending = true }
