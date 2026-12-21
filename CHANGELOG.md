@@ -4,6 +4,26 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-21
+
+### Added
+
+- **Setup Assistant** offers the command line tool as an optional step.
+
+### Changed
+
+- Empty lists show only their message when nothing is recorded, and no stripes when a search or filter hides every row.
+
+### Fixed
+
+- The Dock icon no longer flashes at login when it is hidden.
+- Rules for Apple-signed programs outside an app bundle, such as Safari's PasswordBreachAgent, no longer ask again
+  and leave a Program changed rule behind after every macOS or Safari update. They match Apple system software with
+  the same signing identifier at that path. Rules pinned to the build still on disk convert on launch; others
+  convert when allowed from an alert or with Update Rule.
+- Installing the command line tool registers its agent when macOS reports it as not found, and uninstalling Egron
+  removes the `egron` link.
+
 ## [1.8.0] - 2026-12-20
 
 ### Added
