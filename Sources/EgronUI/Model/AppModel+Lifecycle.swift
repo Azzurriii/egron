@@ -22,7 +22,7 @@ extension AppModel {
         startLicenseChecks()
         // History saved with an older (or a since-removed) database moves to the one in use now.
         refreshLocations()
-        checkCityDatabaseUpdate()
+        checkDatabaseUpdates()
         refreshDueBlocklists(now: clock())
         tasks.append(Task { [weak self] in
             var tick = 0
@@ -157,11 +157,19 @@ extension AppModel {
     }
 
     /// Plays the alert sound once per burst of new alerts.
+    /// Fills in what the offline databases know about the address. The filter extension sends neither.
+    private func locate(_ endpoint: inout Endpoint) {
+        if endpoint.geo == nil { endpoint.geo = geoIP?.lookup(ip: endpoint.ip) }
+        if endpoint.network == nil { endpoint.network = geoIP?.network(ip: endpoint.ip) }
+    }
+
     func enqueueAlert(_ alert: PendingAlert) {
         guard let queue = alertQueue else { return }
         // Alerts are off and nobody can be asked, so do not leave the connection waiting.
         guard settings.showAlerts else { releaseUnasked([alert]); return }
         let before = queue.alerts.count
+        var alert = alert
+        locate(&alert.endpoint)
         queue.enqueue(alert)
         if queue.alerts.count > before {
             overflowNoticed = false
@@ -318,8 +326,8 @@ extension AppModel {
                 existing.lastSeen = c.lastSeen; existing.establishedAt = c.establishedAt ?? existing.establishedAt; existing.pid = c.pid ?? existing.pid
                 flows[c.id] = existing
             } else {
-                // Only a new flow needs its location; a known one keeps the location it has.
-                if c.endpoint.geo == nil { c.endpoint.geo = geoIP?.lookup(ip: c.endpoint.ip) }
+                // Only a new flow is looked up; a known one keeps the location and network it has.
+                locate(&c.endpoint)
                 flows[c.id] = c
             }
             ledger.record(app: c.app, at: c.lastSeen, connections: c.connectionCount, denied: c.isDenied ? c.connectionCount : 0)
@@ -536,7 +544,7 @@ extension AppModel {
     }
 
     func housekeeping(_ now: Date) {
-        checkCityDatabaseUpdate(now: now)
+        checkDatabaseUpdates(now: now)
         refreshDueBlocklists(now: now)
         extendTrackerBlocks()
         let expired = rules.filter { $0.lifetime.isExpired(at: now) }

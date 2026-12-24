@@ -34,7 +34,7 @@ Without the extension, Egron observes connections through the system's `nettop` 
 | `Sources/EgronCLI` | The [command line tool](docs/CLI.md), including the per-user XPC endpoint directory |
 | `Sources/Egron` | App entry point, composition, Network Extension backend with failover |
 | `Extension/EgronFilter` | System extension: the content filter (`NEFilterDataProvider`) and the encrypted DNS proxy (`NEDNSProxyProvider`) |
-| `Resources/` | App icon, DB-IP Country Lite (CC BY 4.0), Natural Earth 110m country outlines (public domain), Public Suffix List (MPL 2.0, unmodified), known trackers derived from Exodus Privacy (ODbL 1.0) |
+| `Resources/` | App icon, DB-IP Country Lite and ASN Lite (CC BY 4.0), Natural Earth 110m country outlines (public domain), Public Suffix List (MPL 2.0, unmodified), known trackers derived from Exodus Privacy (ODbL 1.0) |
 | `Tests/` | Unit and integration tests |
 | `docs/` | `ARCHITECTURE.md`, `RULES.md` (rule precedence), `RELEASING.md` (signing, notarizing and publishing updates) |
 

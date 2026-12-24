@@ -36,6 +36,15 @@ struct LocationsSettings: View {
                 LabeledContent("Location database") {
                     Text(model.geoDatabaseDescription ?? "None loaded").foregroundStyle(.secondary)
                 }
+                LabeledContent {
+                    Text(model.networkDatabaseDate.map { "\($0.formatted(.dateTime.month(.wide).year())) release" } ?? "None loaded")
+                        .foregroundStyle(.secondary)
+                } label: {
+                    Text("Network database")
+                    if let reason = model.networkDatabaseUpdateError, model.settings.updateCityDatabaseMonthly {
+                        Text("Monthly update failed: \(reason)")
+                    }
+                }
                 if model.canDownloadCityDatabase {
                     LabeledContent {
                         HStack(spacing: Theme.Spacing.s) {
@@ -48,7 +57,7 @@ struct LocationsSettings: View {
                         Text("City database")
                         Text(cityDatabaseStatus)
                     }
-                    Toggle("Update the city database monthly", isOn: model.setting(\.updateCityDatabaseMonthly))
+                    Toggle("Update the databases monthly", isOn: model.setting(\.updateCityDatabaseMonthly))
                         .disabled(!model.hasDownloadedCityDatabase)
                 }
                 LabeledContent {
@@ -60,7 +69,7 @@ struct LocationsSettings: View {
             } header: {
                 Text("Database")
             } footer: {
-                Text("IP geolocation by DB-IP (CC BY 4.0), map by Natural Earth, flags by flag-icons (MIT).").font(.caption)
+                Text("IP geolocation and networks by DB-IP (CC BY 4.0), map by Natural Earth, flags by flag-icons (MIT).").font(.caption)
             }
         }
         .formStyle(.grouped)

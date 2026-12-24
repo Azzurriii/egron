@@ -94,6 +94,12 @@ public struct TrackerCatalog: Sendable {
         return nil
     }
 
+    /// The tracker `host` belongs to when the Known Trackers list covers the host.
+    public func listedTracker(host: String?) -> Tracker? {
+        guard let match = match(host: host), match.tracker.isListed(match.domain) else { return nil }
+        return match.tracker
+    }
+
     /// The built-in list's entries: every listed domain of a tracker apps do not need, with its subdomains.
     public var blocklistEntries: [BlocklistEntry] {
         var seen = Set<String>()

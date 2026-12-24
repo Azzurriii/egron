@@ -92,6 +92,9 @@ struct GeneralSettings: View {
             }
             .padding(.vertical, Theme.Spacing.xs)
             .accessibilityElement(children: .combine)
+            LabeledContent("IP locations and networks") {
+                Link("DB-IP (CC BY 4.0)", destination: URL(string: "https://db-ip.com")!)
+            }
         }
     }
 

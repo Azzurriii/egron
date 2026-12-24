@@ -94,6 +94,11 @@ private struct AlertCard: View {
         return geo.longName
     }
 
+    /// The known tracker the server belongs to.
+    private var tracker: String? {
+        alert.direction == .outgoing ? model.trackerCatalog.listedTracker(host: alert.endpoint.host)?.name : nil
+    }
+
     private var identifier: String? { alert.app.helperBundleID ?? alert.app.bundleID }
 
     // MARK: - Body
@@ -209,7 +214,21 @@ private struct AlertCard: View {
     private var detailsCard: some View {
         VStack(alignment: .leading, spacing: 6) {
             VStack(spacing: 0) {
+                DetailRow("Host") {
+                    if let host = alert.endpoint.host { Text(host).textSelection(.enabled).lineLimit(1).truncationMode(.middle) }
+                    else { Text("Unknown").foregroundStyle(.secondary) }
+                }
+                Divider()
+                if let tracker {
+                    DetailRow("Tracker") { Text(tracker).lineLimit(1) }
+                    Divider()
+                }
                 DetailRow("Address") { Text(alert.endpoint.ip).textSelection(.enabled).tabularNumbers().lineLimit(1) }
+                Divider()
+                DetailRow("Network") {
+                    Text(alert.endpoint.networkLabel).lineLimit(1).truncationMode(.middle)
+                        .foregroundStyle(alert.endpoint.network == nil ? .secondary : .primary)
+                }
                 if model.settings.showLocations {
                     Divider()
                     DetailRow("Location") {

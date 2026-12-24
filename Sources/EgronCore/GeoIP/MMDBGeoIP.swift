@@ -1,7 +1,7 @@
 import Foundation
 
-/// `GeoIPResolving` backed by a local MaxMind-format database (DB-IP Lite, GeoLite2). Country-level databases give no city; coordinates then come from the country's label point in `WorldMap`. Lookups are cached and thread-safe.
-public final class MMDBGeoIP: GeoIPResolving, @unchecked Sendable {
+/// Location lookups in a local MaxMind-format database (DB-IP Lite, GeoLite2). Country-level databases give no city; coordinates then come from the country's label point in `WorldMap`. Lookups are cached and thread-safe.
+public final class MMDBGeoIP: @unchecked Sendable {
     public let reader: MMDBReader
     private let worldMap: WorldMap
     private let lock = NSLock()
@@ -19,7 +19,7 @@ public final class MMDBGeoIP: GeoIPResolving, @unchecked Sendable {
 
     public var databaseType: String { reader.metadata.databaseType }
     public var buildDate: Date { reader.metadata.buildEpoch }
-    public var isCityLevel: Bool { databaseType.localizedCaseInsensitiveContains("city") }
+    public var isCityLevel: Bool { DBIPDatabase.city.matches(databaseType: databaseType) }
 
     public func lookup(ip: String) -> GeoLocation? {
         lock.lock()
