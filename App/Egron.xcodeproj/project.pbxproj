@@ -16,6 +16,7 @@
 		E00000000000000000000109 /* _egron in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000206 /* _egron */; };
 		E00000000000000000000108 /* egron.1 in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000205 /* egron.1 */; };
 		E00000000000000000000105 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000304 /* Sparkle */; };
+		E0000000000000000000010A /* dbip-country-lite.mmdb in Resources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000207 /* dbip-country-lite.mmdb */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -67,6 +68,7 @@
 		E00000000000000000000203 /* Egron.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Egron.xcconfig; sourceTree = "<group>"; };
 		E00000000000000000000206 /* _egron */ = {isa = PBXFileReference; lastKnownFileType = text; name = _egron; path = ../docs/_egron; sourceTree = "<group>"; };
 		E00000000000000000000205 /* egron.1 */ = {isa = PBXFileReference; lastKnownFileType = text; name = egron.1; path = ../docs/egron.1; sourceTree = "<group>"; };
+		E00000000000000000000207 /* dbip-country-lite.mmdb */ = {isa = PBXFileReference; lastKnownFileType = file; name = "dbip-country-lite.mmdb"; path = "../Resources/GeoIP/dbip-country-lite.mmdb"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -135,6 +137,7 @@
 				E00000000000000000000704 /* EgronCLI */,
 				E00000000000000000000205 /* egron.1 */,
 				E00000000000000000000206 /* _egron */,
+				E00000000000000000000207 /* dbip-country-lite.mmdb */,
 				E00000000000000000000203 /* Egron.xcconfig */,
 				E00000000000000000000902 /* Products */,
 			);
@@ -190,6 +193,7 @@
 			buildPhases = (
 				E00000000000000000000B02 /* Sources */,
 				E00000000000000000000802 /* Frameworks */,
+				E00000000000000000000C02 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -278,6 +282,14 @@
 			files = (
 				E00000000000000000000108 /* egron.1 in Resources */,
 				E00000000000000000000109 /* _egron in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E00000000000000000000C02 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E0000000000000000000010A /* dbip-country-lite.mmdb in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -47,12 +47,15 @@ public enum ServerMatcher: Sendable, Hashable, Codable {
     case domain(String)
     /// A single address (/32, /128) or a range.
     case cidr(CIDR)
+    /// Any server whose address is in one of these countries (ISO 3166 alpha-2 codes in capitals, never empty).
+    case country(Set<String>)
     /// Any server in `AppleServices.domains`. Ranks like `any` (it narrows a rule without making it beat more rules).
     case appleDomains
 
     /// `appleDomains` is stored as `any` with `only`, so a build that predates it, such as a filter extension not yet
     /// replaced after an update, reads the broader rule it replaced instead of rejecting the whole configuration.
-    enum CodingKeys: String, CodingKey { case kind, value, only }
+    /// `country` has its own kind instead: read as `any`, a rule denying one country would block every server.
+    enum CodingKeys: String, CodingKey { case kind, value, only, countries }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let kind = try c.decode(String.self, forKey: .kind)
@@ -62,6 +65,15 @@ public enum ServerMatcher: Sendable, Hashable, Codable {
             case "appleDomains": self = .appleDomains
             case let other?: throw DecodingError.dataCorruptedError(forKey: .only, in: c, debugDescription: "Unknown server set \(other)")
             }
+            return
+        }
+        if kind == "country" {
+            let codes = try c.decode([String].self, forKey: .countries)
+            let valid = codes.compactMap(CountryCode.normalize)
+            guard !codes.isEmpty, valid.count == codes.count else {
+                throw DecodingError.dataCorruptedError(forKey: .countries, in: c, debugDescription: "Invalid country codes")
+            }
+            self = .country(Set(valid))
             return
         }
         let value = try c.decode(String.self, forKey: .value)
@@ -83,17 +95,22 @@ public enum ServerMatcher: Sendable, Hashable, Codable {
         case .host(let h): try c.encode("host", forKey: .kind); try c.encode(h, forKey: .value)
         case .domain(let d): try c.encode("domain", forKey: .kind); try c.encode(d, forKey: .value)
         case .cidr(let r): try c.encode("cidr", forKey: .kind); try c.encode(r.description, forKey: .value)
+        case .country(let codes): try c.encode("country", forKey: .kind); try c.encode(codes.sorted(), forKey: .countries)
         case .appleDomains: try c.encode("any", forKey: .kind); try c.encode("appleDomains", forKey: .only)
         }
     }
 
-    /// "any server", "wss-primary.slack.com", "any server in slack.com", "10.0.0.0/8", "Apple domains"
+    /// "any server", "wss-primary.slack.com", "any server in slack.com", "10.0.0.0/8", "any server in France or Spain",
+    /// "Apple domains"
     public var phrase: String {
         switch self {
         case .any: "any server"
         case .host(let h): h
         case .domain(let d): "any server in \(d)"
         case .cidr(let r): r.description
+        case .country(let codes):
+            codes.count > 3 ? "any server in \(codes.count) countries"
+                : "any server in " + CountryCode.names(codes).formatted(.list(type: .or).locale(Locale(identifier: "en_US")))
         case .appleDomains: "Apple domains"
         }
     }
@@ -104,6 +121,7 @@ public enum ServerMatcher: Sendable, Hashable, Codable {
         case .host: "Host"
         case .domain: "Domain"
         case .cidr(let r): r.isSingleAddress ? "IP" : "IP range"
+        case .country: "Country"
         }
     }
 }
@@ -204,9 +222,9 @@ public struct RuleCondition: Sendable, Hashable, Codable {
 /// How narrowly a condition targets a connection. Compared lexicographically in the order the fields are declared:
 /// server first, then port, then application, then the remaining conditions. See docs/RULES.md.
 public struct Specificity: Sendable, Hashable, Comparable {
-    /// host / single IP = 4, domain = 3, CIDR = 2, any or Apple domains = 0.
+    /// host / single IP = 4, domain = 3, CIDR = 2, country = 1, any or Apple domains = 0.
     public var serverRank: Int
-    /// Tie-break inside a rank: more domain labels / longer prefix is narrower.
+    /// Tie-break inside a rank: more domain labels / longer prefix / fewer countries is narrower.
     public var serverDetail: Int
     /// single port = 2, range = 1, any = 0.
     public var portRank: Int
@@ -227,6 +245,7 @@ extension RuleCondition {
         case .host: (serverRank, detail) = (4, 0)
         case .cidr(let c): (serverRank, detail) = c.isSingleAddress ? (4, 0) : (2, c.prefixLength)
         case .domain(let d): (serverRank, detail) = (3, DomainName.labelCount(d))
+        case .country(let codes): (serverRank, detail) = (1, -codes.count)
         }
         let portRank: Int
         switch port { case .any: portRank = 0; case .range: portRank = 1; case .single: portRank = 2 }

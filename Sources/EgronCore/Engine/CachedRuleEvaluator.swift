@@ -27,7 +27,9 @@ public final class CachedRuleEvaluator: RuleEvaluating, @unchecked Sendable {
     private let lock = NSLock()
     private var compiled: (fingerprint: Int, engine: RuleEngine)?
 
-    public init() {}
+    private let countryOf: CountryLookup?
+
+    public init(countryOf: CountryLookup? = nil) { self.countryOf = countryOf }
 
     public func engine(for configuration: FilterConfiguration) -> RuleEngine {
         let fingerprint = configuration.fingerprint
@@ -35,7 +37,7 @@ public final class CachedRuleEvaluator: RuleEvaluating, @unchecked Sendable {
         let previous = compiled
         lock.unlock()
         if let previous, previous.fingerprint == fingerprint { return previous.engine }
-        let engine = RuleEngine(configuration, reusing: previous?.engine)
+        let engine = RuleEngine(configuration, reusing: previous?.engine, countryOf: countryOf)
         lock.lock()
         compiled = (fingerprint, engine)
         lock.unlock()

@@ -90,7 +90,9 @@ struct RuleRow: Identifiable {
         let fields = [rule.name, rule.notes, appName, serverText, portText, groupName, lifetimeText,
                       rule.condition.server.kindTitle, rule.action.title, suggestion?.tag ?? "",
                       rule.schedule.map { RuleText.schedule($0) } ?? ""]
-        return fields.contains { $0.localizedCaseInsensitiveContains(query) }
+        if fields.contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return true }
+        guard case .country(let codes) = rule.condition.server else { return false }
+        return CountryCode.names(codes).contains { $0.localizedCaseInsensitiveContains(query) }
     }
 }
 

@@ -53,7 +53,7 @@ import EgronCore
         #expect(m.trackerList?.isEnabled == true)
         #expect(m.activeProfile?.enabledBlocklistIDs.contains(TrackerCatalog.listID) == true)
         let request = ConnectionRequest(app: T.slack, host: "api.mixpanel.com", ip: nil, port: 443)
-        #expect(RuleEngine(m.engineConfiguration).evaluate(request).matchedBlocklistID == TrackerCatalog.listID)
+        #expect(RuleEngine(m.engineConfiguration, countryOf: nil).evaluate(request).matchedBlocklistID == TrackerCatalog.listID)
         await m.flushPersistence(); await m.stop()
 
         let again = model(store)
@@ -254,7 +254,7 @@ import EgronCore
         #expect(Set(made.map(\.condition.server)) == [.domain("api.mixpanel.com"), .domain("google-analytics.com")])
         #expect(made.allSatisfy { $0.action == .deny && $0.condition.app == .app(T.slack.ref()) })
 
-        let engine = RuleEngine(m.engineConfiguration)
+        let engine = RuleEngine(m.engineConfiguration, countryOf: nil)
         #expect(engine.evaluate(ConnectionRequest(app: T.slack, host: "api.mixpanel.com", ip: nil, port: 443)).action == .deny)
         #expect(engine.evaluate(ConnectionRequest(app: T.slack, host: "api.onesignal.com", ip: nil, port: 443)).matchedRuleID == nil)
         #expect(engine.evaluate(ConnectionRequest(app: T.browser, host: "ssl.google-analytics.com", ip: nil, port: 443)).matchedRuleID == nil)
@@ -277,7 +277,7 @@ import EgronCore
 
         m.setTrackersBlocked(true, for: T.slack)
         #expect(m.rules.filter { $0.groupID == AppModel.blockedTrackersGroupID }.map(\.condition.server) == [.domain("appsflyer.com")])
-        let engine = RuleEngine(m.engineConfiguration)
+        let engine = RuleEngine(m.engineConfiguration, countryOf: nil)
         #expect(engine.evaluate(ConnectionRequest(app: T.slack, host: "launches.appsflyer.com", ip: nil, port: 443)).action == .deny)
     }
 

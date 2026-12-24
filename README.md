@@ -43,7 +43,7 @@ The entire project, including Pro features, is open source, so you can always bu
     <td width="50%" valign="top">
       <a href="https://docs.getegron.com/rules"><img src=".github/assets/feature-rules.png" alt="Rules: a rule selected, with the inspector explaining how it is evaluated"></a>
       <h3>Rules and alerts</h3>
-      Allow or deny traffic by app, host, domain, IP range, port, or protocol. More specific rules take precedence, and new connections can wait for your approval.
+      Allow or deny traffic by app, host, domain, IP range, country, port, or protocol. More specific rules take precedence, and new connections can wait for your approval.
     </td>
   </tr>
   <tr>

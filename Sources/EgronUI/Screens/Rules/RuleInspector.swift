@@ -170,6 +170,7 @@ struct RuleInspector: View {
     private var serverText: String {
         let server = rule.condition.server
         if server == .appleDomains { return AppleServices.domains.joined(separator: ", ") }
+        if case .country(let codes) = server { return "Country: " + CountryCode.names(codes).joined(separator: ", ") }
         return "\(server.kindTitle): \(server.phrase)"
     }
 

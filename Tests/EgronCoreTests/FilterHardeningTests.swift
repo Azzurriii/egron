@@ -96,13 +96,13 @@ import Testing
 
     @Test func aReusedBlocklistIndexFollowsNewVersionsOfAList() {
         var list = Fx.blocklist(["ads.example"])
-        let first = RuleEngine(FilterConfiguration(groups: [Fx.group], blocklists: [list], mode: .silentAllow))
+        let first = RuleEngine(FilterConfiguration(groups: [Fx.group], blocklists: [list], mode: .silentAllow), countryOf: nil)
         let rulesOnly = RuleEngine(FilterConfiguration(rules: [Fx.rule(.allow, server: .host("ok.example"))], groups: [Fx.group],
-                                                       blocklists: [list], mode: .silentAllow), reusing: first)
+                                                       blocklists: [list], mode: .silentAllow), reusing: first, countryOf: nil)
         #expect(rulesOnly.evaluate(Fx.req(host: "ads.example", ip: nil)).action == .deny)
         list.entries = ["track.example"].compactMap(BlocklistEntry.init)
         list.updatedAt = list.updatedAt.addingTimeInterval(1)
-        let reimported = RuleEngine(FilterConfiguration(groups: [Fx.group], blocklists: [list], mode: .silentAllow), reusing: rulesOnly)
+        let reimported = RuleEngine(FilterConfiguration(groups: [Fx.group], blocklists: [list], mode: .silentAllow), reusing: rulesOnly, countryOf: nil)
         #expect(reimported.evaluate(Fx.req(host: "ads.example", ip: nil)).action == .allow)
         #expect(reimported.evaluate(Fx.req(host: "track.example", ip: nil)).action == .deny)
     }

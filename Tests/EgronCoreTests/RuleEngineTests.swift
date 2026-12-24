@@ -159,6 +159,24 @@ import Testing
         #expect(F.engine([], profile: p, mode: .silentDeny).evaluate(incoming).action == .allow)
     }
 
+    @Test func aCountryRanksBetweenAddressRangesAndAnyServer() {
+        func action(_ rules: [Rule], blocklists: [Blocklist] = []) -> RuleAction {
+            RuleEngine(rules: rules, groups: [F.group], blocklists: blocklists, countryOf: { _ in "DE" }).evaluate(F.req()).action
+        }
+        let country = F.rule(.deny, server: .country(["DE"]))
+        #expect(action([F.rule(.allow, app: .app(F.slack.ref()), port: .single(443)), country]) == .deny)
+        #expect(action([F.rule(.allow, server: .cidr(CIDR("203.0.0.0/8")!)), country]) == .allow)
+        #expect(action([F.rule(.allow, server: .domain("slack.com")), country]) == .allow)
+        #expect(action([F.rule(.allow, server: .host("wss-primary.slack.com")), country]) == .allow)
+        // Fewer countries are narrower; with as many, deny wins.
+        #expect(action([F.rule(.allow, server: .country(["DE"])), F.rule(.deny, server: .country(["DE", "FR"]))]) == .allow)
+        #expect(action([F.rule(.allow, server: .country(["DE"])), country]) == .deny)
+        // "Only servers in my country", which a blocklist still beats.
+        let mine = [F.rule(.allow, server: .country(["DE"])), F.rule(.deny)]
+        #expect(action(mine) == .allow)
+        #expect(action(mine, blocklists: [F.blocklist(["203.0.113.0/24"])]) == .deny)
+    }
+
     @Test func lockdownOverridesPriorityPauseAndModeAcrossFilterRestart() throws {
         var allow = F.rule(.allow, direction: .both)
         allow.isPriority = true
@@ -181,7 +199,7 @@ import Testing
         let saved = try #require(FilterIPC.decode(FilterConfiguration.self, from: data))
         var restored = BlocklistContentStore(directory: dir).fill(saved)
         #expect(restored.blocklists.first?.entries == config.blocklists.first?.entries)
-        let engine = RuleEngine(restored)
+        let engine = RuleEngine(restored, countryOf: nil)
         for request in [F.req(), F.req(host: "localhost", ip: nil), F.req(host: "localhost", ip: "10.0.0.1"),
                         F.req(ip: "192.168.1.2", direction: .incoming), F.req(port: 53, transport: .udp)] {
             let verdict = engine.evaluate(request)
@@ -190,7 +208,7 @@ import Testing
         restored.lockdown = false
         restored.filterEnabled = true
         restored.pause = nil
-        #expect(RuleEngine(restored).evaluate(F.req()).matchedRuleID == allow.id)
+        #expect(RuleEngine(restored, countryOf: nil).evaluate(F.req()).matchedRuleID == allow.id)
     }
 
     @Test func lockdownAllowsOnlyLoopbackAndSystemDHCP() {
