@@ -110,7 +110,7 @@ The app only makes outbound connections to:
 
 - **Polar** (`api.polar.sh`) to activate and verify a Pro license. It never touches this if you don't have a license.
 - **GitHub** (`github.com`, `release-assets.githubusercontent.com`) to check for and download updates. It asks before turning on automatic checks, and source builds disable this completely.
-- **DB-IP** (`download.db-ip.com`) if you choose to download the city database for the Map, and once a month if you enable automatic updates for it.
+- **DB-IP** (`download.db-ip.com`) if you choose to download the city database for the Map, and once a month if you enable automatic updates. The monthly update also refreshes the bundled network database.
 - **Rule group URLs you provide**, when you preview a file, then weekly if you subscribe or whenever you refresh it. Failed checks retry after an hour.
 - **Blocklists you subscribe to**, once when added and weekly after that. Egron may send the list's ETag back to the original URL to check for updates (it strips the tag on redirects).
 - **Your configured encrypted DNS server**, once enabled. It sees your DNS lookups just like your network's normal DNS would.
@@ -138,7 +138,7 @@ Egron is maintained by one developer. Buying [Egron Pro](https://getegron.com) o
 
 ## Credits
 
-- IP geolocation by [DB-IP](https://db-ip.com) (CC BY 4.0)
+- IP geolocation and network (ASN) data by [DB-IP](https://db-ip.com) (CC BY 4.0)
 - Map outlines from [Natural Earth](https://www.naturalearthdata.com) 1:110m and 1:50m (public domain)
 - [Public Suffix List](https://publicsuffix.org) (MPL 2.0, unmodified)
 - Country flags from [flag-icons](https://github.com/lipis/flag-icons) 7.2.3 (MIT), drawn to PNG by `scripts/render-flags.swift`

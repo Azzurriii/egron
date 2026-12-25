@@ -75,20 +75,35 @@ public struct GeoLocation: Sendable, Codable, Hashable, Identifiable {
     public static let local = GeoLocation(city: "Local", country: "Local network", countryCode: "LAN", latitude: 0, longitude: 0)
 }
 
+/// The network (autonomous system) that announces an address. A CDN or cloud provider serves many unrelated sites, so
+/// this names the network and never the owner of the server.
+public struct AutonomousSystem: Sendable, Codable, Hashable {
+    public var number: UInt32
+    public var name: String
+
+    public init(number: UInt32, name: String) { self.number = number; self.name = name }
+
+    /// "Fastly, Inc. (AS54113)"
+    public var label: String { name.isEmpty ? "AS\(number)" : "\(name) (AS\(number))" }
+}
+
 public struct Endpoint: Sendable, Codable, Hashable {
     public var host: String?
     public var ip: String
     public var port: UInt16
     public var transport: TransportProtocol
     public var geo: GeoLocation?
+    public var network: AutonomousSystem?
     /// Whether `ip` was inside a subnet of one of this Mac's interfaces when the connection was seen; `nil` when not checked.
     public var onLocalSubnet: Bool?
 
-    public init(host: String?, ip: String, port: UInt16, transport: TransportProtocol, geo: GeoLocation? = nil, onLocalSubnet: Bool? = nil) {
+    public init(host: String?, ip: String, port: UInt16, transport: TransportProtocol, geo: GeoLocation? = nil,
+                network: AutonomousSystem? = nil, onLocalSubnet: Bool? = nil) {
         self.host = host.map(DomainName.normalize); self.ip = ip; self.port = port; self.transport = transport; self.geo = geo
-        self.onLocalSubnet = onLocalSubnet
+        self.network = network; self.onLocalSubnet = onLocalSubnet
     }
 
     public var displayHost: String { host ?? ip }
+    public var networkLabel: String { network?.label ?? (geo?.isLocal == true ? "Local network" : "Unknown") }
     public var portAndProtocol: String { "\(port) \(transport.title)" }
 }

@@ -316,7 +316,7 @@ import EgronCore
         m.refreshConnections()
         let id = m.connections[0].id
         let berlin = GeoLocation(city: "Berlin", country: "Germany", countryCode: "DE", latitude: 52.52, longitude: 13.4, region: "Land Berlin")
-        m.applyLocations([id: berlin, "gone": berlin])
+        m.applyLocations([id: (berlin, nil), "gone": (berlin, nil)])
         #expect(m.connections[0].endpoint.geo == berlin)
         #expect(MapAggregate.make(from: m.connections).pins.map(\.city) == ["Berlin"])
     }

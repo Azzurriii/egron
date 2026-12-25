@@ -121,9 +121,12 @@ public final class AppModel {
     @ObservationIgnored public var onSettingsChanged: ((AppSettings) -> Void)?
     /// The GeoIP database in use; nil when none could be loaded.
     public internal(set) var geoDatabase: GeoIPLibrary.Info?
+    /// When the network (ASN) database in use was built; nil when none could be loaded.
+    public internal(set) var networkDatabaseDate: Date?
     public internal(set) var cityDatabaseActivity: CityDatabaseActivity = .idle
     /// Why the last background monthly update failed, until one succeeds.
     public internal(set) var cityDatabaseUpdateError: String?
+    public internal(set) var networkDatabaseUpdateError: String?
     /// What Location Services last reported; nil while it is not the chosen source for the map.
     public internal(set) var homeLocationState: HomeLocatorState?
     /// The country of the system region, drawn at its centre. Derived offline; nothing is looked up online.
@@ -219,7 +222,8 @@ public final class AppModel {
     @ObservationIgnored let geoIP: (any GeoIPResolving)?
     @ObservationIgnored var geoLibrary: GeoIPLibrary?
     @ObservationIgnored var cityDownload: Task<Void, Never>?
-    @ObservationIgnored var lastCityUpdateCheck: Date?
+    @ObservationIgnored var networkDownload: Task<Void, Never>?
+    @ObservationIgnored var lastDatabaseUpdateCheck: Date?
     @ObservationIgnored var locationRefresh: Task<Void, Never>?
     @ObservationIgnored let alertQueue: (any AlertQueueing)?
     @ObservationIgnored let store: Store

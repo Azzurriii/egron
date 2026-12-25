@@ -305,6 +305,7 @@ final class MonitorViewModel {
             // Fold summaries into the same pass that builds the changed group's server rows.
             var location = GroupLocation(groupedByCountry: grouping == .countries)
             var interface = first.interface.displayName
+            var network = first.endpoint.networkLabel
             var live = false
             var denied = 0, sent: UInt64 = 0, received: UInt64 = 0
             let servers = indices.map { i -> MonitorRow in
@@ -316,13 +317,14 @@ final class MonitorViewModel {
                 location.include(c.endpoint.geo)
                 let server = serverRow(c, grouping: grouping)
                 if interface != server.interface { interface = "Multiple" }
+                if network != server.network { network = "Multiple" }
                 return server
             }
             return MonitorRow(
                 id: id, kind: .group, grouping: grouping, title: title, subtitle: nil,
                 app: grouping == .apps ? first.app : nil, countryCode: grouping == .countries ? k : nil,
                 verdict: denied == 0 ? .allowed : (denied == indices.count ? .denied : .mixed), location: location.text,
-                interface: interface,
+                network: network, interface: interface,
                 port: 0, portText: "", sent: sent, received: received,
                 lastSeen: first.lastSeen, isLive: live, isIncoming: false,
                 childCount: indices.count, servers: needsServerSort ? MonitorRowOrder.sorted(servers, using: sortOrder) : servers, connection: nil)
@@ -337,7 +339,7 @@ final class MonitorViewModel {
             subtitle: grouping == .apps ? nil : c.app.name, app: c.app, countryCode: geo?.countryCode,
             verdict: c.isDenied ? .denied : .allowed,
             location: geo.map { $0.isLocal ? "Local network" : $0.shortName } ?? "Unknown",
-            interface: c.interface.displayName,
+            network: c.endpoint.networkLabel, interface: c.interface.displayName,
             port: Int(c.endpoint.port), portText: c.endpoint.portAndProtocol, sent: c.bytesSent, received: c.bytesReceived,
             lastSeen: c.lastSeen, isLive: c.isLive, isIncoming: c.direction == .incoming, childCount: 0, connection: c)
     }
@@ -395,6 +397,7 @@ nonisolated enum MonitorRowOrder {
         if keyPath == \MonitorRow.ruleRank { return by { $0.ruleRank } }
         if keyPath == \MonitorRow.title { return text { $0.title } }
         if keyPath == \MonitorRow.location { return text { $0.location } }
+        if keyPath == \MonitorRow.network { return text { $0.network } }
         if keyPath == \MonitorRow.interface { return text { $0.interface } }
         return nil
     }

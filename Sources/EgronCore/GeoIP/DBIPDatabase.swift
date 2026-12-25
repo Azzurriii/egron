@@ -1,10 +1,13 @@
 import Foundation
 
-/// DB-IP City Lite (CC BY 4.0): a free city-level database published on the first of every month as
-/// `dbip-city-lite-YYYY-MM.mmdb.gz`. Egron fetches it only when the user asks, or monthly when they turned that on.
-public enum CityDatabase {
+/// The free DB-IP Lite databases (CC BY 4.0) Egron can download, published on the first of every month as
+/// `dbip-city-lite-YYYY-MM.mmdb.gz` and `dbip-asn-lite-YYYY-MM.mmdb.gz`. City Lite is fetched only when the user asks,
+/// and both are fetched monthly when they turned that on.
+public enum DBIPDatabase: String, Sendable, CaseIterable {
+    case city, asn
+
     /// Installed under this name in the user GeoIP folder, replacing the previous month's.
-    public static let fileName = "dbip-city-lite.mmdb"
+    public var fileName: String { "dbip-\(rawValue)-lite.mmdb" }
     public static let host = "download.db-ip.com"
 
     /// The release month of `date` in UTC, as DB-IP names it ("2026-11").
@@ -15,9 +18,12 @@ public enum CityDatabase {
         return String(format: "%04d-%02d", c.year ?? 1970, c.month ?? 1)
     }
 
-    public static func url(month: String) -> URL {
-        URL(string: "https://\(host)/free/dbip-city-lite-\(month).mmdb.gz")!
+    public func url(month: String) -> URL {
+        URL(string: "https://\(Self.host)/free/dbip-\(rawValue)-lite-\(month).mmdb.gz")!
     }
+
+    /// Whether a file whose metadata names `databaseType` holds this kind of data, whoever published it.
+    func matches(databaseType: String) -> Bool { databaseType.localizedCaseInsensitiveContains(rawValue) }
 
     /// The months to try, newest first: this month's file appears some hours into the first day.
     public static func candidateMonths(now: Date) -> [String] {
@@ -35,26 +41,27 @@ public enum CityDatabase {
     public enum Failure: Error, Equatable, Sendable, LocalizedError {
         case notPublished
         case http(Int)
-        case notCityLevel(String)
+        case wrongType(String, expected: DBIPDatabase)
 
         public var errorDescription: String? {
             switch self {
             case .notPublished: "DB-IP has not published a database for this month or last month."
             case .http(let code): "The download server answered with status \(code)."
-            case .notCityLevel(let type): "The downloaded file is a \(type) database, not a city database."
+            case .wrongType(let type, .city): "The downloaded file is a \(type) database, not a city database."
+            case .wrongType(let type, .asn): "The downloaded file is a \(type) database, not a network database."
             }
         }
     }
 
-    /// Downloads the newest release (this month, else last month), unpacks it, checks it is a readable city
-    /// database and moves it into `folder` as `fileName`. Returns the installed file and its release month. Pass `onlyMonth` to fetch
+    /// Downloads the newest release (this month, else last month), unpacks it, checks it is a readable
+    /// database of this kind and moves it into `folder` as `fileName`. Returns the installed file and its release month. Pass `onlyMonth` to fetch
     /// one release and nothing older (a monthly update must not re-download the release already installed).
-    public static func download(into folder: URL, now: Date = Date(), onlyMonth: String? = nil,
-                                progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> (url: URL, month: String) {
+    public func download(into folder: URL, now: Date = Date(), onlyMonth: String? = nil,
+                         progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> (url: URL, month: String) {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let months = onlyMonth.map { [$0] } ?? candidateMonths(now: now)
+        let months = onlyMonth.map { [$0] } ?? Self.candidateMonths(now: now)
         for month in months {
-            let (archive, status) = try await fetch(url(month: month), progress: progress)
+            let (archive, status) = try await Self.fetch(url(month: month), progress: progress)
             defer { try? FileManager.default.removeItem(at: archive) }
             if status == 404 { continue }
             guard (200..<300).contains(status) else { throw Failure.http(status) }
@@ -64,12 +71,12 @@ public enum CityDatabase {
     }
 
     /// Unpacks a downloaded `.mmdb.gz`, validates it and atomically replaces `folder/fileName`.
-    public static func install(archive: URL, into folder: URL) throws -> URL {
+    public func install(archive: URL, into folder: URL) throws -> URL {
         let staging = folder.appendingPathComponent(".\(fileName).\(UUID().uuidString).partial")
         defer { try? FileManager.default.removeItem(at: staging) }
         try Gunzip.decompress(archive, to: staging)
         let type = try MMDBReader(url: staging).metadata.databaseType
-        guard type.localizedCaseInsensitiveContains("city") else { throw Failure.notCityLevel(type) }
+        guard matches(databaseType: type) else { throw Failure.wrongType(type, expected: self) }
         let target = folder.appendingPathComponent(fileName)
         if FileManager.default.fileExists(atPath: target.path) {
             _ = try FileManager.default.replaceItemAt(target, withItemAt: staging)

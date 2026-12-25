@@ -62,6 +62,41 @@ import EgronCore
         try Self.render(editor, size: CGSize(width: 600, height: 1300), appearance: .aqua, to: out.appendingPathComponent("rule-editor-schedule.png"))
     }
 
+    @Test func renderConnectionAlert() throws {
+        guard let dir = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DIR"] else { return }
+        let out = URL(fileURLWithPath: dir)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        for (name, host, ip) in [("tracker", "ssl.google-analytics.com", "8.8.8.8"), ("address", nil, "151.101.1.69")] as [(String, String?, String)] {
+            let m = NetworkNameTests.model()
+            m.enqueueAlert(PendingAlert(app: T.slack, endpoint: Endpoint(host: host, ip: ip, port: 443, transport: .tcp)))
+            for (scheme, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+                try Self.render(ConnectionAlertView().background(Color(nsColor: .windowBackgroundColor)).environment(m), size: CGSize(width: ConnectionAlertView.cardWidth, height: 640), appearance: scheme,
+                                to: out.appendingPathComponent("alert-\(name)-\(suffix).png"))
+            }
+            // The same servers in the monitor.
+            for (i, server) in [(host, ip), ("one.example", "1.1.1.1"), (nil, "192.168.1.4")].enumerated() {
+                m.handle(.opened(NetworkNameTests.flow(i == 2 ? T.browser : T.slack, host: server.0, ip: server.1)))
+            }
+            m.refreshConnections()
+            m.monitorExpanded = Set(m.connections.map { "\(ConnectionGrouping.apps.rawValue):\($0.app.id)" })
+            m.selectedConnectionID = m.connections.first { $0.endpoint.ip == ip }?.id
+            let vm = MonitorViewModel()
+            vm.start(model: m)
+            defer { vm.stop() }
+            // The table as wide as the default window leaves it, without and with the inspector.
+            for width in [1060.0, 790] {
+                try Self.render(MonitorTable(vm: vm, showInspector: .constant(true)).environment(m), size: CGSize(width: width, height: 260), appearance: .aqua,
+                                to: out.appendingPathComponent("monitor-network-\(name)-\(Int(width)).png"))
+            }
+            try Self.render(MonitorInspector(vm: vm).environment(m), size: CGSize(width: 300, height: 700), appearance: .aqua,
+                            to: out.appendingPathComponent("monitor-network-\(name)-inspector.png"))
+        }
+        try Self.render(LocationsSettings().environment(NetworkNameTests.model()), size: CGSize(width: 640, height: 640), appearance: .aqua,
+                        to: out.appendingPathComponent("settings-locations-databases.png"))
+        try Self.render(GeneralSettings().environment(AppModel.preview), size: CGSize(width: 640, height: 900), appearance: .aqua,
+                        to: out.appendingPathComponent("settings-general-about.png"))
+    }
+
     @Test func renderOnboarding() throws {
         guard let dir = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DIR"] else { return }
         let out = URL(fileURLWithPath: dir)
@@ -147,7 +182,7 @@ import EgronCore
             worldMap = (try? WorldMap(url: map)) ?? .empty
             if let geoDir = env["EGRON_GEOIP_DIR"] {
                 library = GeoIPLibrary(userFolder: URL(fileURLWithPath: geoDir),
-                                       bundledFiles: [URL(fileURLWithPath: resources).appendingPathComponent("GeoIP/dbip-country-lite.mmdb")],
+                                       bundledFiles: ["asn", "country"].map { URL(fileURLWithPath: resources).appendingPathComponent("GeoIP/dbip-\($0)-lite.mmdb") },
                                        worldMap: worldMap)
             }
         }
@@ -156,7 +191,7 @@ import EgronCore
         if let library { model.attachGeoLibrary(library) }
         await model.load()
         if let library {
-            model.applyLocations(model.connections.reduce(into: [:]) { $0[$1.id] = library.lookup(ip: $1.endpoint.ip) })
+            model.applyLocations(model.connections.reduce(into: [:]) { $0[$1.id] = (library.lookup(ip: $1.endpoint.ip), library.network(ip: $1.endpoint.ip)) })
         }
         model.selectedConnectionID = model.connections.first?.id
         model.selectedCountryCode = model.connections.compactMap { $0.endpoint.geo?.countryCode }.first { $0 != "LAN" }

@@ -23,7 +23,8 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var resolveHostNames: Bool = false
     /// Incoming connections no rule decides are allowed from the local network.
     public var allowIncomingFromLocalNetwork: Bool = true
-    /// Fetch the new DB-IP City Lite release each month. Only applies once the user downloaded it. Off by default.
+    /// Fetch the new DB-IP City Lite and ASN Lite releases each month. Only applies once the user downloaded the city
+    /// database. Off by default.
     public var updateCityDatabaseMonthly: Bool = false
     /// Where "You" is drawn on the map. Region by default, which needs no permission and contacts nothing.
     public var homeLocationSource: HomeLocationSource = .region

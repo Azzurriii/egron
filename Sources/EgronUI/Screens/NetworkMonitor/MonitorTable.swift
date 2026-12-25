@@ -23,7 +23,7 @@ struct MonitorTable: View {
                 // Cells made while scrolling or expanding lose the environment, and the flag needs the model.
                 MonitorNameCell(row: row).environment(model)
             }
-            .width(min: 160, ideal: 340)
+            .width(min: 160, ideal: 220)
             .customizationID("name")
             TableColumn("Rule", value: \.ruleRank) { row in
                 RuleBadge(row.verdict)
@@ -34,9 +34,14 @@ struct MonitorTable: View {
                 TableColumn("Location", value: \.location) { row in
                     Text(row.location).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .width(min: 80, ideal: 140)
+                .width(min: 80, ideal: 120)
                 .customizationID("location")
             }
+            TableColumn("Network", value: \.network) { row in
+                Text(row.network).foregroundStyle(.secondary).lineLimit(1).help(row.network)
+            }
+            .width(min: 80, ideal: 130)
+            .customizationID("network")
             TableColumn("Interface", value: \.interface) { row in
                 Text(row.interface).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -84,6 +89,9 @@ struct MonitorTable: View {
         }
         .onChange(of: model.monitorColumns[visibility: "interface"]) { _, visibility in
             if visibility != .visible { vm.stopSorting(by: \MonitorRow.interface) }
+        }
+        .onChange(of: model.monitorColumns[visibility: "network"]) { _, visibility in
+            if visibility == .hidden { vm.stopSorting(by: \MonitorRow.network) }
         }
         .alternatingRowBackgrounds(vm.emptyReason == nil ? .enabled : .disabled)
         .overlay { if let reason = vm.emptyReason { MonitorEmptyView(reason: reason, vm: vm) } }

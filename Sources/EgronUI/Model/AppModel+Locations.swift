@@ -13,6 +13,7 @@ extension AppModel {
     public func attachGeoLibrary(_ library: GeoIPLibrary) {
         geoLibrary = library
         geoDatabase = library.info
+        networkDatabaseDate = library.networkBuildDate
     }
 
     /// Parses the finer outlines off the main actor. Call when the map appears; later calls do nothing.
@@ -64,16 +65,51 @@ extension AppModel {
         }
     }
 
-    /// Fetches this month's release when the user turned on monthly updates, the downloaded database is from an
-    /// earlier month and no check ran in the last day. A release that is not out yet is tried again the next day.
-    func checkCityDatabaseUpdate(now: Date = Date()) {
-        guard settings.updateCityDatabaseMonthly, let db = geoDatabase, db.isDownloaded, cityDownload == nil,
-              CityDatabase.isUpdateDue(installedBuild: db.buildDate, now: now),
-              // A release whose build date falls in an earlier month must not be fetched again every day.
-              UserDefaults.standard.string(forKey: Self.installedCityMonthKey) != CityDatabase.month(of: now) else { return }
-        if let last = lastCityUpdateCheck, now.timeIntervalSince(last) < 86_400 { return }
-        lastCityUpdateCheck = now
-        startCityDownload(onlyMonth: CityDatabase.month(of: now), quiet: true)
+    /// Fetches this month's releases when no check ran in the last day. A release that is not out yet is tried again
+    /// the next day.
+    func checkDatabaseUpdates(now: Date = Date()) {
+        if let last = lastDatabaseUpdateCheck, now.timeIntervalSince(last) < 86_400 { return }
+        let due = databaseUpdatesDue(now: now)
+        guard !due.isEmpty else { return }
+        lastDatabaseUpdateCheck = now
+        let month = DBIPDatabase.month(of: now)
+        if due.contains(.city) { startCityDownload(onlyMonth: month, quiet: true) }
+        if due.contains(.asn) { startNetworkDownload(month: month) }
+    }
+
+    /// The databases from an earlier month, when the user downloaded the city database and turned on monthly updates.
+    func databaseUpdatesDue(now: Date) -> [DBIPDatabase] {
+        guard settings.updateCityDatabaseMonthly, let city = geoDatabase, city.isDownloaded else { return [] }
+        func isDue(_ build: Date, _ key: String) -> Bool {
+            DBIPDatabase.isUpdateDue(installedBuild: build, now: now)
+                // A release whose build date falls in an earlier month must not be fetched again every day.
+                && UserDefaults.standard.string(forKey: key) != DBIPDatabase.month(of: now)
+        }
+        var due: [DBIPDatabase] = []
+        if cityDownload == nil, isDue(city.buildDate, Self.installedCityMonthKey) { due.append(.city) }
+        if networkDownload == nil, isDue(networkDatabaseDate ?? .distantPast, Self.installedNetworkMonthKey) { due.append(.asn) }
+        return due
+    }
+
+    private func startNetworkDownload(month: String) {
+        guard let library = geoLibrary else { return }
+        networkDownload = Task { [weak self] in
+            do {
+                _ = try await DBIPDatabase.asn.download(into: library.userFolder, onlyMonth: month)
+                guard let self else { return }
+                UserDefaults.standard.set(month, forKey: Self.installedNetworkMonthKey)
+                self.networkDatabaseUpdateError = nil
+                library.reload()
+                self.networkDatabaseDate = library.networkBuildDate
+                self.refreshLocations()
+            } catch DBIPDatabase.Failure.notPublished {
+                // Tried again the next day.
+            } catch {
+                self?.log.error("Network database download failed: \(error.localizedDescription, privacy: .public)")
+                self?.networkDatabaseUpdateError = error.localizedDescription
+            }
+            self?.networkDownload = nil
+        }
     }
 
     private func startCityDownload(onlyMonth: String?, quiet: Bool) {
@@ -89,7 +125,7 @@ extension AppModel {
         }
         cityDownload = Task { [weak self] in
             do {
-                let installed = try await CityDatabase.download(into: folder, onlyMonth: onlyMonth, progress: progress)
+                let installed = try await DBIPDatabase.city.download(into: folder, onlyMonth: onlyMonth, progress: progress)
                 try Task.checkCancellation()
                 guard let self else { return }
                 UserDefaults.standard.set(installed.month, forKey: Self.installedCityMonthKey)
@@ -99,7 +135,7 @@ extension AppModel {
                 return
             } catch let error as URLError where error.code == .cancelled {
                 return
-            } catch CityDatabase.Failure.notPublished where quiet {
+            } catch DBIPDatabase.Failure.notPublished where quiet {
                 self?.cityDatabaseActivity = .idle
             } catch {
                 guard let self else { return }
@@ -111,8 +147,8 @@ extension AppModel {
         }
     }
 
-    /// Looks every remembered flow up again in the database now in use, so history moves from country to city
-    /// (or back) without waiting for new connections. Lookups run off the main actor; only changed flows are saved.
+    /// Looks every remembered flow up again in the databases now in use, so history moves from country to city
+    /// (or back) and gets its network without waiting for new connections. Lookups run off the main actor; only changed flows are saved.
     func refreshLocations() {
         guard let geoIP else { return }
         // With no database at all every lookup fails; keep the saved locations rather than erase them.
@@ -120,13 +156,13 @@ extension AppModel {
         locationRefresh?.cancel()
         let addresses = flows.mapValues(\.endpoint.ip)
         locationRefresh = Task { [weak self] in
-            let resolved = await Task.detached(priority: .utility) { () -> [String: GeoLocation?] in
-                var cache: [String: GeoLocation?] = [:]
+            let resolved = await Task.detached(priority: .utility) { () -> [String: ResolvedAddress] in
+                var cache: [String: ResolvedAddress] = [:]
                 return addresses.mapValues { ip in
                     if let hit = cache[ip] { return hit }
-                    let geo = geoIP.lookup(ip: ip)
-                    cache[ip] = geo
-                    return geo
+                    let resolved = (geo: geoIP.lookup(ip: ip), network: geoIP.network(ip: ip))
+                    cache[ip] = resolved
+                    return resolved
                 }
             }.value
             guard let self, !Task.isCancelled else { return }
@@ -135,6 +171,7 @@ extension AppModel {
     }
 
     static let installedCityMonthKey = "cityDatabaseInstalledMonth"
+    static let installedNetworkMonthKey = "networkDatabaseInstalledMonth"
 
     private func databaseSwapped(_ info: GeoIPLibrary.Info?) {
         geoDatabase = info
@@ -144,11 +181,14 @@ extension AppModel {
         refreshLocations()
     }
 
-    func applyLocations(_ resolved: [String: GeoLocation?]) {
+    typealias ResolvedAddress = (geo: GeoLocation?, network: AutonomousSystem?)
+
+    func applyLocations(_ resolved: [String: ResolvedAddress]) {
         var changed = false
-        for (id, geo) in resolved {
-            guard var c = flows[id], c.endpoint.geo != geo else { continue }
-            c.endpoint.geo = geo
+        for (id, address) in resolved {
+            guard var c = flows[id], c.endpoint.geo != address.geo || c.endpoint.network != address.network else { continue }
+            c.endpoint.geo = address.geo
+            c.endpoint.network = address.network
             flows[id] = c
             dirtyFlowIDs.insert(id)
             changed = true

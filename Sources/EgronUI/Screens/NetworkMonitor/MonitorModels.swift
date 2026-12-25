@@ -15,6 +15,7 @@ nonisolated struct MonitorRow: Identifiable, Sendable {
     let countryCode: String?
     let verdict: RuleBadge.Kind
     let location: String
+    let network: String
     let interface: String
     let port: Int
     let portText: String

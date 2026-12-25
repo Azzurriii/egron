@@ -53,6 +53,7 @@ private struct ConnectionInspector: View {
                 SectionCard("Connection") {
                     VStack(spacing: Theme.Spacing.s) {
                         KeyValueRow("Remote", remote(c), mono: false)
+                        KeyValueRow("Network", c.endpoint.networkLabel, mono: false)
                         KeyValueRow("Port", PortServices.display(c.endpoint.port))
                         KeyValueRow("Protocol", c.endpoint.transport.title)
                         KeyValueRow("Direction", c.direction.title)
