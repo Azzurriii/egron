@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import EgronCore
 
@@ -53,6 +54,22 @@ private typealias F = Fx
         // Taking a blocklist entry away rebuilds the engine, which must keep the lookup.
         let listed = Self.engine([rule], blocklists: [F.blocklist(["*.slack.com"])]).explain(F.req(), now: F.t0)
         #expect(listed.verdict.matchedBlocklistID != nil && listed.next?.matchedRuleID == rule.id)
+    }
+
+    @Test func looksTheAddressUpOncePerDecision() {
+        let lookups = OSAllocatedUnfairLock(initialState: 0)
+        let counting: CountryLookup = { _ in lookups.withLock { $0 += 1 }; return "DE" }
+        func count(_ rules: [Rule]) -> Int {
+            let engine = Self.engine(rules, countryOf: counting)
+            lookups.withLock { $0 = 0 }
+            _ = engine.evaluate(F.req())
+            return lookups.withLock { $0 }
+        }
+        let country = F.rule(.deny, server: .country(["DE", "FR"]))
+        #expect(count([country, F.rule(.allow, server: .country(["DE"])), F.rule(.ask, server: .country(["DE", "IT"]))]) == 1)
+        var off = country
+        off.isEnabled = false
+        #expect(count([off, F.rule(.deny, server: .domain("slack.com"))]) == 0)
     }
 
     // MARK: - Database

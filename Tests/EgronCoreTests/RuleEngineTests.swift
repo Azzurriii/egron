@@ -16,7 +16,7 @@ import Testing
             let matches = engine.applicableRules(for: request, now: F.t0)
             // In this corpus only the domain varies. Unrelated rules must never reach the matcher.
             var visited: [UUID] = []
-            engine.forEachCandidate(for: request) { visited.append($0.id) }
+            engine.forEachCandidate(for: request, country: nil) { visited.append($0.id) }
             #expect(visited.count == matches.count && Set(visited) == Set(matches.map(\.id)))
             let winner = matches.max { $0.condition.specificity < $1.condition.specificity }
             let expected = winner.map { Verdict(action: $0.action, source: .rule($0.id), reason: $0.title()) }

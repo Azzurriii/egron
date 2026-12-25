@@ -130,12 +130,12 @@ public struct RuleEngine: Sendable {
 
     /// Visit enabled candidates without allocating a results array. Lifetime, schedule, identity
     /// and the full condition are still checked at decision time.
-    func forEachCandidate(for request: ConnectionRequest, _ visit: (Rule) -> Void) {
+    func forEachCandidate(for request: ConnectionRequest, country: String?, _ visit: (Rule) -> Void) {
         func consider(_ indices: [Int]) {
             for i in indices { visit(configuration.rules[i]) }
         }
         consider(otherRules)
-        if !byCountry.isEmpty, let code = country(of: request), let rules = byCountry[code] { consider(rules) }
+        if let country, let rules = byCountry[country] { consider(rules) }
         if let host = request.host {
             if let exact = byHost[host] { consider(exact) }
             // Bound suffix hashing even for malformed, arbitrarily long input. Let the original
@@ -173,9 +173,10 @@ public struct RuleEngine: Sendable {
         }
         var best: Candidate?
         var programChanged = false
-        forEachCandidate(for: request) { rule in
+        let country = country(of: request)
+        forEachCandidate(for: request, country: country) { rule in
             guard !rule.lifetime.isExpired(at: now) else { return }
-            if matches(rule.condition, request) && rule.isScheduled(at: now, in: timeZone) {
+            if matches(rule.condition, request, country: country) && rule.isScheduled(at: now, in: timeZone) {
                 let c = Candidate.rule(rule)
                 if best == nil || c.beats(best!) { best = c }
             } else if best == nil, !programChanged, case .app(var ref) = rule.condition.app,
@@ -184,7 +185,7 @@ public struct RuleEngine: Sendable {
                 ref.pinnedHash = nil
                 var condition = rule.condition
                 condition.app = .app(ref)
-                programChanged = matches(condition, request) && rule.isScheduled(at: now, in: timeZone)
+                programChanged = matches(condition, request, country: country) && rule.isScheduled(at: now, in: timeZone)
             }
         }
         if request.direction == .outgoing, let hit = blocklistIndex.match(host: request.host, ip: request.ip) {
@@ -232,19 +233,21 @@ public struct RuleEngine: Sendable {
 
     /// Rules that pass the enabled / group / profile / expiry / schedule filters and whose conditions match.
     public func applicableRules(for request: ConnectionRequest, now: Date) -> [Rule] {
-        configuration.rules.filter { rule in
+        let country = country(of: request)
+        return configuration.rules.filter { rule in
             rule.isEnabled && activeGroupIDs.contains(rule.groupID) && !rule.lifetime.isExpired(at: now)
-                && matches(rule.condition, request) && rule.isScheduled(at: now, in: timeZone)
+                && matches(rule.condition, request, country: country) && rule.isScheduled(at: now, in: timeZone)
         }
     }
 
-    /// The country of the remote address, `nil` when only a host name is known.
+    /// The country of the remote address, `nil` when only a host name is known or no active rule names a country.
+    /// Looked up once per decision, however many country rules there are.
     private func country(of r: ConnectionRequest) -> String? {
-        guard let countryOf, let ip = r.ip.flatMap(IPAddress.init) else { return nil }
+        guard !byCountry.isEmpty, let countryOf, let ip = r.ip.flatMap(IPAddress.init) else { return nil }
         return countryOf(ip)
     }
 
-    public func matches(_ c: RuleCondition, _ r: ConnectionRequest) -> Bool {
+    private func matches(_ c: RuleCondition, _ r: ConnectionRequest, country: String?) -> Bool {
         switch c.app {
         case .any: break
         case .app(let ref): if !ref.matches(r.app) { return false }
@@ -258,7 +261,7 @@ public struct RuleEngine: Sendable {
         case .domain(let d): guard let host = r.host, DomainName.matches(host: host, domain: d) else { return false }
         case .cidr(let range):
             guard let ip = r.ip.flatMap(IPAddress.init), range.contains(ip) else { return false }
-        case .country(let codes): guard let code = country(of: r), codes.contains(code) else { return false }
+        case .country(let codes): guard let country, codes.contains(country) else { return false }
         case .appleDomains: guard let host = r.host, AppleServices.isAppleDomain(host) else { return false }
         }
         return c.port.matches(r.port) && c.transport.matches(r.transport) && c.direction.matches(r.direction) && c.interface.matches(r.interface)
