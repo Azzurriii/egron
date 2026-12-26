@@ -58,7 +58,9 @@ public struct CountryDatabase: Sendable {
     }
 
     /// `nil` for private, link-local and other addresses that are not on the internet, and for unlisted ones.
+    /// A NAT64 address is placed by the IPv4 address in it, which is the server an IPv6-only network connects to.
     public func country(of address: IPAddress) -> String? {
+        let address = address.nat64IPv4 ?? address
         guard !MMDBGeoIP.isNonRoutable(address) else { return nil }
         return reader.lookup(bytes: address.bytes)?["country"]?["iso_code"]?.stringValue.flatMap(CountryCode.normalize)
     }

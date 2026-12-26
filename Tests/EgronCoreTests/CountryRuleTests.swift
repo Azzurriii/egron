@@ -80,8 +80,18 @@ private typealias F = Fx
         #expect(db.country(of: IPAddress("::ffff:8.8.8.8")!) == "US")
     }
 
+    @Test(arguments: ["8.8.8.8", "1.1.1.1", "77.88.8.8", "193.0.6.139", "202.12.27.33"])
+    func aNAT64AddressIsPlacedByItsIPv4Address(_ ip: String) throws {
+        let db = try Self.database()
+        let country = try #require(db.country(of: IPAddress(ip)!))
+        #expect(db.country(of: IPAddress("64:ff9b::\(ip)")!) == country)
+        let engine = Self.engine([F.rule(.deny, server: .country([country]))], countryOf: db.country)
+        #expect(engine.evaluate(F.req(ip: "64:ff9b::\(ip)")).action == .deny)
+    }
+
     @Test(arguments: ["10.0.0.1", "192.168.1.4", "172.16.0.1", "127.0.0.1", "169.254.1.1", "100.64.0.1", "224.0.0.251", "255.255.255.255",
-                      "::1", "fe80::1", "fd00::1", "ff02::fb", "192.0.2.1", "203.0.113.24", "240.0.0.1", "2001:db8::1", "64:ff9b::808:808"])
+                      "::1", "fe80::1", "fd00::1", "ff02::fb", "192.0.2.1", "203.0.113.24", "240.0.0.1", "2001:db8::1",
+                      "64:ff9b::10.0.0.1", "64:ff9b::127.0.0.1", "64:ff9b::203.0.113.24", "64:ff9b:1::808:808", "64:ff9b::1:808:808"])
     func localAndUnlistedAddressesNeverMatch(_ ip: String) throws {
         let db = try Self.database()
         #expect(db.country(of: IPAddress(ip)!) == nil)

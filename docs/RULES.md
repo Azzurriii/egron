@@ -83,8 +83,9 @@ in the filter extension as well as the app, so country rules apply with the app 
 before use; if it cannot be used, country rules match nothing and the extension logs a fault. It is updated only with Egron
 releases, so an address that moved to another country is judged by its old one until then. A city database downloaded for the Map
 is never used for rules, so the Map can show another country than the one a rule saw. Private, link-local, loopback, multicast,
-carrier-grade NAT and unlisted addresses (including DB-IP's "ZZ" and NAT64 addresses in `64:ff9b::/96`) have no country and never
-match. For a connection through a proxy, VPN or CDN the country is the one of the server the Mac connects to.
+carrier-grade NAT and unlisted addresses (including DB-IP's "ZZ") have no country and never match. A NAT64 address in
+`64:ff9b::/96` is judged by the IPv4 address in it; networks that use a prefix of their own cannot be recognised. For a
+connection through a proxy, VPN or CDN the country is the one of the server the Mac connects to.
 A country rule is stored under its own kind, which a version of Egron without country rules rejects instead of reading it as a
 rule for every server. The extension's Mach service name carries the build number, so an updated app does not send country rules
 to the extension it replaces.
