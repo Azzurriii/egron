@@ -174,7 +174,7 @@ enum RuleSentence {
         }
         let server: String
         switch c.server {
-        case .any, .host, .domain, .appleDomains: server = c.server.phrase
+        case .any, .host, .domain, .country, .appleDomains: server = c.server.phrase
         case .cidr(let r): server = r.isSingleAddress ? r.description : "any address in \(r.description)"
         }
         var s: String

@@ -27,7 +27,17 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private let resolver = AppIdentityResolver()
     private let interfaces = InterfaceResolver()
     private let lock = NSLock()
-    private var engine = RuleEngine(FilterConfiguration())
+    private var engine = RuleEngine(FilterConfiguration(), countryOf: nil)
+    /// The database inside this extension's own signed bundle, so country rules apply with the app closed.
+    private static let countryOf: CountryLookup? = {
+        guard let url = Bundle.main.resourceURL?.appendingPathComponent(CountryDatabase.fileName) else { return nil }
+        do { return try CountryDatabase(url: url).country }
+        catch {
+            Logger(subsystem: FilterIPC.extensionBundleID, category: "filter")
+                .fault("country database unusable, country rules match nothing: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }()
     private var enabled = true
 
     private struct Held {
@@ -67,7 +77,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         if var saved = Self.loadConfiguration() {
             // A pause until restart ends with the boot it began in; a timed one ends on its own.
             if let pause = saved.pause, !pause.isCurrent(at: Date()) { saved.pause = nil }
-            engine = RuleEngine(IPCServer.shared.blocklists.fill(saved))
+            engine = RuleEngine(IPCServer.shared.blocklists.fill(saved), countryOf: Self.countryOf)
         }
         DNSRelay.shared.setLockdown(engine.configuration.lockdown)
         let server = IPCServer.shared
@@ -110,7 +120,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     }
 
     private func apply(_ configuration: FilterConfiguration) {
-        let compiled = RuleEngine(configuration, reusing: lock.withLock { engine })
+        let compiled = RuleEngine(configuration, reusing: lock.withLock { engine }, countryOf: Self.countryOf)
         let open = lock.withLock {
             let entering = configuration.lockdown && !engine.configuration.lockdown
             engine = compiled

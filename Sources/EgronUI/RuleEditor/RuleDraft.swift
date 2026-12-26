@@ -5,7 +5,7 @@ import EgronCore
 /// readable errors, never a silent fallback.
 struct RuleDraft {
     enum AppKind: Hashable { case any, app, group, appleServices }
-    enum ServerKind: Hashable { case any, domain, host, address, appleDomains }
+    enum ServerKind: Hashable { case any, domain, host, address, country, appleDomains }
     enum PortKind: Hashable { case any, single, range }
     enum InterfaceKind: Hashable { case any, kind, named }
     enum LifetimeChoice: Hashable { case forever, untilQuit, untilLogout, untilRestart, duration(TimeInterval), until }
@@ -22,6 +22,8 @@ struct RuleDraft {
     var direction: DirectionMatcher
     var serverKind: ServerKind
     var serverText: String
+    /// ISO 3166 alpha-2 codes.
+    var countries: Set<String> = []
     var portKind: PortKind
     var portText: String
     var portEndText: String
@@ -65,6 +67,7 @@ struct RuleDraft {
         case .domain(let d): serverKind = .domain; serverText = d
         case .host(let h): serverKind = .host; serverText = h
         case .cidr(let r): serverKind = .address; serverText = r.description
+        case .country(let codes): serverKind = .country; serverText = ""; countries = codes
         case .appleDomains: serverKind = .appleDomains; serverText = ""
         }
         switch c.port {
@@ -152,6 +155,8 @@ struct RuleDraft {
         switch serverKind {
         case .any: server = .any
         case .appleDomains: server = .appleDomains
+        case .country:
+            if countries.isEmpty { errors.append("Choose at least one country."); server = .any } else { server = .country(countries) }
         case .domain, .host:
             let isDomain = serverKind == .domain
             var value = DomainName.normalize(text)

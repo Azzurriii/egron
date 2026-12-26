@@ -50,7 +50,7 @@ import EgronCore
         #expect(m.profiles.allSatisfy { $0.enabledGroupIDs.contains(AppleServices.groupID) })
         let apsd = AppIdentity(name: "apsd", path: "/System/Library/PrivateFrameworks/ApplePushService.framework/apsd", signing: .apple)
         let request = ConnectionRequest(app: apsd, host: "courier.push.apple.com", ip: nil, port: 5223)
-        #expect(RuleEngine(m.engineConfiguration).evaluate(request).source == .rule(AppleServices.ruleID))
+        #expect(RuleEngine(m.engineConfiguration, countryOf: nil).evaluate(request).source == .rule(AppleServices.ruleID))
         await m.flushPersistence(); await m.stop()
 
         let again = model(store)
@@ -122,7 +122,7 @@ import EgronCore
         #expect(m.rule(id: AppleServices.ruleID)?.condition.server == .appleDomains)
         let request = ConnectionRequest(app: AppIdentity(name: "apsd", path: "/System/Library/PrivateFrameworks/ApplePushService.framework/apsd",
                                                          signing: .apple), host: "example.com", ip: "203.0.113.5", port: 443)
-        #expect(RuleEngine(m.engineConfiguration).evaluate(request).source != .rule(AppleServices.ruleID))
+        #expect(RuleEngine(m.engineConfiguration, countryOf: nil).evaluate(request).source != .rule(AppleServices.ruleID))
         await m.flushPersistence(); await m.stop()
 
         let again = model(store)

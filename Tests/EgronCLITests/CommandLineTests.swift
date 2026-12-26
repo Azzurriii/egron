@@ -50,7 +50,7 @@ import EgronCore
         let winner = try #require(report["verdict"] as? [String: Any])
         let next = try #require(report["next"] as? [String: Any])
         let config = try await Store.readConfiguration(at: url).configuration
-        let verdict = RuleEngine(config).evaluate(ConnectionRequest(app: app, host: "a.example.org", ip: nil, port: 443))
+        let verdict = RuleEngine(config, countryOf: nil).evaluate(ConnectionRequest(app: app, host: "a.example.org", ip: nil, port: 443))
         #expect(winner["reason"] as? String == verdict.reason)
         #expect(winner["source"] as? String == "rule" && winner["id"] as? String == rule.id.uuidString)
         #expect(winner["action"] as? String == verdict.action.rawValue)

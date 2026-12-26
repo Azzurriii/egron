@@ -18,7 +18,7 @@ enum Composition {
         let queue = AlertQueue()
         // Read-only observation stands in until the filter extension is installed and approved.
         let backend = FailoverBackend(primary: NetworkExtensionBackend(), fallback: observer)
-        let model = AppModel.live(backend: backend, evaluator: CachedRuleEvaluator(), geoIP: geo, alertQueue: queue)
+        let model = AppModel.live(backend: backend, evaluator: CachedRuleEvaluator(countryOf: loadCountryLookup()), geoIP: geo, alertQueue: queue)
         queue.onOverflow = { [weak model] alert in model?.alertQueueOverflowed(alert) }
         if LicenseEdition.isOfficialBuild() {
             model.enableLicensing(service: PolarLicenseService(), vault: KeychainLicenseVault())
@@ -112,6 +112,13 @@ enum Composition {
 
     private static func mapFiles(scale: String) -> [URL] {
         files(in: "Map", withExtension: "geojson", roots: resourceRoots).filter { $0.lastPathComponent.contains("_\(scale)_") }
+    }
+
+    /// The bundled country database that country rules use, the same file the filter extension carries.
+    private static func loadCountryLookup() -> CountryLookup? {
+        files(in: "GeoIP", withExtension: "mmdb", roots: resourceRoots).lazy
+            .filter { $0.lastPathComponent == CountryDatabase.fileName }
+            .compactMap { try? CountryDatabase(url: $0) }.first?.country
     }
 
     /// Databases in `~/Library/Application Support/Egron/GeoIP` (downloaded or the user's own) win over the

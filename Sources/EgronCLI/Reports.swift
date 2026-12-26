@@ -31,6 +31,13 @@ private struct Decision: Encodable {
     }
 }
 
+/// The country database of the app this tool is part of; `nil` for a build outside it.
+private let countryLookup: CountryLookup? = {
+    guard let tool = Bundle.main.executableURL?.resolvingSymlinksInPath() else { return nil }
+    let url = tool.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/\(CountryDatabase.fileName)")
+    return (try? CountryDatabase(url: url))?.country
+}()
+
 extension Output {
     @MainActor
     static func policy(_ command: Command, saved: StoredConfiguration, json: Bool, now: Date) throws -> Output {
@@ -60,7 +67,7 @@ extension Output {
             let identity = try AppLookup.resolve(probe.app, recorded: saved.apps)
             let request = ConnectionRequest(app: identity.app, host: probe.host, ip: probe.address,
                                             port: probe.port, transport: probe.transport, direction: probe.direction)
-            let result = RuleEngine(config).explain(request, now: now)
+            let result = RuleEngine(config, countryOf: countryLookup).explain(request, now: now)
             struct Explanation: Encodable {
                 let liveFilterState = "unknown"
                 let identitySource: String
@@ -77,6 +84,10 @@ extension Output {
             var note = "Saved policy only. Live enforcement, process identity and DNS evidence are unknown. An ask needs a connected app."
             if config.rules.contains(where: { $0.lifetime == .untilQuit || $0.lifetime == .untilLogout || $0.lifetime == .untilRestart }) {
                 note += " Session rules may still be awaiting cleanup."
+            }
+            if config.rules.contains(where: { if case .country = $0.condition.server { $0.isEnabled } else { false } }) {
+                if countryLookup == nil { note += " Country rules were not checked: the country database is missing." }
+                else if probe.address == nil { note += " Country rules were not checked: they need --address." }
             }
             let report = Explanation(identitySource: identity.origin, executable: identity.app.path,
                                      destination: request.host ?? request.ip ?? "", port: request.port,

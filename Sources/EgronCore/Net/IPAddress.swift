@@ -34,6 +34,14 @@ public struct IPAddress: Sendable, Hashable, CustomStringConvertible {
         return nil
     }
 
+    private static let nat64Prefix: [UInt8] = [0x00, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0]
+
+    /// The IPv4 address that a NAT64 address in the well-known prefix `64:ff9b::/96` (RFC 6052) stands for.
+    var nat64IPv4: IPAddress? {
+        guard isIPv6, bytes.starts(with: Self.nat64Prefix) else { return nil }
+        return IPAddress(rawBytes: Array(bytes[12...]))
+    }
+
     public var description: String {
         var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
         if isIPv4 {

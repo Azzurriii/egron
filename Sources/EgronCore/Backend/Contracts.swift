@@ -21,9 +21,10 @@ extension RuleEvaluating {
 
 /// Evaluates with `RuleEngine`, rebuilding it on every call. See `CachedRuleEvaluator`.
 public struct RuleEngineEvaluator: RuleEvaluating {
-    public init() {}
+    let countryOf: CountryLookup?
+    public init(countryOf: CountryLookup? = nil) { self.countryOf = countryOf }
     public func evaluate(_ flow: FlowDescriptor, configuration: FilterConfiguration, now: Date) -> Verdict {
-        RuleEngine(configuration).evaluate(flow, now: now)
+        RuleEngine(configuration, countryOf: countryOf).evaluate(flow, now: now)
     }
 }
 
