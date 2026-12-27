@@ -71,7 +71,7 @@ public struct RuleBadge: View {
     public var body: some View {
         HStack(spacing: 4) {
             symbol.frame(width: size, height: size)
-            if showsLabel { Text(title).foregroundStyle(kind == .denied ? Theme.denied : (kind == .allowed ? Theme.allowed : .secondary)) }
+            if showsLabel { Text(LocalizedStringKey(title)).foregroundStyle(kind == .denied ? Theme.denied : (kind == .allowed ? Theme.allowed : .secondary)) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
@@ -136,7 +136,7 @@ public struct SectionCard<Content: View, Accessory: View>: View {
     public var body: some View {
         Card {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                HStack { Text(title).font(.egSectionTitle); Spacer(); accessory }
+                HStack { Text(LocalizedStringKey(title)).font(.egSectionTitle); Spacer(); accessory }
                 content
             }
         }
@@ -179,13 +179,13 @@ public struct PillSegmented<Value: Hashable>: View {
     }
 
     public var body: some View {
-        Picker(accessibilityLabel, selection: $selection) {
-            ForEach(options, id: \.value) { Text($0.label).tag($0.value) }
+        Picker(LocalizedStringKey(accessibilityLabel), selection: $selection) {
+            ForEach(options, id: \.value) { Text(LocalizedStringKey($0.label)).tag($0.value) }
         }
         .pickerStyle(.segmented)
         .labelsHidden()
         .fixedSize()
-        .accessibilityLabel(accessibilityLabel)
+        .accessibilityLabel(LocalizedStringKey(accessibilityLabel))
     }
 }
 
@@ -193,7 +193,7 @@ public struct EmptyState: View {
     let title: String, message: String?, systemImage: String
     public init(_ title: String, systemImage: String, message: String? = nil) { self.title = title; self.systemImage = systemImage; self.message = message }
     public var body: some View {
-        ContentUnavailableView { Label(title, systemImage: systemImage) } description: { if let message { Text(message) } }
+        ContentUnavailableView { Label(LocalizedStringKey(title), systemImage: systemImage) } description: { if let message { Text(NSLocalizedString(message, comment: "Empty state message")) } }
     }
 }
 
@@ -205,7 +205,7 @@ public struct TagLabel: View {
         switch tone { case .neutral: .secondary; case .warning: .orange; case .danger: .red; case .success: .green; case .info: .blue }
     }
     public var body: some View {
-        Text(text).font(.caption2.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 2)
+        Text(LocalizedStringKey(text)).font(.caption2.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 2)
             .foregroundStyle(color).background(color.opacity(0.14), in: Capsule())
     }
 }
@@ -226,7 +226,7 @@ public struct CountryTag: View {
         }
         .help(code)
         .accessibilityElement()
-        .accessibilityLabel("Country \(code)")
+        .accessibilityLabel(String(localized: "Country \(code)"))
     }
 }
 

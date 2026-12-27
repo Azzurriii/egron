@@ -93,10 +93,10 @@ public struct Profile: Sendable, Codable, Hashable, Identifiable {
     public var subtitle: String {
         var parts: [String] = []
         if autoSwitch, !wifiNetworks.isEmpty { parts.append("Wi-Fi " + wifiNetworks.map { "“\($0)”" }.joined(separator: ", ")) }
-        if autoSwitch, activatesOnEthernet { parts.append("Ethernet") }
-        if isFallback { parts.insert("Fallback for unknown networks", at: 0) }
-        if parts.isEmpty { parts.append("Manual only") }
-        if mode != .alert && !isFallback { parts.append(mode.title) }
+        if autoSwitch, activatesOnEthernet { parts.append(String(localized: "Ethernet")) }
+        if isFallback { parts.insert(String(localized: "Fallback for unknown networks"), at: 0) }
+        if parts.isEmpty { parts.append(String(localized: "Manual only")) }
+        if mode != .alert && !isFallback { parts.append(NSLocalizedString(mode.title, comment: "Operating mode")) }
         return parts.joined(separator: ", ")
     }
 

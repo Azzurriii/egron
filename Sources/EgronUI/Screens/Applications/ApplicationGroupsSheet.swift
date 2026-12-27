@@ -23,10 +23,10 @@ struct ApplicationGroupsSheet: View {
         }
         .frame(width: 640, height: 440)
         .onAppear { if selectedID == nil { selectedID = model.appGroups.first?.id } }
-        .confirmationDialog(pendingDelete.map { "Delete the group “\($0.name)”?" } ?? "", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+        .confirmationDialog(pendingDelete.map { String(localized: "Delete the group “\($0.name)”?") } ?? "", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                             titleVisibility: .visible, presenting: pendingDelete) { group in
             let n = model.rules(targeting: group).count
-            Button(n == 0 ? "Delete Group" : "Delete Group and \(n) \(n == 1 ? "Rule" : "Rules")", role: .destructive) { delete(group) }
+            Button(n == 0 ? String(localized: "Delete Group") : (n == 1 ? String(localized: "Delete Group and 1 Rule") : String(localized: "Delete Group and \(n) Rules")), role: .destructive) { delete(group) }
             Button("Cancel", role: .cancel) {}
         } message: { group in
             Text(deleteMessage(group))
@@ -56,7 +56,7 @@ struct ApplicationGroupsSheet: View {
                 Button {
                     pendingDelete = model.appGroups.first { $0.id == selectedID }
                 } label: { Image(systemName: "minus") }
-                    .help("Delete Group").accessibilityLabel("Delete selected group")
+                    .help(String(localized: "Delete Group")).accessibilityLabel("Delete selected group")
                     .disabled(selectedID == nil)
                 if !model.isPro {
                     ProBadge()
@@ -95,7 +95,9 @@ struct ApplicationGroupsSheet: View {
         let n = model.rules(targeting: group).count
         return n == 0
             ? "The applications in it are not affected."
-            : "\(n) \(n == 1 ? "rule targets" : "rules target") this group and can’t match anything without it, so \(n == 1 ? "it is" : "they are") deleted with the group. The applications themselves are not affected."
+            : (n == 1
+                ? String(localized: "1 rule targets this group and can’t match anything without it, so it is deleted with the group. The applications themselves are not affected.")
+                : String(localized: "\(n) rules target this group and can’t match anything without it, so they are deleted with the group. The applications themselves are not affected."))
     }
 
     private func delete(_ group: AppGroup) {
@@ -166,7 +168,7 @@ private struct GroupDetail: View {
                         Button { remove(member) } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless)
                             .help("Remove from Group")
-                            .accessibilityLabel("Remove \(member.name) from group")
+                            .accessibilityLabel(String(localized: "Remove \(member.name) from group"))
                     }
                 }
             }

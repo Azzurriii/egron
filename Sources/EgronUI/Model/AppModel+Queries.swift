@@ -137,8 +137,8 @@ extension AppModel {
     public var monitorSummary: String {
         let list = timeSelection.map { connections(activeIn: $0)[...] } ?? connectionsSince(Date().addingTimeInterval(-monitorRange.duration))
         let apps = Set(list.map(\.app.id)).count
-        let span = timeSelection.map { TimeSelection.text($0) } ?? monitorRange.title.lowercased()
-        return "\(apps) \(apps == 1 ? "app" : "apps"), \(list.count) \(list.count == 1 ? "connection" : "connections"), \(span)"
+        let span = timeSelection.map { TimeSelection.text($0) } ?? NSLocalizedString(monitorRange.title, comment: "Time range").lowercased()
+        return "\(DisplayCount.apps(apps)), \(DisplayCount.connections(list.count)), \(span)"
     }
 
     // MARK: - Rules
@@ -153,8 +153,8 @@ extension AppModel {
         groups.first { $0.subscription == nil && $0.name == "My Rules" } ?? groups.first { $0.subscription == nil }
     }
 
-    public func ruleTitle(_ rule: Rule) -> String { rule.displayName(appGroups: appGroups) }
-    public func ruleSentence(_ rule: Rule) -> String { rule.title(appGroups: appGroups) }
+    public func ruleTitle(_ rule: Rule) -> String { rule.name.isEmpty ? ruleSentence(rule) : rule.name }
+    public func ruleSentence(_ rule: Rule) -> String { RuleText.title(rule, appGroups: appGroups) }
 
     /// Recheck dynamic suggestions without repeating pairwise comparisons every 30 seconds.
     public var ruleSuggestions: [RuleSuggestion] {
@@ -184,7 +184,7 @@ extension AppModel {
     public func explanation(for rule: Rule) -> String {
         refreshAnalysisCache()
         if let text = analysisCache.explanations[rule.id] { return text }
-        let text = RuleAnalyzer.explanation(for: rule, in: rules, groups: groups, appGroups: appGroups, appInstalled: appInstalled)
+        let text = RuleAnalyzer.explanation(for: rule, in: rules, groups: groups, appGroups: appGroups, title: { [appGroups] in RuleText.title($0, appGroups: appGroups) }, appInstalled: appInstalled)
         analysisCache.explanations[rule.id] = text
         return text
     }
@@ -203,7 +203,7 @@ extension AppModel {
     public func profilesIncluding(group: RuleGroup) -> [Profile] { profiles.filter { $0.enabledGroupIDs.contains(group.id) } }
     public func profileSummary(for group: RuleGroup) -> String {
         let ps = profilesIncluding(group: group)
-        return ps.count == profiles.count ? "All profiles" : (ps.isEmpty ? "No profiles" : ps.map(\.name).joined(separator: ", "))
+        return ps.count == profiles.count ? String(localized: "All profiles") : (ps.isEmpty ? String(localized: "No profiles") : ps.map(\.name).joined(separator: ", "))
     }
 
     /// The processes whose recorded connections `ruleID` decided, most connections first.
@@ -221,14 +221,19 @@ extension AppModel {
     public func matchedRule(for c: Connection) -> MatchedRuleInfo {
         let v = c.verdict
         if let id = v.matchedRuleID, let r = rule(id: id) {
-            let g = group(id: r.groupID)?.name ?? "Rules"
-            return MatchedRuleInfo(title: ruleSentence(r), meta: "\(g), \(Formatting.count(stats(for: r).count)) matches, since \(Formatting.shortDate(r.createdAt))",
+            let g = group(id: r.groupID)?.name ?? String(localized: "Rules")
+            return MatchedRuleInfo(title: ruleSentence(r), meta: String(localized: "\(g), \(Formatting.count(stats(for: r).count)) matches, since \(Formatting.shortDate(r.createdAt))"),
                                    ruleID: r.id, blocklistID: nil, action: r.action)
         }
-        if let id = v.matchedBlocklistID, let b = blocklists.first(where: { $0.id == id }) {
-            return MatchedRuleInfo(title: v.reason, meta: "Blocklist “\(b.name)”, \(Formatting.count(b.blockedToday)) blocked today", ruleID: nil, blocklistID: id, action: .deny)
+        if case .blocklist(let id, let entry) = v.source, let b = blocklists.first(where: { $0.id == id }) {
+            let reason = String(localized: "Blocked by blocklist “\(b.name)” (matches \(entry))")
+            let meta = String(localized: "Blocklist “\(b.name)”, \(Formatting.count(b.blockedToday)) blocked today")
+            return MatchedRuleInfo(title: reason, meta: meta, ruleID: nil, blocklistID: id, action: .deny)
         }
-        return MatchedRuleInfo(title: v.reason, meta: "No rule, \(mode.longTitle)", ruleID: nil, blocklistID: nil, action: v.action)
+        let reason = NSLocalizedString(v.reason, comment: "Connection decision")
+        let modeName = NSLocalizedString(mode.longTitle, comment: "Operating mode")
+        return MatchedRuleInfo(title: reason, meta: String(localized: "No rule, \(modeName)"),
+                               ruleID: nil, blocklistID: nil, action: v.action)
     }
 
     // MARK: - Applications & map
@@ -393,7 +398,7 @@ extension AppModel {
 
     public func profileSummary(for list: Blocklist) -> String {
         let ps = profiles.filter { $0.enabledBlocklistIDs.contains(list.id) }
-        return ps.count == profiles.count ? "All profiles" : (ps.isEmpty ? "No profiles" : ps.map(\.name).joined(separator: ", "))
+        return ps.count == profiles.count ? String(localized: "All profiles") : (ps.isEmpty ? String(localized: "No profiles") : ps.map(\.name).joined(separator: ", "))
     }
     public func exceptions(for list: Blocklist) -> [Rule] { rules.filter { $0.exceptionForBlocklistID == list.id } }
 

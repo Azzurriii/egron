@@ -38,7 +38,7 @@ struct CityDatabasePrompt: View {
         switch model.cityDatabaseActivity {
         case .downloading: "Pins move to cities as soon as it is ready. You can keep using Egron."
         case .failed(let reason): reason
-        case .idle: "Download the free DB-IP City Lite database (about 60 MB). Egron contacts \(DBIPDatabase.host) only for this, and lookups stay on this Mac."
+        case .idle: String(localized: "Download the free DB-IP City Lite database (about 60 MB). Egron contacts \(DBIPDatabase.host) only for this, and lookups stay on this Mac.")
         }
     }
 }

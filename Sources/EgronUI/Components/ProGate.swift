@@ -25,12 +25,12 @@ public struct ProUpgradeSheet: View {
             HStack(spacing: Theme.Spacing.m) {
                 EgronAppIcon(size: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(feature.map { "\($0.title) is part of Egron Pro" } ?? "Egron Pro").font(.title3.weight(.semibold))
+                    Text(feature.map { String(localized: "\(NSLocalizedString($0.title, comment: "Pro feature")) is part of Egron Pro") } ?? "Egron Pro").font(.title3.weight(.semibold))
                     Text("One purchase, no subscription, up to 5 Macs.").foregroundStyle(.secondary)
                 }
             }
             if let feature {
-                Text(feature.summary).fixedSize(horizontal: false, vertical: true)
+                Text(LocalizedStringKey(feature.summary)).fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: Theme.Spacing.s) {
                 Text("Egron Pro adds").font(.egSectionTitle)

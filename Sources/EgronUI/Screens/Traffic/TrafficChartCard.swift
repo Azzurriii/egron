@@ -106,7 +106,7 @@ struct TrafficChartCard: View {
             Text(data.title(for: b)).font(.caption.weight(.semibold))
             tooltipRow("arrow.down", Self.received, Formatting.bytes(b.sample.bytesIn), Theme.incoming)
             tooltipRow("arrow.up", Self.sent, Formatting.bytes(b.sample.bytesOut), Theme.outgoing)
-            Text("\(Formatting.count(b.sample.connections)) connections" + (b.sample.denied > 0 ? ", \(Formatting.count(b.sample.denied)) denied" : ""))
+            Text(String(localized: "\(Formatting.count(b.sample.connections)) connections") + (b.sample.denied > 0 ? String(localized: ", \(Formatting.count(b.sample.denied)) denied") : ""))
                 .font(.caption2).foregroundStyle(.secondary).tabularNumbers()
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
@@ -140,7 +140,7 @@ struct TrafficChartDescriptor: AXChartDescriptorRepresentable {
         let totalIn = data.buckets.reduce(UInt64(0)) { $0 + $1.sample.bytesIn }
         let totalOut = data.buckets.reduce(UInt64(0)) { $0 + $1.sample.bytesOut }
         return AXChartDescriptor(title: "Data over time",
-                                 summary: "\(Formatting.bytes(totalIn)) received and \(Formatting.bytes(totalOut)) sent, \(data.range.title.lowercased())",
+                                 summary: String(localized: "\(Formatting.bytes(totalIn)) received and \(Formatting.bytes(totalOut)) sent, \(NSLocalizedString(data.range.title, comment: "Display label").lowercased())"),
                                  xAxis: x, yAxis: y, additionalAxes: [],
                                  series: [series("Received", \.received), series("Sent", \.sent)])
     }

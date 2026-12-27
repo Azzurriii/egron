@@ -92,7 +92,7 @@ struct RuleRow: Identifiable {
                       rule.schedule.map { RuleText.schedule($0) } ?? ""]
         if fields.contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return true }
         guard case .country(let codes) = rule.condition.server else { return false }
-        return CountryCode.names(codes).contains { $0.localizedCaseInsensitiveContains(query) }
+        return (CountryCode.names(codes) + RuleText.countryNames(codes)).contains { $0.localizedCaseInsensitiveContains(query) }
     }
 }
 
@@ -115,10 +115,10 @@ extension AppModel {
         ordered += rules.filter { byID[$0.groupID] == nil }
         let rows = ordered.map { r in
             let g = byID[r.groupID]
-            return RuleRow(rule: r, stats: stats(for: r), groupName: g?.name ?? "No group", groupColor: g?.color ?? .gray, groupIsEnabled: g?.isEnabled ?? false,
+            return RuleRow(rule: r, stats: stats(for: r), groupName: g?.name ?? String(localized: "No group"), groupColor: g?.color ?? .gray, groupIsEnabled: g?.isEnabled ?? false,
                            appName: RuleText.appName(r.condition.app, appGroups: appGroups),
-                           serverText: r.condition.server.phrase, portText: RuleText.port(r.condition),
-                           lifetimeText: r.lifetime.title, suggestion: suggestions[r.id])
+                           serverText: RuleText.server(r.condition.server), portText: RuleText.port(r.condition),
+                           lifetimeText: RuleText.lifetimeTitle(r.lifetime), suggestion: suggestions[r.id])
         }
         rowCache = (analysisRevision, suggestions, rows)
         return rows

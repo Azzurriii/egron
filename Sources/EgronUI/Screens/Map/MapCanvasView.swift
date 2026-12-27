@@ -268,11 +268,11 @@ struct MapCanvasView: View {
     }
 
     private static func lines(connections: Int, denied: Int, apps: Int?, bytes: UInt64?) -> [String] {
-        var allowed = "\(Formatting.count(connections - denied)) allowed"
-        if denied > 0 { allowed += ", \(Formatting.count(denied)) denied" }
+        var allowed = String(localized: "\(Formatting.count(connections - denied)) allowed")
+        if denied > 0 { allowed += String(localized: ", \(Formatting.count(denied)) denied") }
         var out = [allowed]
-        if let apps { out.append("\(apps) \(apps == 1 ? "application" : "applications")") }
-        if let bytes { out.append("Data \(Formatting.bytes(bytes))") }
+        if let apps { out.append(DisplayCount.applications(apps)) }
+        if let bytes { out.append(String(localized: "Data \(Formatting.bytes(bytes))")) }
         return out
     }
 
@@ -284,8 +284,8 @@ struct MapCanvasView: View {
                 let names = cluster.members.prefix(3).compactMap { aggregate.pin(id: $0.id)?.placeName }
                 let more = cluster.members.count - names.count
                 let countries = cluster.countryCodes.compactMap { aggregate.stat(for: $0)?.country }
-                return TooltipContent(title: "\(cluster.members.count) places",
-                                      subtitle: names.joined(separator: ", ") + (more > 0 ? " and \(more) more" : ""),
+                return TooltipContent(title: String(localized: "\(cluster.members.count) places"),
+                                      subtitle: names.joined(separator: ", ") + (more > 0 ? String(localized: " and \(more) more") : ""),
                                       lines: Self.lines(connections: cluster.connections, denied: cluster.denied, apps: nil, bytes: nil)
                                         + (countries.count > 1 ? [countries.prefix(3).joined(separator: ", ")] : []),
                                       hint: "Click to zoom in")
@@ -299,7 +299,7 @@ struct MapCanvasView: View {
             let name = activeGeometry.country(code: code)?.name ?? geometry.country(code: code)?.name ?? code
             guard let stat = aggregate.stat(for: code) else { return TooltipContent(title: name, lines: ["No connections"]) }
             let cities = aggregate.cities(in: code).count
-            return TooltipContent(title: stat.country, subtitle: cities > 0 ? "\(cities) \(cities == 1 ? "city" : "cities")" : nil,
+            return TooltipContent(title: stat.country, subtitle: cities > 0 ? DisplayCount.cities(cities) : nil,
                                   lines: Self.lines(connections: stat.connections, denied: stat.denied, apps: aggregate.countryApps[code], bytes: stat.bytes),
                                   hint: nil)
         }
@@ -466,15 +466,15 @@ struct MapCanvasView: View {
         List {
             ForEach(aggregate.countries) { stat in
                 Button { onSelect(MapSelection(countryCode: stat.countryCode)) } label: {
-                    Text("\(stat.country), \(Formatting.count(stat.connections)) \(stat.connections == 1 ? "connection" : "connections")"
-                         + (stat.denied > 0 ? ", \(Formatting.count(stat.denied)) denied" : "") + ", \(Formatting.bytes(stat.bytes))")
+                    Text("\(stat.country), \(DisplayCount.connections(stat.connections))"
+                         + (stat.denied > 0 ? String(localized: ", \(Formatting.count(stat.denied)) denied") : "") + ", \(Formatting.bytes(stat.bytes))")
                 }
                 .accessibilityAddTraits(stat.countryCode == selection.countryCode && selection.cityID == nil ? .isSelected : [])
                 if stat.countryCode == selection.countryCode {
                     ForEach(aggregate.cities(in: stat.countryCode)) { pin in
                         Button { onSelect(MapSelection(countryCode: pin.countryCode, cityID: pin.id)) } label: {
-                            Text("\(pin.placeName), \(Formatting.count(pin.connections)) \(pin.connections == 1 ? "connection" : "connections")"
-                                 + (pin.denied > 0 ? ", \(Formatting.count(pin.denied)) denied" : ""))
+                            Text("\(pin.placeName), \(DisplayCount.connections(pin.connections))"
+                                 + (pin.denied > 0 ? String(localized: ", \(Formatting.count(pin.denied)) denied") : ""))
                         }
                         .accessibilityAddTraits(pin.id == selection.cityID ? .isSelected : [])
                     }

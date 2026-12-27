@@ -20,7 +20,7 @@ private struct PanelCard<Content: View>: View {
 
 private func agoText(_ date: Date) -> String {
     let s = Formatting.relativeTime(from: date, nowLabel: "just now")
-    return s == "just now" ? s : "\(s) ago"
+    return s == "just now" ? String(localized: "just now") : String(localized: "\(s) ago")
 }
 
 // MARK: - Header
@@ -33,10 +33,10 @@ struct MenuBarHeader: View {
 
     private var detail: String? {
         switch model.status {
-        case .unavailable: "Egron can’t filter connections right now. Your rules are saved and apply once the filter is available."
-        case .monitoringOnly: "Connections are observed and logged, but none are blocked or asked about."
-        case .off: "Connections are not being filtered. Rules are kept and apply again when you turn the filter back on."
-        case .active: model.filterEnabled ? nil : "Connections are not being filtered. Rules are kept and apply again when you turn the filter back on."
+        case .unavailable: String(localized: "Egron can’t filter connections right now. Your rules are saved and apply once the filter is available.")
+        case .monitoringOnly: String(localized: "Connections are observed and logged, but none are blocked or asked about.")
+        case .off: String(localized: "Connections are not being filtered. Rules are kept and apply again when you turn the filter back on.")
+        case .active: model.filterEnabled ? nil : String(localized: "Connections are not being filtered. Rules are kept and apply again when you turn the filter back on.")
         }
     }
 
@@ -112,13 +112,13 @@ private struct RateLabel: View {
                 .font(.system(size: 15, weight: .bold)).tabularNumbers()
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(width: 38, alignment: .trailing)
-            Text("\(parts.unit) \(direction)")
+            Text("\(parts.unit) \(NSLocalizedString(direction, comment: "Traffic direction"))")
                 .font(.caption).foregroundStyle(.secondary).tabularNumbers()
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(width: 44, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(parts.value) \(parts.unit), \(direction == "in" ? "incoming" : "outgoing")")
+        .accessibilityLabel("\(parts.value) \(parts.unit), \(direction == "in" ? String(localized: "incoming") : String(localized: "outgoing"))")
     }
 }
 
@@ -183,7 +183,7 @@ private struct ModeButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(LocalizedStringKey(mode.title))
-        .accessibilityHint(mode.summary)
+        .accessibilityHint(LocalizedStringKey(mode.summary))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -194,8 +194,8 @@ struct MenuBarProfileRow: View {
     @Environment(AppModel.self) private var model
 
     private var subtitle: String {
-        guard let profile = model.activeProfile else { return model.profiles.isEmpty ? "Create one in Profiles" : "Choose a profile" }
-        return model.settings.switchProfilesAutomatically ? profile.subtitle : "Automatic switching is off"
+        guard let profile = model.activeProfile else { return model.profiles.isEmpty ? String(localized: "Create one in Profiles") : String(localized: "Choose a profile") }
+        return model.settings.switchProfilesAutomatically ? profile.subtitle : String(localized: "Automatic switching is off")
     }
 
     var body: some View {
@@ -214,7 +214,7 @@ struct MenuBarProfileRow: View {
                     .frame(width: 28, height: 28)
                     .background(Circle().fill(Theme.accent.opacity(0.14)))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(model.activeProfile.map { "Profile: \($0.name)" } ?? (model.profiles.isEmpty ? "No profiles" : "No profile active"))
+                    Text(model.activeProfile.map { String(localized: "Profile: \($0.name)") } ?? (model.profiles.isEmpty ? String(localized: "No profiles") : String(localized: "No profile active")))
                         .font(.callout.weight(.semibold)).lineLimit(1)
                     Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -295,7 +295,7 @@ private struct FixedRows<Item: Identifiable, Row: View>: View {
         }
         .overlay {
             if items.isEmpty {
-                Text(emptyText).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text(LocalizedStringKey(emptyText)).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
@@ -307,7 +307,7 @@ private struct CardTitle<Accessory: View>: View {
 
     var body: some View {
         HStack {
-            Text(title).font(.callout.weight(.semibold))
+            Text(LocalizedStringKey(title)).font(.callout.weight(.semibold))
             Spacer(minLength: 0)
             accessory
         }
@@ -360,7 +360,7 @@ private struct DeniedRow: View {
             Spacer(minLength: 6)
             Button("Allow…", action: allow)
                 .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
-                .accessibilityLabel("Allow \(connection.app.name) to connect to \(connection.endpoint.displayHost)")
+                .accessibilityLabel(String(localized: "Allow \(connection.app.name) to connect to \(connection.endpoint.displayHost)"))
                 .accessibilityHint("Opens the rule editor")
         }
         .accessibilityElement(children: .contain)

@@ -23,7 +23,7 @@ struct TrackersAppInspector: View {
                     AppIconTile(app: entry.app, size: 36)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(entry.app.name).font(.title3.weight(.semibold)).lineLimit(2)
-                        Text("\(entry.trackerCount) \(entry.trackerCount == 1 ? "tracker" : "trackers") from \(entry.companies.count) \(entry.companies.count == 1 ? "company" : "companies")")
+                        Text(DisplayCount.trackers(entry.trackerCount, companies: entry.companies.count))
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 }
@@ -37,7 +37,7 @@ struct TrackersAppInspector: View {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     Text("The rules go in the “Blocked Trackers” group.")
                     if !blocking.needed.isEmpty {
-                        Text("Left alone because the app needs them: \(blocking.needed.joined(separator: ", ")).")
+                        Text(String(localized: "Left alone because the app needs them: \(blocking.needed.joined(separator: ", "))."))
                     }
                 }
             }
@@ -113,7 +113,7 @@ private struct ContactRow: View {
                             .help("Apps need this service to work for you, so Egron reports it and never blocks it.")
                     } else if !contact.tracker.isListed(contact.domain) {
                         TagLabel("Not on list", tone: .neutral)
-                            .help("This domain also serves \(contact.tracker.company)’s own sign-in or website, so Known Trackers leaves it alone. Turning on “Block this app’s trackers” still blocks it for this app.")
+                            .help(String(localized: "This domain also serves \(contact.tracker.company)’s own sign-in or website, so Known Trackers leaves it alone. Turning on “Block this app’s trackers” still blocks it for this app."))
                     }
                 }
                 .font(.caption).foregroundStyle(.secondary)
@@ -121,10 +121,10 @@ private struct ContactRow: View {
             Spacer(minLength: Theme.Spacing.s)
             VStack(alignment: .trailing, spacing: 2) {
                 if contact.allowed > 0 {
-                    Text("\(Formatting.count(contact.allowed)) allowed").foregroundStyle(Theme.allowed)
+                    Text(String(localized: "\(Formatting.count(contact.allowed)) allowed")).foregroundStyle(Theme.allowed)
                 }
                 if contact.blocked > 0 {
-                    Text("\(Formatting.count(contact.blocked)) blocked").foregroundStyle(Theme.denied)
+                    Text(String(localized: "\(Formatting.count(contact.blocked)) blocked")).foregroundStyle(Theme.denied)
                 }
             }
             .font(.caption).tabularNumbers()

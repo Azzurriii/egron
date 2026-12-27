@@ -63,8 +63,8 @@ struct OnboardingView: View {
         VStack(spacing: Theme.Spacing.l) {
             icon().frame(width: Self.iconSize, height: Self.iconSize)
             VStack(spacing: Theme.Spacing.s) {
-                Text(title).font(.title.weight(.semibold))
-                if let message { Text(message).foregroundStyle(.secondary) }
+                Text(LocalizedStringKey(title)).font(.title.weight(.semibold))
+                if let message { Text(LocalizedStringKey(message)).foregroundStyle(.secondary) }
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -89,8 +89,8 @@ struct OnboardingView: View {
     private func row(_ symbolName: String, _ title: String, _ detail: String? = nil) -> some View {
         Label {
             VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                Text(title)
-                if let detail { Text(detail).foregroundStyle(.secondary) }
+                Text(LocalizedStringKey(title))
+                if let detail { Text(LocalizedStringKey(detail)).foregroundStyle(.secondary) }
             }
             .fixedSize(horizontal: false, vertical: true)
         } icon: {
@@ -132,7 +132,7 @@ struct OnboardingView: View {
                 LabeledContent("Status") {
                     HStack(spacing: Theme.Spacing.s) {
                         LiveDot(isLive: model.status.isLive, color: model.status.isFiltering ? Theme.allowed : Theme.attention)
-                        Text(NSLocalizedString(model.status.text, comment: "Filter status"))
+                        Text(model.statusText)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -140,7 +140,7 @@ struct OnboardingView: View {
                     LabeledContent {
                         if issue == .needsApproval { Button("Open System Settings") { openLoginItemsSettings() } }
                     } label: {
-                        Text(issue.text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(LocalizedStringKey(issue.text)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -211,7 +211,7 @@ struct OnboardingView: View {
 
     @ViewBuilder private var stepIndicator: some View {
         if let position = plan.steps.firstIndex(of: step), plan.steps.count > 2 {
-            Text("Step \(position + 1) of \(plan.steps.count)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            Text(String(localized: "Step \(position + 1) of \(plan.steps.count)")).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 .padding(Theme.Spacing.l)
         }
     }

@@ -66,7 +66,7 @@ private struct AppTrafficRow: View {
         .padding(.vertical, 5)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(traffic.app.name), \(Formatting.bytes(traffic.total)) total, \(Formatting.bytes(traffic.bytesIn)) received, \(Formatting.bytes(traffic.bytesOut)) sent")
+        .accessibilityLabel(String(localized: "\(traffic.app.name), \(Formatting.bytes(traffic.total)) total, \(Formatting.bytes(traffic.bytesIn)) received, \(Formatting.bytes(traffic.bytesOut)) sent"))
     }
 }
 
@@ -98,7 +98,7 @@ struct TopDestinationsCard: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(d.host), \(Formatting.count(d.connections)) connections, \(d.denied ? "some denied" : "allowed")" + (d.countryCode == "??" ? "" : ", country \(d.countryCode)"))
+                        .accessibilityLabel(String(localized: "\(d.host), \(Formatting.count(d.connections)) connections, \(d.denied ? String(localized: "some denied") : String(localized: "allowed"))") + (d.countryCode == "??" ? "" : String(localized: ", country \(d.countryCode)")))
                         .accessibilityHint("Shows this destination in the Network Monitor")
                     }
                 }
@@ -114,7 +114,7 @@ struct CountriesCard: View {
 
     var body: some View {
         SectionCard("Where You Connect") {
-            Text(countries.count == 1 ? "1 country" : "\(countries.count) countries").font(.caption).foregroundStyle(.secondary).tabularNumbers()
+            Text(countries.count == 1 ? "1 country" : String(localized: "\(countries.count) countries")).font(.caption).foregroundStyle(.secondary).tabularNumbers()
         } content: {
             if countries.isEmpty {
                 PanelEmpty("No connections to other countries in this range")
@@ -129,7 +129,7 @@ struct CountriesCard: View {
                                     Text(c.country).font(.callout).lineLimit(1)
                                     Spacer(minLength: Theme.Spacing.s)
                                     if c.denied > 0 {
-                                        Text("\(Formatting.count(c.denied)) denied").font(.caption).foregroundStyle(Theme.denied).tabularNumbers()
+                                        Text(String(localized: "\(Formatting.count(c.denied)) denied")).font(.caption).foregroundStyle(Theme.denied).tabularNumbers()
                                     }
                                     Text(Formatting.count(c.connections)).font(.callout).foregroundStyle(.secondary).tabularNumbers()
                                         .frame(minWidth: 44, alignment: .trailing)
@@ -142,11 +142,11 @@ struct CountriesCard: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(c.country), \(Formatting.count(c.connections)) connections" + (c.denied > 0 ? ", \(Formatting.count(c.denied)) denied" : "") + ", \(Formatting.bytes(c.bytes))")
+                        .accessibilityLabel(String(localized: "\(c.country), \(Formatting.count(c.connections)) connections") + (c.denied > 0 ? String(localized: ", \(Formatting.count(c.denied)) denied") : "") + ", \(Formatting.bytes(c.bytes))")
                         .accessibilityHint("Shows this country in the Network Monitor")
                     }
                     if countries.count > limit {
-                        Text("and \(countries.count - limit) more").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(String(localized: "and \(countries.count - limit) more")).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }

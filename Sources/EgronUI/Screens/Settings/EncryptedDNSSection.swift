@@ -11,14 +11,14 @@ struct EncryptedDNSSection: View {
             Toggle("Encrypt DNS lookups", isOn: model.setting(\.encryptedDNS.enabled))
             Group {
                 Picker("Server", selection: providerBinding) {
-                    ForEach(EncryptedDNSProvider.allCases) { Text($0.title).tag($0) }
+                    ForEach(EncryptedDNSProvider.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
                 }
                 Picker("Protocol", selection: model.setting(\.encryptedDNS.transport)) {
-                    ForEach(dns.provider.transports) { Text($0.title).tag($0) }
+                    ForEach(dns.provider.transports) { Text(LocalizedStringKey($0.title)).tag($0) }
                 }
                 serverFields(dns)
                 Picker("When the server can’t be reached", selection: model.setting(\.encryptedDNS.fallback)) {
-                    ForEach(EncryptedDNSFallback.allCases) { Text($0.title).tag($0) }
+                    ForEach(EncryptedDNSFallback.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
                 }
             }
             .disabled(!dns.enabled)
@@ -76,7 +76,13 @@ struct EncryptedDNSSection: View {
         case .failing, .unavailable: Theme.denied
         default: .secondary
         }
-        return Text(status.text).foregroundStyle(color).lineLimit(2).multilineTextAlignment(.trailing)
+        let text: String
+        switch status {
+        case .failing(let reason): text = String(localized: "Failing: \(NSLocalizedString(reason, comment: "DNS failure"))")
+        case .unavailable(let reason): text = String(localized: "Unavailable: \(NSLocalizedString(reason, comment: "DNS unavailable"))")
+        default: text = NSLocalizedString(status.text, comment: "Encrypted DNS status")
+        }
+        return Text(text).foregroundStyle(color).lineLimit(2).multilineTextAlignment(.trailing)
     }
 
     @ViewBuilder private var networkDNSRow: some View {

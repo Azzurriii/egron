@@ -115,8 +115,8 @@ enum MenuBarSpeedImage {
     }
 
     static func accessibilityText(received: Double, sent: Double, mode: OperatingMode?, status: FilterStatus, paused: Bool) -> String {
-        let parts = ["Egron", mode?.title, paused ? "Protection paused" : status.text,
-                     "upload \(Formatting.rate(sent))", "download \(Formatting.rate(received))"]
+        let parts = ["Egron", mode.map { NSLocalizedString($0.title, comment: "Operating mode") }, paused ? String(localized: "Protection paused") : status.localizedText,
+                     String(localized: "upload \(Formatting.rate(sent))"), String(localized: "download \(Formatting.rate(received))")]
         return parts.compactMap { $0 }.joined(separator: ", ")
     }
 

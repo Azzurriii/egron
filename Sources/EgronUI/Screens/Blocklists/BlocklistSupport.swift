@@ -54,11 +54,11 @@ extension AppModel {
         if let cidr = CIDR(q) { server = .cidr(cidr) }
         else if DomainName.isValid(q) { server = .host(DomainName.normalize(q)) }
         else {
-            lastError = ModelError(title: "Can’t add an exception", message: "“\(query)” is not a valid domain or address.")
+            lastError = ModelError(title: "Can’t add an exception", message: String(localized: "“\(query)” is not a valid domain or address."))
             return
         }
         let rule = Rule(action: .allow, condition: RuleCondition(server: server), groupID: group.id, exceptionForBlocklistID: list.id)
-        openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: "Exception to the blocklist “\(list.name)”"))
+        openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: String(localized: "Exception to the blocklist “\(list.name)”")))
     }
 }
 
@@ -68,7 +68,7 @@ extension AppModel {
         Task {
             await refreshBlocklist(id)
             if let list = blocklists.first(where: { $0.id == id }), let error = list.lastError {
-                fail("Couldn’t update “\(list.name)”", error)
+                fail(String(localized: "Couldn’t update “\(list.name)”"), error)
             }
         }
     }
@@ -93,13 +93,13 @@ extension AppModel {
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try model.exportBlocklist(list.id, to: url) }
-        catch { model.lastError = ModelError(title: "Couldn’t export “\(list.name)”", message: error.localizedDescription) }
+        catch { model.lastError = ModelError(title: String(localized: "Couldn’t export “\(list.name)”"), message: error.localizedDescription) }
     }
 
     static func reveal(_ list: Blocklist, model: AppModel) {
         guard let url = list.importedFileURL else { return }
         guard FileManager.default.fileExists(atPath: url.path) else {
-            model.lastError = ModelError(title: "File not found", message: "“\(url.path)” has been moved or deleted. The list keeps working from the entries Egron already imported.")
+            model.lastError = ModelError(title: "File not found", message: String(localized: "“\(url.path)” has been moved or deleted. The list keeps working from the entries Egron already imported."))
             return
         }
         NSWorkspace.shared.activateFileViewerSelecting([url])

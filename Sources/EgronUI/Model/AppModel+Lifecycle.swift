@@ -187,7 +187,7 @@ extension AppModel {
             overflowNoticed = true
             let waiting = pendingAlerts.count
             lastError = ModelError(title: "Too many alerts are waiting",
-                                   message: "\(waiting) connections are waiting for an answer, so Egron is denying new ones without asking, starting with one from \(alert.app.name). Answer the waiting alerts, or switch to Silent Allow or Silent Deny.")
+                                   message: String(localized: "\(waiting) connections are waiting for an answer, so Egron is denying new ones without asking, starting with one from \(alert.app.name). Answer the waiting alerts, or switch to Silent Allow or Silent Deny."))
         }
         guard let backend else { return }
         Task { await backend.resolve(alert: alert, decision: AlertDecision(action: .deny, remember: .once, origin: .queueFull)) }

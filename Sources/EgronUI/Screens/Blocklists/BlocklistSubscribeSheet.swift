@@ -56,7 +56,7 @@ struct BlocklistSubscribeSheet: View {
         return HStack(alignment: .center, spacing: Theme.Spacing.m) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(offer.name).fontWeight(.medium)
-                Text(offer.summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(NSLocalizedString(offer.summary, comment: "Blocklist description")).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text(offer.url.host() ?? offer.url.absoluteString).font(.caption).foregroundStyle(.tertiary)
             }
             Spacer(minLength: Theme.Spacing.s)
@@ -97,7 +97,7 @@ struct BlocklistSubscribeSheet: View {
                 done()
                 onSubscribed(list.id)
             } catch {
-                failure = ModelError(title: "Couldn’t subscribe to “\(name ?? url.host() ?? url.absoluteString)”", message: error.localizedDescription)
+                failure = ModelError(title: String(localized: "Couldn’t subscribe to “\(name ?? url.host() ?? url.absoluteString)”"), message: error.localizedDescription)
             }
         }
     }

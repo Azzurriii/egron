@@ -131,37 +131,42 @@ public enum RuleAnalyzer {
     }
 
     /// "More specific than ‘Allow Slack → any server’, so it decides first." etc.
-    public static func explanation(for rule: Rule, in rules: [Rule], groups: [RuleGroup], appGroups: [AppGroup] = [], appInstalled: (AppRef) -> Bool = defaultAppInstalled) -> String {
+    public static func explanation(for rule: Rule, in rules: [Rule], groups: [RuleGroup], appGroups: [AppGroup] = [], title: ((Rule) -> String)? = nil,
+                                   appInstalled: (AppRef) -> Bool = defaultAppInstalled) -> String {
+        let ruleTitle = title ?? { $0.title(appGroups: appGroups) }
         var parts: [String] = []
-        if !rule.isEnabled { return "This rule is turned off, so connections fall through to the next rule or your mode." }
+        if !rule.isEnabled { return String(localized: "This rule is turned off, so connections fall through to the next rule or your mode.") }
         let group = groups.first { $0.id == rule.groupID }
-        if let group, !group.isEnabled { return "This rule’s group “\(group.name)” is turned off, so the rule does not apply." }
+        if let group, !group.isEnabled { return String(localized: "This rule’s group “\(group.name)” is turned off, so the rule does not apply.") }
         if case .app(let ref) = rule.condition.app, !appInstalled(ref) {
-            return "The app with this code signature is no longer installed, so this rule can’t match anything."
+            return String(localized: "The app with this code signature is no longer installed, so this rule can’t match anything.")
         }
         let others = rules.filter { $0.id != rule.id && $0.isEnabled && !$0.lifetime.isExpired(at: Date()) }
         if rule.isPriority {
             let overridden = others.filter { !$0.isPriority && $0.action != rule.action && overlaps($0, rule) }.count
-            parts.append(overridden == 0
-                ? "Priority rule: it decides before every rule that is not a priority rule, and before blocklists."
-                : "Priority rule: it decides before every rule that is not a priority rule, and before blocklists. It overrides \(overridden) \(overridden == 1 ? "rule" : "rules") with a different action.")
+            parts.append(String(localized: "Priority rule: it decides before every rule that is not a priority rule, and before blocklists."))
+            if overridden == 1 {
+                parts.append(String(localized: "It overrides 1 rule with a different action."))
+            } else if overridden > 1 {
+                parts.append(String(localized: "It overrides \(overridden) rules with a different action."))
+            }
         } else if let priority = others.first(where: { $0.isPriority && $0.action != rule.action && overlaps($0, rule) }) {
-            parts.append("The priority rule “\(priority.title(appGroups: appGroups))” decides first where both match.")
+            parts.append(String(localized: "The priority rule “\(ruleTitle(priority))” decides first where both match."))
         }
         if let broader = others.first(where: { covers($0, rule) && $0.condition.specificity < rule.condition.specificity }) {
-            parts.append("More specific than “\(broader.title(appGroups: appGroups))”, so it decides first.")
+            parts.append(String(localized: "More specific than “\(ruleTitle(broader))”, so it decides first."))
         }
         if let redundant = others.first(where: { covers($0, rule) }) {
-            parts.append("Every connection this rule matches is already decided the same way by “\(redundant.title(appGroups: appGroups))”.")
+            parts.append(String(localized: "Every connection this rule matches is already decided the same way by “\(ruleTitle(redundant))”."))
         }
         let spec = rule.condition.specificity
         if let conflict = others.first(where: { $0.isPriority == rule.isPriority && $0.action != rule.action && $0.condition.specificity == spec && overlaps($0, rule) }) {
             parts.append(rule.action == .deny
-                ? "Conflicts with “\(conflict.title(appGroups: appGroups))”. This rule wins because deny wins a tie."
-                : "Conflicts with “\(conflict.title(appGroups: appGroups))”, which wins because deny wins a tie.")
+                ? String(localized: "Conflicts with “\(ruleTitle(conflict))”. This rule wins because deny wins a tie.")
+                : String(localized: "Conflicts with “\(ruleTitle(conflict))”, which wins because deny wins a tie."))
         }
-        if parts.isEmpty { parts.append(spec.serverRank == 0 && spec.portRank == 0 ? "Applies when no more specific rule matches." : "No other rule decides the same connections.") }
-        if rule.schedule != nil { parts.append("Outside its scheduled times, connections fall through to the next rule or your mode.") }
+        if parts.isEmpty { parts.append(spec.serverRank == 0 && spec.portRank == 0 ? String(localized: "Applies when no more specific rule matches.") : String(localized: "No other rule decides the same connections.")) }
+        if rule.schedule != nil { parts.append(String(localized: "Outside its scheduled times, connections fall through to the next rule or your mode.")) }
         return parts.joined(separator: " ")
     }
 

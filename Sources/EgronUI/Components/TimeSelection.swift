@@ -49,12 +49,12 @@ enum TimeSelection {
         let lower = range.lowerBound, upper = range.upperBound
         let time = Date.FormatStyle.dateTime.hour().minute()
         let day = Date.FormatStyle.dateTime.day().month(.abbreviated)
-        if calendar.isDate(lower, inSameDayAs: upper) { return "\(lower.formatted(time)) to \(upper.formatted(time))" }
+        if calendar.isDate(lower, inSameDayAs: upper) { return String(localized: "\(lower.formatted(time)) to \(upper.formatted(time))") }
         if upper.timeIntervalSince(lower) < 2 * 86_400 {
-            return "\(lower.formatted(day.hour().minute())) to \(upper.formatted(day.hour().minute()))"
+            return String(localized: "\(lower.formatted(day.hour().minute())) to \(upper.formatted(day.hour().minute()))")
         }
         // Whole days end at the next midnight: name the last day the span covers.
-        return "\(lower.formatted(day)) to \(upper.addingTimeInterval(-1).formatted(day))"
+        return String(localized: "\(lower.formatted(day)) to \(upper.addingTimeInterval(-1).formatted(day))")
     }
 }
 
@@ -69,7 +69,7 @@ struct TimeSelectionButton: View {
                 Label(text, systemImage: "xmark.circle.fill").labelStyle(.titleAndIcon)
             }
             .help("Clear Time Selection")
-            .accessibilityLabel("Clear time selection, \(text)")
+            .accessibilityLabel(String(localized: "Clear time selection, \(text)"))
         }
     }
 }

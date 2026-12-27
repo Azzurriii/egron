@@ -16,7 +16,7 @@ struct MonitorTrafficStrip: View {
                     RateLegend(title: "Out", rate: model.liveOutRate, color: Theme.outgoing)
                     Spacer()
                     Picker("Time range", selection: $model.monitorRange) {
-                        ForEach(TrafficRange.monitorRanges) { Text($0.label).tag($0) }
+                        ForEach(TrafficRange.monitorRanges) { Text(LocalizedStringKey($0.label)).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -40,10 +40,10 @@ private struct RateLegend: View {
     var body: some View {
         HStack(spacing: Theme.Spacing.xs + 2) {
             RoundedRectangle(cornerRadius: 2, style: .continuous).fill(color).frame(width: 8, height: 8)
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(LocalizedStringKey(title)).font(.caption).foregroundStyle(.secondary)
             Text(Formatting.rate(rate)).font(.callout.weight(.semibold)).tabularNumbers()
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title == "In" ? "Incoming" : "Outgoing") \(Formatting.rate(rate))")
+        .accessibilityLabel("\(title == "In" ? String(localized: "Incoming") : String(localized: "Outgoing")) \(Formatting.rate(rate))")
     }
 }

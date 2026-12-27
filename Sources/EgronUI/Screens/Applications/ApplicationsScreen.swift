@@ -30,7 +30,7 @@ struct ApplicationsScreen: View {
                             ContentUnavailableView {
                                 Label("No Matching Applications", systemImage: "magnifyingglass")
                             } description: {
-                                Text(model.searchText.isEmpty ? "No application matches the “\(filter.title)” filter." : "Nothing matches “\(model.searchText)”.")
+                                Text(model.searchText.isEmpty ? String(localized: "No application matches the “\(NSLocalizedString(filter.title, comment: "Display label"))” filter.") : String(localized: "Nothing matches “\(model.searchText)”."))
                             } actions: {
                                 if filter != .all { Button("Show All Applications") { filter = .all } }
                             }
@@ -111,7 +111,7 @@ struct ApplicationsScreen: View {
             .alignment(.numeric)
 
             TableColumn("Last Activity", value: \.lastActivity) { row in
-                Text(row.hasActivity ? Formatting.relativeTime(from: row.lastActivity) : "Never").tabularNumbers().foregroundStyle(.secondary)
+                Text(row.hasActivity ? Formatting.relativeTime(from: row.lastActivity) : String(localized: "Never")).tabularNumbers().foregroundStyle(.secondary)
             }
             .width(min: 92, ideal: 100)
             .alignment(.numeric)
@@ -143,8 +143,8 @@ struct ApplicationsScreen: View {
     }
 
     private func subtitle(total: Int, shown: Int) -> String {
-        let noun = total == 1 ? "application" : "applications"
-        return shown == total ? "\(total) \(noun)" : "\(shown) of \(total) \(noun)"
+        let count = DisplayCount.applications(total)
+        return shown == total ? count : String(localized: "\(shown) of \(count)")
     }
 
     private var decisionPresented: Binding<Bool> {
@@ -164,21 +164,21 @@ struct AppDecisionRequest: Identifiable, Hashable {
 
 enum DecisionText {
     static func title(_ r: AppDecisionRequest) -> String {
-        r.action == .deny ? "Deny all connections from \(r.app.name)?" : "Allow all connections from \(r.app.name)?"
+        r.action == .deny ? String(localized: "Deny all connections from \(r.app.name)?") : String(localized: "Allow all connections from \(r.app.name)?")
     }
-    static func button(_ r: AppDecisionRequest) -> String { r.action == .deny ? "Deny \(r.app.name)" : "Allow \(r.app.name)" }
+    static func button(_ r: AppDecisionRequest) -> String { r.action == .deny ? String(localized: "Deny \(r.app.name)") : String(localized: "Allow \(r.app.name)") }
 
     @MainActor static func message(_ r: AppDecisionRequest, model: AppModel) -> String {
         let cond = model.appWideCondition(for: r.app, action: r.action)
         let preview = Rule(action: r.action, condition: cond, groupID: model.defaultGroup?.id ?? UUID())
         let existing = model.appWideRule(for: r.app, action: r.action)
         let what = r.action == .deny
-            ? "outgoing and incoming connections"
-            : "outgoing connections (incoming connections still follow your profile)"
+            ? String(localized: "outgoing and incoming connections")
+            : String(localized: "outgoing connections (incoming connections still follow your profile)")
         var text = existing == nil
-            ? "This adds the rule “\(preview.title())” for \(what). "
-            : "This updates your existing rule for \(r.app.name) to “\(preview.title())” and turns it on. "
-        text += "Rules that name a specific server or port still take precedence over it."
+            ? String(localized: "This adds the rule “\(model.ruleSentence(preview))” for \(what). ")
+            : String(localized: "This updates your existing rule for \(r.app.name) to “\(model.ruleSentence(preview))” and turns it on. ")
+        text += String(localized: "Rules that name a specific server or port still take precedence over it.")
         return text
     }
 }

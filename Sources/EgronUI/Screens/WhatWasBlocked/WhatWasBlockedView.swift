@@ -62,7 +62,7 @@ public struct WhatWasBlockedView: View {
         HStack(alignment: .center, spacing: Theme.Spacing.m) {
             VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
                 Text("What Was Blocked").font(.title2.weight(.semibold))
-                Text(blocked.isEmpty ? "The last hour" : "\(blocked.count) \(blocked.count == 1 ? "connection" : "connections") in the last hour")
+                Text(blocked.isEmpty ? String(localized: "The last hour") : (blocked.count == 1 ? String(localized: "1 connection in the last hour") : String(localized: "\(blocked.count) connections in the last hour")))
                     .font(.callout).foregroundStyle(.secondary).tabularNumbers()
             }
             Spacer(minLength: Theme.Spacing.m)
@@ -87,7 +87,7 @@ public struct WhatWasBlockedView: View {
         if waiting > 0 || alertsOff {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 if waiting > 0 {
-                    Label("\(waiting) \(waiting == 1 ? "connection is" : "connections are") waiting for your decision.", systemImage: "bell")
+                    Label(waiting == 1 ? String(localized: "1 connection is waiting for your decision.") : String(localized: "\(waiting) connections are waiting for your decision."), systemImage: "bell")
                 }
                 if alertsOff {
                     Label("Alerts are turned off, so connections without a rule are allowed.", systemImage: "bell.slash")
@@ -148,17 +148,18 @@ public struct WhatWasBlockedView: View {
 }
 
 private struct BlockedRow: View {
+    @Environment(AppModel.self) private var model
     let connection: Connection
     let now: Date
     let allow: () -> Void
 
     private var ago: String {
         let s = Formatting.relativeTime(from: connection.lastSeen, to: now, nowLabel: "just now")
-        return s == "just now" ? s : "\(s) ago"
+        return s == "just now" ? String(localized: "just now") : String(localized: "\(s) ago")
     }
 
     private var portText: String {
-        connection.endpoint.port == 0 ? connection.endpoint.transport.title : "Port \(connection.endpoint.port), \(connection.endpoint.transport.title)"
+        connection.endpoint.port == 0 ? connection.endpoint.transport.title : String(localized: "Port \(String(connection.endpoint.port)), \(connection.endpoint.transport.title)")
     }
 
     var body: some View {
@@ -168,13 +169,13 @@ private struct BlockedRow: View {
                     .font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
                 Text("\(portText), \(ago)")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                Text(connection.verdict.reason)
+                Text(model.matchedRule(for: connection).title)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: Theme.Spacing.s)
             Button("Allow", action: allow)
                 .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
-                .accessibilityLabel("Allow \(connection.app.name) to connect to \(connection.endpoint.displayHost)")
+                .accessibilityLabel(String(localized: "Allow \(connection.app.name) to connect to \(connection.endpoint.displayHost)"))
         }
         .padding(.vertical, Theme.Spacing.xxs)
         .accessibilityElement(children: .contain)
@@ -227,12 +228,12 @@ struct PauseTimeLeft: View {
     }
 
     static func text(remaining: TimeInterval) -> String {
-        guard remaining > 0 else { return "Resuming" }
-        guard remaining > 60 else { return "\(Int(remaining.rounded(.up))) s left" }
+        guard remaining > 0 else { return String(localized: "Resuming") }
+        guard remaining > 60 else { return String(localized: "\(Int(remaining.rounded(.up))) s left") }
         let minutes = Int((remaining / 60).rounded(.up))
-        guard minutes >= 60 else { return "\(minutes) min left" }
+        guard minutes >= 60 else { return String(localized: "\(minutes) min left") }
         let hours = minutes / 60, rest = minutes % 60
-        return rest == 0 ? "\(hours) h left" : "\(hours) h \(rest) min left"
+        return rest == 0 ? String(localized: "\(hours) h left") : String(localized: "\(hours) h \(rest) min left")
     }
 }
 

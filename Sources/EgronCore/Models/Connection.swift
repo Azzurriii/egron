@@ -44,12 +44,12 @@ public struct Connection: Sendable, Codable, Hashable, Identifiable {
     public func stateDescription(now: Date = Date()) -> String {
         switch state {
         case .established:
-            guard let since = establishedAt else { return "Established" }
+            guard let since = establishedAt else { return String(localized: "Established") }
             let age = Formatting.relativeTime(from: since, to: now, nowLabel: "")
-            return age.isEmpty ? "Established just now" : "Established for \(age)"
-        case .closed: return "Closed"
-        case .blocked: return "Blocked before connect"
-        case .datagram: return "Datagram"
+            return age.isEmpty ? String(localized: "Established just now") : String(localized: "Established for \(age)")
+        case .closed: return String(localized: "Closed")
+        case .blocked: return String(localized: "Blocked before connect")
+        case .datagram: return String(localized: "Datagram")
         }
     }
 }

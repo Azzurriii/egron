@@ -59,7 +59,7 @@ struct ProfileDetailView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Icon, \(ProfileAppearance.option(for: p.symbolName)?.title ?? p.symbolName)")
+                .accessibilityLabel(String(localized: "Icon, \(ProfileAppearance.option(for: p.symbolName)?.title ?? p.symbolName)"))
                 .popover(isPresented: $showsIconPicker, arrowEdge: .bottom) { iconPicker(p) }
             }
             LabeledContent("Status") {
@@ -124,7 +124,7 @@ struct ProfileDetailView: View {
     // MARK: - Automatic switching
 
     private var currentNetworkText: String {
-        if let ssid = model.network.ssid { return model.network.isEthernet ? "Ethernet and Wi-Fi “\(ssid)”" : "Wi-Fi “\(ssid)”" }
+        if let ssid = model.network.ssid { return model.network.isEthernet ? String(localized: "Ethernet and Wi-Fi “\(ssid)”") : String(localized: "Wi-Fi “\(ssid)”") }
         return model.network.isEthernet ? "Ethernet" : "No network detected"
     }
 
@@ -148,8 +148,8 @@ struct ProfileDetailView: View {
                             Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Remove network \(name)")
-                        .help("Remove “\(name)”")
+                        .accessibilityLabel(String(localized: "Remove network \(name)"))
+                        .help(String(localized: "Remove “\(name)”"))
                     }
                 }
                 Toggle(isOn: Binding(get: { p.activatesOnEthernet }, set: { v in edit { $0.activatesOnEthernet = v } })) {
@@ -175,7 +175,7 @@ struct ProfileDetailView: View {
                     }
                 }
                 .disabled(ssid == nil || (ssid.map { p.wifiNetworks.contains($0) } ?? false))
-                .help(ssid.map { "Add “\($0)” to this profile" } ?? "Not connected to a Wi-Fi network")
+                .help(ssid.map { String(localized: "Add “\($0)” to this profile") } ?? "Not connected to a Wi-Fi network")
             }
             .disabled(!isOn)
         } header: {
@@ -224,8 +224,8 @@ struct ProfileDetailView: View {
                         Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Remove exception \(domain)")
-                    .help("Remove “\(domain)”")
+                    .accessibilityLabel(String(localized: "Remove exception \(domain)"))
+                    .help(String(localized: "Remove “\(domain)”"))
                 }
             }
             HStack {
@@ -262,7 +262,7 @@ struct ProfileDetailView: View {
             if p.isFallback {
                 Text("Egron uses this profile on networks that no profile lists. There is always exactly one fallback: turn this on for another profile to move it.")
             } else if let other = model.profiles.first(where: \.isFallback) {
-                Text("Egron currently uses “\(other.name)” on unknown networks. Turning this on makes this profile the fallback instead.")
+                Text(String(localized: "Egron currently uses “\(other.name)” on unknown networks. Turning this on makes this profile the fallback instead."))
             }
         }
     }
@@ -271,7 +271,7 @@ struct ProfileDetailView: View {
 
     private func groupDetail(_ g: RuleGroup) -> String {
         let n = model.rules(in: g).count
-        var parts = ["\(Formatting.count(n)) \(n == 1 ? "rule" : "rules")"]
+        var parts = [n == 1 ? String(localized: "1 rule") : String(localized: "\(Formatting.count(n)) rules")]
         if !g.isEnabled { parts.append("turned off in Rules") }
         return parts.joined(separator: ", ")
     }
@@ -302,7 +302,7 @@ struct ProfileDetailView: View {
     // MARK: - Blocklists
 
     private func listDetail(_ l: Blocklist) -> String {
-        var parts = ["\(Formatting.count(l.entryCount)) entries", l.sourceDescription]
+        var parts = [String(localized: "\(Formatting.count(l.entryCount)) entries"), l.sourceDescription]
         if !l.isEnabled { parts.append("turned off in Blocklists") }
         return parts.joined(separator: ", ")
     }
@@ -352,7 +352,7 @@ struct ProfileDetailView: View {
                     let list = try await model.importBlocklist(url: url)
                     model.setBlocklist(list.id, enabled: true, in: profileID)
                 } catch {
-                    model.lastError = ModelError(title: "Couldn’t Import “\(url.lastPathComponent)”", message: error.localizedDescription)
+                    model.lastError = ModelError(title: String(localized: "Couldn’t Import “\(url.lastPathComponent)”"), message: error.localizedDescription)
                 }
             }
         }

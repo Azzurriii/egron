@@ -10,7 +10,7 @@ struct LocationsSettings: View {
                 Toggle("Show approximate locations", isOn: model.setting(\.showLocations))
                 LabeledContent {
                     Picker("Your location on the map", selection: model.setting(\.homeLocationSource)) {
-                        ForEach(HomeLocationSource.allCases, id: \.self) { Text($0.title).tag($0) }
+                        ForEach(HomeLocationSource.allCases, id: \.self) { Text(LocalizedStringKey($0.title)).tag($0) }
                     }
                     .labelsHidden()
                     .fixedSize()
@@ -34,15 +34,15 @@ struct LocationsSettings: View {
             }
             Section {
                 LabeledContent("Location database") {
-                    Text(model.geoDatabaseDescription ?? "None loaded").foregroundStyle(.secondary)
+                    Text(model.geoDatabaseDescription ?? String(localized: "None loaded")).foregroundStyle(.secondary)
                 }
                 LabeledContent {
-                    Text(model.networkDatabaseDate.map { "\($0.formatted(.dateTime.month(.wide).year())) release" } ?? "None loaded")
+                    Text(model.networkDatabaseDate.map { String(localized: "\($0.formatted(.dateTime.month(.wide).year())) release") } ?? String(localized: "None loaded"))
                         .foregroundStyle(.secondary)
                 } label: {
                     Text("Network database")
                     if let reason = model.networkDatabaseUpdateError, model.settings.updateCityDatabaseMonthly {
-                        Text("Monthly update failed: \(reason)")
+                        Text(String(localized: "Monthly update failed: \(reason)"))
                     }
                 }
                 if model.canDownloadCityDatabase {
@@ -79,14 +79,14 @@ struct LocationsSettings: View {
     private var homeLocationStatus: String? {
         switch model.settings.homeLocationSource {
         case .region:
-            return model.regionHomeLocationName ?? "No country set in Language & Region"
+            return model.regionHomeLocationName ?? String(localized: "No country set in Language & Region")
         case .pinned:
-            return model.settings.pinnedHomeLocation.map(Self.coordinates) ?? "Right-click the map to set your location"
+            return model.settings.pinnedHomeLocation.map(Self.coordinates) ?? String(localized: "Right-click the map to set your location")
         case .locationServices:
             switch model.homeLocationState {
-            case .located?: return "Located"
-            case .locating?, nil: return "Locating…"
-            case .notDetermined?: return "Waiting for permission"
+            case .located?: return String(localized: "Located")
+            case .locating?, nil: return String(localized: "Locating…")
+            case .notDetermined?: return String(localized: "Waiting for permission")
             case .denied?, .failed?: return nil
             }
         }
@@ -101,10 +101,10 @@ struct LocationsSettings: View {
 
     private var cityDatabaseStatus: String {
         if case .failed(let reason) = model.cityDatabaseActivity { return reason }
-        if let reason = model.cityDatabaseUpdateError, model.settings.updateCityDatabaseMonthly { return "Monthly update failed: \(reason)" }
+        if let reason = model.cityDatabaseUpdateError, model.settings.updateCityDatabaseMonthly { return String(localized: "Monthly update failed: \(reason)") }
         guard let db = model.geoDatabase, db.isDownloaded else {
-            return model.geoDatabase?.isCityLevel == true ? "Using your own city database" : "Not downloaded, locations are by country"
+            return model.geoDatabase?.isCityLevel == true ? String(localized: "Using your own city database") : String(localized: "Not downloaded, locations are by country")
         }
-        return "Downloaded, \(db.buildDate.formatted(.dateTime.month(.wide).year())) release"
+        return String(localized: "Downloaded, \(db.buildDate.formatted(.dateTime.month(.wide).year())) release")
     }
 }

@@ -91,7 +91,7 @@ private struct AlertCard: View {
 
     private var location: String? {
         guard model.settings.showLocations, let geo = alert.endpoint.geo else { return nil }
-        return geo.longName
+        return geo.localizedLongName
     }
 
     /// The known tracker the server belongs to.
@@ -183,7 +183,7 @@ private struct AlertCard: View {
                     .lineLimit(2, reservesSpace: true)
                     .truncationMode(.middle)
                 Text(alert.detailLine).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                Text(alert.attemptCount > 1 ? "Tried \(alert.attemptCount) times" : " ")
+                Text(alert.attemptCount > 1 ? String(localized: "Tried \(alert.attemptCount) times") : " ")
                     .font(.caption).foregroundStyle(.secondary).tabularNumbers()
                     .accessibilityHidden(alert.attemptCount <= 1)
             }
@@ -226,7 +226,7 @@ private struct AlertCard: View {
                 DetailRow("Address") { Text(alert.endpoint.ip).textSelection(.enabled).tabularNumbers().lineLimit(1) }
                 Divider()
                 DetailRow("Network") {
-                    Text(alert.endpoint.networkLabel).lineLimit(1).truncationMode(.middle)
+                    Text(alert.endpoint.localizedNetworkLabel).lineLimit(1).truncationMode(.middle)
                         .foregroundStyle(alert.endpoint.network == nil ? .secondary : .primary)
                 }
                 if model.settings.showLocations {
@@ -237,7 +237,7 @@ private struct AlertCard: View {
                     }
                 }
                 Divider()
-                DetailRow("Interface") { Text(alert.interface.displayName).lineLimit(1) }
+                DetailRow("Interface") { Text(alert.interface.localizedName).lineLimit(1) }
                 Divider()
                 DetailRow("Signed by") { signingLabel.lineLimit(1) }
                 if showDetails {
@@ -321,10 +321,12 @@ private struct AlertCard: View {
         let alerts = model.pendingAlerts
         var seen = Set<String>()
         let apps = alerts.map(\.app).filter { seen.insert($0.id).inserted }.map(\.name)
-        let named = apps.prefix(2).joined(separator: ", ") + (apps.count > 2 ? " and \(apps.count - 2) more" : "")
+        let named = apps.prefix(2).joined(separator: ", ") + (apps.count > 2 ? String(localized: " and \(apps.count - 2) more") : "")
         return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(action == .allow ? "Allow all \(alerts.count) alerts?" : "Deny all \(alerts.count) alerts?")
+                Text(action == .allow
+                    ? String(localized: "Allow all \(alerts.count) alerts?")
+                    : String(localized: "Deny all \(alerts.count) alerts?"))
                     .font(.callout.weight(.semibold))
                 Text("\(named), each with the choices above").font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }

@@ -59,7 +59,7 @@ extension RulesScreen {
             TableColumn("Server", value: \.serverText) { row in
                 HStack(spacing: Theme.Spacing.s) {
                     Text(row.serverText).lineLimit(1).truncationMode(.middle)
-                        .help(row.rule.displayName(appGroups: model.appGroups))
+                        .help(model.ruleTitle(row.rule))
                     if row.rule.isPriority { TagLabel("Priority", tone: .info) }
                     if let schedule = row.rule.schedule { ScheduleStatus(rule: row.rule, schedule: schedule, isInert: row.isInert) }
                     if let kind = row.suggestion { TagLabel(kind.tag, tone: kind.tone) }
@@ -170,7 +170,7 @@ extension RulesScreen {
             ContentUnavailableView {
                 Label("Blocklist", systemImage: "shield.lefthalf.filled")
             } actions: {
-                Button("View Blocklist (\(list.entryCount) entries)") {
+                Button(String(localized: "View Blocklist (\(list.entryCount) entries)")) {
                     model.selectedBlocklistID = list.id
                     model.navigate(to: .blocklists)
                 }

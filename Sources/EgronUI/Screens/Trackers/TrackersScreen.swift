@@ -34,7 +34,7 @@ struct TrackersScreen: View {
                 ContentUnavailableView {
                     Label("No Trackers Seen", systemImage: Route.trackers.symbolName)
                 } description: {
-                    Text("No app contacted a known tracker in the \(range.title.lowercased()).")
+                    Text(String(localized: "No app contacted a known tracker in the \(NSLocalizedString(range.title, comment: "Display label").lowercased())."))
                 } actions: {
                     if range != .all { Button("Show All History") { range = .all } }
                 }
@@ -86,9 +86,9 @@ struct TrackersScreen: View {
     }
 
     private func subtitle(_ report: TrackerReport) -> String {
-        guard !report.isEmpty else { return range.title }
+        guard !report.isEmpty else { return NSLocalizedString(range.title, comment: "Tracker report range") }
         let trackers = Set(report.apps.flatMap { $0.contacts.map(\.tracker.id) }).count
-        return "\(report.apps.count) \(report.apps.count == 1 ? "app" : "apps"), \(trackers) \(trackers == 1 ? "tracker" : "trackers") from \(report.companies.count) \(report.companies.count == 1 ? "company" : "companies"), \(range.title.lowercased())"
+        return "\(DisplayCount.apps(report.apps.count)), \(DisplayCount.trackers(trackers, companies: report.companies.count)), \(NSLocalizedString(range.title, comment: "Time range").lowercased())"
     }
 
     // MARK: - Search
@@ -256,10 +256,10 @@ struct TrackerBlockSwitch: View {
     }
 
     private func help(_ state: TrackerBlocking) -> String {
-        if state.blockable == 0 { return "\(app.name) contacted only trackers that apps need." }
-        if state.isOn { return "\(app.name) can’t reach its trackers. Turn off to remove the rules." }
-        if state.blocked > 0 { return "\(state.blocked) of \(state.blockable) tracker domains are blocked. Turn on to block the rest." }
-        return "Adds a rule that denies each tracker \(app.name) contacted."
+        if state.blockable == 0 { return String(localized: "\(app.name) contacted only trackers that apps need.") }
+        if state.isOn { return String(localized: "\(app.name) can’t reach its trackers. Turn off to remove the rules.") }
+        if state.blocked > 0 { return String(localized: "\(state.blocked) of \(state.blockable) tracker domains are blocked. Turn on to block the rest.") }
+        return String(localized: "Adds a rule that denies each tracker \(app.name) contacted.")
     }
 }
 

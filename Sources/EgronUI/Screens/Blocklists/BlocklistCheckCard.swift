@@ -61,7 +61,7 @@ struct BlocklistCheckCard: View {
         case .blocked(let listName, let entry):
             let list = model.blocklists.first { $0.isEnabled && $0.name == listName }
             line(symbol: "minus.circle.fill", color: Theme.denied,
-                 text: "Blocked by “\(listName)”. It matches \(entry).", tint: Theme.denied) {
+                 text: String(localized: "Blocked by “\(listName)”. It matches \(entry)."), tint: Theme.denied) {
                 if let list {
                     Button("Show List") { onShowList(list.id) }
                     Button("Allow Exception…") {
@@ -74,7 +74,7 @@ struct BlocklistCheckCard: View {
             }
         case .onDisabledList(let listName):
             line(symbol: "checkmark.circle.fill", color: Theme.allowed,
-                 text: "Not blocked. It is on “\(listName)”, but that list is turned off.", tint: Theme.allowed) {
+                 text: String(localized: "Not blocked. It is on “\(listName)”, but that list is turned off."), tint: Theme.allowed) {
                 if let list = model.blocklists.first(where: { !$0.isEnabled && $0.name == listName }) {
                     Button("Show List") { onShowList(list.id) }
                 }

@@ -162,17 +162,18 @@ struct AppleMapView: View {
     }
 
     private func tooltip(for cluster: MapCluster) -> String {
-        var counts = "\(Formatting.count(cluster.connections - cluster.denied)) allowed"
-        if cluster.denied > 0 { counts += ", \(Formatting.count(cluster.denied)) denied" }
+        var counts = String(localized: "\(Formatting.count(cluster.connections - cluster.denied)) allowed")
+        if cluster.denied > 0 { counts += String(localized: ", \(Formatting.count(cluster.denied)) denied") }
         if cluster.isGroup {
             let names = cluster.members.prefix(3).compactMap { aggregate.pin(id: $0.id)?.placeName }
             let more = cluster.members.count - names.count
-            return "\(cluster.members.count) places: \(names.joined(separator: ", "))\(more > 0 ? " and \(more) more" : "")\n\(counts)\nClick to zoom in"
+            let places = names.joined(separator: ", ") + (more > 0 ? String(localized: " and \(more) more") : "")
+            return String(localized: "\(cluster.members.count) places: \(places)\n\(counts)\nClick to zoom in")
         }
         guard let pin = aggregate.pin(id: cluster.leader.id) else { return counts }
         var lines = [pin.hasCity ? "\(pin.placeName), \(pin.country)" : pin.country, counts]
-        if let apps = aggregate.pinApps[pin.id] { lines.append("\(apps) \(apps == 1 ? "application" : "applications")") }
-        lines.append("Data \(Formatting.bytes(aggregate.pinBytes[pin.id] ?? 0))")
+        if let apps = aggregate.pinApps[pin.id] { lines.append(DisplayCount.applications(apps)) }
+        lines.append(String(localized: "Data \(Formatting.bytes(aggregate.pinBytes[pin.id] ?? 0))"))
         return lines.joined(separator: "\n")
     }
 

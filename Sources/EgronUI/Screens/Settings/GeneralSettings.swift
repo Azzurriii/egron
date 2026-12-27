@@ -12,7 +12,7 @@ struct GeneralSettings: View {
                 } label: {
                     HStack(spacing: Theme.Spacing.s) {
                         LiveDot(isLive: model.status.isLive, color: model.status.isFiltering ? Theme.allowed : Theme.attention)
-                        Text(NSLocalizedString(model.status.text, comment: "Filter status"))
+                        Text(model.statusText)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -72,7 +72,7 @@ struct GeneralSettings: View {
                 Button("Check Now") { updater.checkForUpdates() }.disabled(!updater.canCheckForUpdates)
             } label: {
                 Text("Software update")
-                Text(updater.lastUpdateCheckDate.map { "Last checked \($0.formatted(.relative(presentation: .named)))" } ?? "Never checked")
+                Text(updater.lastUpdateCheckDate.map { String(localized: "Last checked \($0.formatted(.relative(presentation: .named)))") } ?? "Never checked")
             }
         } header: {
             Text("Updates")
@@ -103,9 +103,9 @@ struct GeneralSettings: View {
         let version = info?["CFBundleShortVersionString"] as? String
         let build = info?["CFBundleVersion"] as? String
         switch (version, build) {
-        case let (v?, b?) where v != b: return "Version \(v) (\(b))"
-        case let (v?, _): return "Version \(v)"
-        case let (_, b?): return "Build \(b)"
+        case let (v?, b?) where v != b: return String(localized: "Version \(v) (\(b))")
+        case let (v?, _): return String(localized: "Version \(v)")
+        case let (_, b?): return String(localized: "Build \(b)")
         default: return "Development build"
         }
     }

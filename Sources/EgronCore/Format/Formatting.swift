@@ -27,15 +27,15 @@ public enum Formatting {
         return (parts[0], parts.count > 1 ? parts[1] : "")
     }
 
-    /// "now", "2 min", "3 h", "94 d". `nil` renders as "Never".
+    /// "now", "2 min", "3 h", "94 d". `nil` renders as String(localized: "Never").
     public static func relativeTime(from date: Date?, to now: Date = Date(), nowLabel: String = "now") -> String {
-        guard let date else { return "Never" }
+        guard let date else { return String(localized: "Never") }
         let s = max(0, now.timeIntervalSince(date))
         switch s {
-        case ..<60: return nowLabel
-        case ..<3600: return "\(Int(s / 60)) min"
-        case ..<86_400: return "\(Int(s / 3600)) h"
-        default: return "\(Int(s / 86_400)) d"
+        case ..<60: return nowLabel == "now" ? String(localized: "now") : nowLabel
+        case ..<3600: return String(localized: "\(Int(s / 60)) min")
+        case ..<86_400: return String(localized: "\(Int(s / 3600)) h")
+        default: return String(localized: "\(Int(s / 86_400)) d")
         }
     }
 

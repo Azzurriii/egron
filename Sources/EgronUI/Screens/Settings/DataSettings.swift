@@ -28,7 +28,7 @@ struct DataSettings: View {
                 Toggle("Look up host names for addresses", isOn: model.setting(\.resolveHostNames))
             }
             Section {
-                LabeledContent("\(model.rules.count) \(model.rules.count == 1 ? "rule" : "rules") in \(model.groups.count) \(model.groups.count == 1 ? "group" : "groups")") {
+                LabeledContent(String(localized: "\(DisplayCount.rules(model.rules.count)) in \(DisplayCount.groups(model.groups.count))")) {
                     HStack {
                         ProBadge()
                         Button("Export…") { if allowed(.rulesTransfer) { exportRules() } }
@@ -75,7 +75,7 @@ struct DataSettings: View {
         switch days {
         case 365: "1 year"
         case 180: "6 months"
-        default: "\(days) \(days == 1 ? "day" : "days")"
+        default: days == 1 ? String(localized: "1 day") : String(localized: "\(days) days")
         }
     }
 
@@ -123,13 +123,13 @@ struct DataSettings: View {
         pendingImport = nil
         do {
             let s = try model.importRules(from: data, mode: mode)
-            var text = "Added \(s.addedRules) \(s.addedRules == 1 ? "rule" : "rules")"
-            if s.addedGroups > 0 { text += " and \(s.addedGroups) \(s.addedGroups == 1 ? "group" : "groups")" }
+            var text = String(localized: "Added \(DisplayCount.rules(s.addedRules))")
+            if s.addedGroups > 0 { text += String(localized: " and \(DisplayCount.groups(s.addedGroups))") }
             text += "."
-            if s.skippedRules > 0 { text += " Skipped \(s.skippedRules) that you already have." }
+            if s.skippedRules > 0 { text += String(localized: " Skipped \(s.skippedRules) that you already have.") }
             notice = SettingsNotice(title: "Import finished", message: text)
         } catch {
-            notice = SettingsNotice(title: "Couldn’t import the rules", message: "Nothing was changed. \(error.localizedDescription)")
+            notice = SettingsNotice(title: "Couldn’t import the rules", message: String(localized: "Nothing was changed. \(error.localizedDescription)"))
         }
     }
 }

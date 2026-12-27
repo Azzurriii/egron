@@ -22,6 +22,29 @@ import EgronCore
         }
     }
 
+    @Test func summaryPreservesDirectionScopeAndPort() throws {
+        let zh = try language("zh-Hans")
+        let en = try language("en")
+        let app = AppIdentity(name: "Browser 100%", path: "/Applications/Browser.app", signing: .apple)
+        let endpoint = Endpoint(host: "www.example.com", ip: "203.0.113.2", port: 8443, transport: .tcp)
+        var alert = PendingAlert(app: app, endpoint: endpoint)
+        var choice = AlertDecision(action: .allow, remember: .thirtyMinutes)
+        #expect(choice.summary(for: alert, bundle: zh) == "此选择适用于 Browser 100% → example.com 内的任意服务器，端口 8443，持续 30 分钟。")
+        #expect(choice.summary(for: alert, bundle: en).hasSuffix("on port 8443, for 30 minutes."))
+        alert.direction = .incoming
+        choice.serverScope = .host
+        choice.portScope = .any
+        choice.remember = .once
+        #expect(choice.summary(for: alert, bundle: zh) == "此选择适用于 www.example.com → Browser 100%，任意端口，仅限本次连接。")
+        choice.serverScope = .any
+        for lifetime in AlertDecision.Remember.allCases {
+            choice.remember = lifetime
+            let summary = choice.summary(for: alert, bundle: zh)
+            #expect(summary.hasPrefix("此选择适用于 任意服务器 → Browser 100%，任意端口，"))
+            #expect(!summary.contains("for ") && !summary.contains("until "))
+        }
+    }
+
     @Test func protectionToggleAndMonitorSearchHaveDifferentMeanings() throws {
         let zh = try language("zh-Hans")
         let en = try language("en")

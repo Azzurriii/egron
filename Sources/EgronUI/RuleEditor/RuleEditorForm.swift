@@ -126,7 +126,7 @@ struct RuleEditorForm: View {
 
     private var countryButtonLabel: some View {
         HStack(spacing: Theme.Spacing.xs) {
-            Text(draft.countries.isEmpty ? String(localized: "Choose…") : CountryCode.names(draft.countries).joined(separator: ", ")).lineLimit(2)
+            Text(draft.countries.isEmpty ? String(localized: "Choose…") : RuleText.countryNames(draft.countries).joined(separator: ", ")).lineLimit(2)
             Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary)
         }
     }
@@ -313,7 +313,7 @@ struct RuleEditorForm: View {
                     Text(LocalizedStringKey("For " + RuleLifetime.durationTitle(d))).tag(RuleDraft.LifetimeChoice.duration(d))
                 }
                 Divider()
-                Text("Until \(draft.appRef.map(\.name) ?? "the App") Quits").tag(RuleDraft.LifetimeChoice.untilQuit)
+                Text(String(localized: "Until \(draft.appRef.map(\.name) ?? String(localized: "the App")) Quits")).tag(RuleDraft.LifetimeChoice.untilQuit)
                     .disabled(draft.appKind != .app)
                 Text("Until Logout").tag(RuleDraft.LifetimeChoice.untilLogout)
                 Text("Until Restart").tag(RuleDraft.LifetimeChoice.untilRestart)
@@ -396,7 +396,7 @@ struct RuleEditorForm: View {
         HStack {
             Spacer()
             Button("Cancel", role: .cancel) { model.dismissRuleEditor() }.keyboardShortcut(.cancelAction)
-            Button(request.isNew ? "Create Rule" : "Save") { save(built) }
+            Button(request.isNew ? String(localized: "Create Rule") : String(localized: "Save")) { save(built) }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
                 .disabled(hasProblems)

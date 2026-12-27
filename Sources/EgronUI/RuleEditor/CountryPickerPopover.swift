@@ -13,13 +13,13 @@ struct CountryPickerPopover: View {
         let name: String
     }
 
-    private static let countries = CountryCode.all.map { Country(id: $0, name: CountryCode.name($0)) }
+    private static let countries = CountryCode.all.map { Country(id: $0, name: displayLocale.localizedString(forRegionCode: $0) ?? CountryCode.name($0)) }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
     private var shown: [Country] {
         let query = search.trimmingCharacters(in: .whitespaces)
         let found = query.isEmpty ? Self.countries : Self.countries.filter {
-            $0.name.localizedStandardContains(query) || $0.id.caseInsensitiveCompare(query) == .orderedSame
+            $0.name.localizedStandardContains(query) || CountryCode.name($0.id).localizedStandardContains(query) || $0.id.caseInsensitiveCompare(query) == .orderedSame
         }
         return found.filter { chosenFirst.contains($0.id) } + found.filter { !chosenFirst.contains($0.id) }
     }

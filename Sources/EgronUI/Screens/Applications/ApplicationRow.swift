@@ -28,7 +28,7 @@ enum ApplicationFilter: String, CaseIterable, Hashable, Identifiable {
         case .all: "All"
         case .withRules: "With Rules"
         case .denied: "Denied Activity"
-        case .unsigned: "Unsigned"
+        case .unsigned: String(localized: "Unsigned")
         }
     }
 
@@ -63,8 +63,8 @@ extension CodeSigning {
         switch kind {
         case .developerID: signerName ?? "Developer ID"
         case .appleSystem: "Apple"
-        case .adHoc: "Ad-hoc"
-        case .unsigned: "Unsigned"
+        case .adHoc: String(localized: "Ad-hoc")
+        case .unsigned: String(localized: "Unsigned")
         }
     }
     var rank: Int {

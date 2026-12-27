@@ -25,7 +25,7 @@ struct TrafficScreen: View {
     var body: some View {
         content
             .navigationTitle(Route.traffic.title)
-            .navigationSubtitle("\(range.title), \(appName ?? "all apps")")
+            .navigationSubtitle("\(NSLocalizedString(range.title, comment: "Traffic range")), \(appName ?? String(localized: "all apps"))")
             .toolbar { toolbar }
             .onChange(of: range) { model.timeSelection = nil }
             .confirmationDialog("Clear traffic history?", isPresented: $confirmClear, titleVisibility: .visible) {
@@ -45,7 +45,7 @@ struct TrafficScreen: View {
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                    TrafficStatTiles(totals: report.totals, scope: appName ?? "all apps")
+                    TrafficStatTiles(totals: report.totals, scope: appName ?? String(localized: "all apps"))
                     TrafficChartCard(data: TrafficChartData(range: range, samples: report.samples), title: "Data over Time",
                                      selection: model.timeSelection, onSelect: { model.selectTime($0) })
                     panels(report)
@@ -67,8 +67,8 @@ struct TrafficScreen: View {
     }
 
     private var emptyMessage: String {
-        var text = appName.map { "No traffic from \($0) in the \(range.title.lowercased())." }
-            ?? "There is no traffic history for the \(range.title.lowercased()). Traffic is recorded as apps use the network."
+        var text = appName.map { String(localized: "No traffic from \($0) in the \(NSLocalizedString(range.title, comment: "Display label").lowercased()).") }
+            ?? String(localized: "There is no traffic history for the \(NSLocalizedString(range.title, comment: "Display label").lowercased()). Traffic is recorded as apps use the network.")
         if case .unavailable = model.status { text += " \(model.statusText)." }
         return text
     }
@@ -165,11 +165,11 @@ private struct TrafficStatTiles: View {
     private var tiles: [Tile] {
         let allowed = max(0, totals.connections - totals.denied)
         return [
-            Tile(id: "in", label: "Downloaded", value: Formatting.bytes(totals.bytesIn), caption: "Received by \(scope)", color: Theme.incoming),
-            Tile(id: "out", label: "Uploaded", value: Formatting.bytes(totals.bytesOut), caption: "Sent by \(scope)", color: Theme.outgoing),
-            Tile(id: "conn", label: "Connections", value: Formatting.count(totals.connections), caption: "As recorded at the time", color: .secondary),
-            Tile(id: "allowed", label: "Allowed", value: Formatting.count(allowed), caption: "Allowed when they happened", color: Theme.allowed),
-            Tile(id: "denied", label: "Denied", value: Formatting.count(totals.denied), caption: "Denied when they happened", color: Theme.denied),
+            Tile(id: "in", label: "Downloaded", value: Formatting.bytes(totals.bytesIn), caption: String(localized: "Received by \(scope)"), color: Theme.incoming),
+            Tile(id: "out", label: "Uploaded", value: Formatting.bytes(totals.bytesOut), caption: String(localized: "Sent by \(scope)"), color: Theme.outgoing),
+            Tile(id: "conn", label: "Connections", value: Formatting.count(totals.connections), caption: String(localized: "As recorded at the time"), color: .secondary),
+            Tile(id: "allowed", label: "Allowed", value: Formatting.count(allowed), caption: String(localized: "Allowed when they happened"), color: Theme.allowed),
+            Tile(id: "denied", label: "Denied", value: Formatting.count(totals.denied), caption: String(localized: "Denied when they happened"), color: Theme.denied),
         ]
     }
 
@@ -187,14 +187,14 @@ private struct TrafficStatTiles: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     RoundedRectangle(cornerRadius: 2).fill(t.color).frame(width: 8, height: 8).accessibilityHidden(true)
-                    Text(t.label).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(LocalizedStringKey(t.label)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 }
                 Text(t.value).font(.egStat).lineLimit(1).minimumScaleFactor(0.7)
                 Text(t.caption).font(.caption).foregroundStyle(.secondary).lineLimit(1).tabularNumbers()
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(t.label)
+        .accessibilityLabel(LocalizedStringKey(t.label))
         .accessibilityValue("\(t.value), \(t.caption)")
     }
 }

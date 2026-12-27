@@ -59,8 +59,8 @@ extension RulesScreen {
 
     func deleteTitle(_ request: DeleteRequest?) -> String {
         guard let request else { return "Delete rules?" }
-        if request.ids.count == 1, let r = model.rule(id: request.ids[0]) { return "Delete “\(model.ruleTitle(r))”?" }
-        return "Delete \(request.ids.count) rules?"
+        if request.ids.count == 1, let r = model.rule(id: request.ids[0]) { return String(localized: "Delete “\(model.ruleTitle(r))”?") }
+        return String(localized: "Delete \(request.ids.count) rules?")
     }
 
     func deleteMessage(_ request: DeleteRequest) -> String { "This can’t be undone." }
@@ -107,8 +107,8 @@ extension RulesScreen {
     func chooseImport() {
         guard model.requirePro(.rulesTransfer) else { return }
         let panel = NSOpenPanel()
-        panel.title = "Import Rules"
-        panel.message = "Choose an Egron, Little Snitch or LuLu rules file."
+        panel.title = String(localized: "Import Rules")
+        panel.message = String(localized: "Choose an Egron, Little Snitch or LuLu rules file.")
         panel.allowedContentTypes = [.json, .littleSnitchRules]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
@@ -137,20 +137,20 @@ extension RulesScreen {
                 pendingImport = PendingImport(data: data, fileName: url.lastPathComponent, ruleCount: archive.rules.count, groupCount: archive.groups.count)
             }
         } catch {
-            model.lastError = ModelError(title: "Can’t import “\(url.lastPathComponent)”", message: error.localizedDescription)
+            model.lastError = ModelError(title: String(localized: "Can’t import “\(url.lastPathComponent)”"), message: error.localizedDescription)
         }
     }
 
     func runImport(_ item: PendingImport, mode: RulesImportMode) {
         do {
             let summary = try model.importRules(from: item.data, mode: mode)
-            var text = "\(summary.addedRules) \(summary.addedRules == 1 ? "rule" : "rules") added"
-            if summary.addedGroups > 0 { text += " in \(summary.addedGroups) new \(summary.addedGroups == 1 ? "group" : "groups")" }
-            if summary.skippedRules > 0 { text += ", \(summary.skippedRules) skipped because you already have \(summary.skippedRules == 1 ? "it" : "them")" }
+            var text = String(localized: "\(DisplayCount.rules(summary.addedRules)) added")
+            if summary.addedGroups > 0 { text += summary.addedGroups == 1 ? String(localized: " in 1 new group") : String(localized: " in \(summary.addedGroups) new groups") }
+            if summary.skippedRules > 0 { text += summary.skippedRules == 1 ? String(localized: ", 1 skipped because you already have it") : String(localized: ", \(summary.skippedRules) skipped because you already have them") }
             importResult = text + "."
             selection = []
         } catch {
-            model.lastError = ModelError(title: "Can’t import “\(item.fileName)”", message: error.localizedDescription)
+            model.lastError = ModelError(title: String(localized: "Can’t import “\(item.fileName)”"), message: error.localizedDescription)
         }
     }
 
@@ -168,13 +168,13 @@ extension RulesScreen {
         do { data = try model.exportRulesJSON() }
         catch { model.lastError = ModelError(title: "Can’t export rules", message: error.localizedDescription); return }
         let panel = NSSavePanel()
-        panel.title = "Export Rules"
-        panel.message = "Rules that last only until quit or restart are not included."
+        panel.title = String(localized: "Export Rules")
+        panel.message = String(localized: "Rules that last only until quit or restart are not included.")
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = "Egron Rules.json"
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try data.write(to: url, options: .atomic) }
-        catch { model.lastError = ModelError(title: "Can’t save “\(url.lastPathComponent)”", message: error.localizedDescription) }
+        catch { model.lastError = ModelError(title: String(localized: "Can’t save “\(url.lastPathComponent)”"), message: error.localizedDescription) }
     }
 }

@@ -333,7 +333,7 @@ public final class AppModel {
         do { store = try Store(location: .file(Store.defaultURL())) }
         catch {
             startupError = ModelError(title: "Can’t open the Egron database",
-                                      message: "Changes will not be saved. \(error.localizedDescription)")
+                                      message: String(localized: "Changes will not be saved. \(error.localizedDescription)"))
             store = (try? Store(location: .memory)) ?? { fatalError("in-memory SQLite unavailable") }()
         }
         let model = AppModel(store: store, backend: backend, evaluator: evaluator, geoIP: geoIP, alertQueue: alertQueue)
@@ -357,21 +357,23 @@ public final class AppModel {
 extension AppModel {
     public var activeProfile: Profile? { profiles.first { $0.id == activeProfileID } }
 
-    public var statusText: String { status.text }
+    public var statusText: String { status.localizedText }
 
     public var statusSubtitle: String {
-        if lockdown { return status.isFiltering ? "Lockdown" : "Lockdown requested" }
-        var s = mode.longTitle
-        if let p = activeProfile { s += ", Profile “\(p.name)”" }
+        if lockdown { return status.isFiltering ? String(localized: "Lockdown") : String(localized: "Lockdown requested") }
+        var s = NSLocalizedString(mode.longTitle, comment: "Operating mode")
+        if let p = activeProfile { s += String(localized: ", Profile “\(p.name)”") }
         return s
     }
 
     /// The menu bar header text, short enough for two lines so the panel never changes height.
     public var menuBarStatusText: String {
-        if status == .active && !filterEnabled { return "Protection is off" }
-        if status.isFiltering, lockdown { return "\(status.text), Lockdown" }
-        if status.isFiltering, let pause { return pause.until.map { "Paused until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Paused until restart" }
-        return status.isFiltering ? "\(status.text), \(mode.longTitle)" : status.text
+        if status == .active && !filterEnabled { return String(localized: "Protection is off") }
+        if status.isFiltering, lockdown { return String(localized: "\(statusText), Lockdown") }
+        if status.isFiltering, let pause { return pause.until.map { String(localized: "Paused until \($0.formatted(date: .omitted, time: .shortened))") } ?? String(localized: "Paused until restart") }
+        guard status.isFiltering else { return statusText }
+        let name = NSLocalizedString(mode.longTitle, comment: "Operating mode")
+        return "\(statusText), \(name)"
     }
 
     public var connectionCount: Int { connectionsSince(Date().addingTimeInterval(-monitorRange.duration)).count }

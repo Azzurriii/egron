@@ -27,7 +27,7 @@ struct FirewallTransferSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(transfer.name).font(.title2.bold()).lineLimit(2)
             if let export = transfer.export {
-                Text("Will export \(export.count) rules")
+                Text(String(localized: "Will export \(export.count) rules"))
                 List { skipped(export.skipped) }
             } else if let policy = transfer.policy {
                 if let source {
@@ -81,13 +81,13 @@ struct FirewallTransferSheet: View {
         let exact = policy.items.indices.filter { policy.items[$0].change == nil }
         let changed = policy.items.indices.filter { policy.items[$0].change != nil }
         return List {
-            Section("Will Import (\(exact.count + policy.entries.count))") {
+            Section(String(localized: "Will Import (\(exact.count + policy.entries.count))")) {
                 ForEach(exact, id: \.self) { row(policy.items[$0]) }
                 ForEach(policy.entries.indices, id: \.self) { i in
-                    Text("Blocklist: \(policy.entries[i].value)")
+                    Text(String(localized: "Blocklist: \(policy.entries[i].value)"))
                 }
             }
-            Section("Changed to Fit (\(changed.count))") {
+            Section(String(localized: "Changed to Fit (\(changed.count))")) {
                 ForEach(changed, id: \.self) { row(policy.items[$0]) }
             }
             skipped(policy.skipped)
@@ -103,7 +103,7 @@ struct FirewallTransferSheet: View {
         }
         return VStack(alignment: .leading) {
             Text("\(item.action.title) \(process) → \(c.server.phrase)")
-            Text([c.direction.title, "Protocol: \(c.transport.title)", "Port: \(c.port.title)",
+            Text([c.direction.title, String(localized: "Protocol: \(c.transport.title)"), String(localized: "Port: \(c.port == .any ? String(localized: "Any") : c.port.title)"),
                   item.priority ? "Priority" : nil, item.enabled ? nil : "Disabled"].compactMap { $0 }.joined(separator: ", "))
                 .foregroundStyle(.secondary)
             if let change = item.change { Text(change) }
@@ -112,7 +112,7 @@ struct FirewallTransferSheet: View {
     }
 
     private func skipped(_ reasons: [String]) -> some View {
-        Section("Skipped (\(reasons.count))") {
+        Section(String(localized: "Skipped (\(reasons.count))")) {
             ForEach(reasons.indices, id: \.self) { Text(reasons[$0]) }
         }
     }

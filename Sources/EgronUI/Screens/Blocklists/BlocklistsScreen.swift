@@ -72,7 +72,8 @@ struct BlocklistsScreen: View {
         let t = model.blocklistTotals
         guard t.lists > 0 else { return "No lists" }
         let on = model.blocklists.filter(\.isEnabled).count
-        return "\(on) of \(t.lists) \(t.lists == 1 ? "list" : "lists") on, \(Formatting.count(t.activeEntries)) active entries, \(Formatting.count(t.blockedToday)) blocked today"
+        let listCount = t.lists == 1 ? String(localized: "1 list") : String(localized: "\(t.lists) lists")
+        return String(localized: "\(on) of \(listCount) on, \(Formatting.count(t.activeEntries)) active entries, \(Formatting.count(t.blockedToday)) blocked today")
     }
 
     // MARK: - Data
@@ -96,7 +97,7 @@ struct BlocklistsScreen: View {
     private func table(_ lists: [Blocklist], selection: Binding<UUID?>) -> some View {
         Table(lists, selection: selection, sortOrder: $sortOrder) {
             TableColumn("On") { list in
-                Toggle("Enable \(list.name)", isOn: model.blocklistEnabledBinding(list.id))
+                Toggle(String(localized: "Enable \(list.name)"), isOn: model.blocklistEnabledBinding(list.id))
                     .labelsHidden().toggleStyle(.checkbox)
             }
             .width(44)
@@ -222,7 +223,7 @@ struct BlocklistsScreen: View {
             defer { importsInFlight -= 1 }
             for url in urls {
                 guard url.isFileURL else {
-                    model.lastError = ModelError(title: "Couldn’t import “\(url.absoluteString)”",
+                    model.lastError = ModelError(title: String(localized: "Couldn’t import “\(url.absoluteString)”"),
                                                  message: "Only files on this Mac can be imported.")
                     continue
                 }
@@ -232,7 +233,7 @@ struct BlocklistsScreen: View {
                     let list = try await model.importBlocklist(url: url)   // a file that was imported before refreshes its list
                     show(list.id)
                 } catch {
-                    model.lastError = ModelError(title: "Couldn’t import “\(url.lastPathComponent)”", message: error.localizedDescription)
+                    model.lastError = ModelError(title: String(localized: "Couldn’t import “\(url.lastPathComponent)”"), message: error.localizedDescription)
                 }
             }
         }
@@ -241,15 +242,15 @@ struct BlocklistsScreen: View {
     // MARK: - Removal
 
     private var removalTitle: String {
-        removalTarget.flatMap { id in model.blocklists.first { $0.id == id } }.map { "Remove “\($0.name)”?" } ?? "Remove list?"
+        removalTarget.flatMap { id in model.blocklists.first { $0.id == id } }.map { String(localized: "Remove “\($0.name)”?") } ?? "Remove list?"
     }
 
     private func removalMessage(_ id: UUID) -> String {
         guard let list = model.blocklists.first(where: { $0.id == id }) else { return "" }
-        var text = "Its \(Formatting.count(list.entryCount)) entries stop blocking and the list is removed from all profiles."
+        var text = String(localized: "Its \(Formatting.count(list.entryCount)) entries stop blocking and the list is removed from all profiles.")
         if list.remoteURL != nil { text += " Egron stops downloading it." } else { text += " Your original file isn’t touched." }
         let exceptions = model.exceptions(for: list).count
-        if exceptions > 0 { text += " \(exceptions) exception \(exceptions == 1 ? "rule stays" : "rules stay") in Rules." }
+        if exceptions > 0 { text += exceptions == 1 ? String(localized: " 1 exception rule stays in Rules.") : String(localized: " \(exceptions) exception rules stay in Rules.") }
         return text
     }
 }

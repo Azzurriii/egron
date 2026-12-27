@@ -136,7 +136,7 @@ private struct MonitorNameCell: View {
                 .font(.caption).foregroundStyle(.secondary).tabularNumbers()
                 .padding(.horizontal, 6).padding(.vertical, 1)
                 .background(.quaternary, in: Capsule())
-                .accessibilityLabel("\(row.childCount) \(row.childCount == 1 ? "server" : "servers")")
+                .accessibilityLabel(DisplayCount.servers(row.childCount))
         }
     }
 
@@ -177,7 +177,7 @@ private struct MonitorLastCell: View {
                 .foregroundStyle(row.isGroup ? .primary : .secondary).tabularNumbers()
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(row.isLive ? "Live, last activity \(time)" : "Last activity \(time)")
+        .accessibilityLabel(row.isLive ? String(localized: "Live, last activity \(time)") : String(localized: "Last activity \(time)"))
     }
 }
 
@@ -237,16 +237,16 @@ private struct MonitorEmptyView: View {
                 Label("No Connections Yet", systemImage: "waveform.path.ecg")
             } description: {
                 Text("Connections appear here as apps use the network.")
-                if case .active = model.status {} else { Text(NSLocalizedString(model.status.text, comment: "Filter status")) }
+                if case .active = model.status {} else { Text(model.statusText) }
             }
         case .outOfRange(let range):
             ContentUnavailableView {
                 Label("No Connections in This Range", systemImage: "clock.arrow.circlepath")
             } description: {
-                Text("Nothing used the network in the \(range.title.lowercased()).")
+                Text(String(localized: "Nothing used the network in the \(NSLocalizedString(range.title, comment: "Display label").lowercased())."))
             } actions: {
                 if let wider = TrafficRange.monitorRanges.first(where: { $0.duration > range.duration }) {
-                    Button("Show \(wider.title)") { model.monitorRange = wider }
+                    Button(String(localized: "Show \(NSLocalizedString(wider.title, comment: "Display label"))")) { model.monitorRange = wider }
                 }
             }
         case .noneInSelection:

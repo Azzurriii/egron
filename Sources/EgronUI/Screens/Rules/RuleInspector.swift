@@ -51,7 +51,7 @@ struct RuleInspector: View {
                     if let group {
                         HStack(spacing: 6) {
                             RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Theme.color(for: group.color)).frame(width: 8, height: 8).accessibilityHidden(true)
-                            Text(group.name + (group.isEnabled ? "" : " (off)")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            Text(group.name + (group.isEnabled ? "" : String(localized: " (off)"))).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         }
                     }
                     Text(model.ruleTitle(rule)).font(.headline).textSelection(.enabled)
@@ -74,7 +74,7 @@ struct RuleInspector: View {
                             .textSelection(.enabled)
                     }
                 }
-                if let identity = pathIdentity { LabeledContent("Program", value: identity) }
+                if let identity = pathIdentity { LabeledContent("Program", value: NSLocalizedString(identity, comment: "Path matching")) }
             }
 
             Section("Connection") {
@@ -90,13 +90,13 @@ struct RuleInspector: View {
             }
 
             Section("Scope") {
-                LabeledContent("When", value: rule.schedule.map { RuleText.schedule($0) } ?? "Always")
+                LabeledContent("When", value: rule.schedule.map { RuleText.schedule($0) } ?? String(localized: "Always"))
                 if let schedule = rule.schedule {
                     LabeledContent("Now") {
                         ScheduleStatus(rule: rule, schedule: schedule, isInert: !rule.isEnabled || !(group?.isEnabled ?? false))
                     }
                 }
-                LabeledContent("Expires", value: rule.lifetime == .forever ? "Never" : rule.lifetime.title)
+                LabeledContent("Expires", value: rule.lifetime == .forever ? String(localized: "Never") : RuleText.lifetimeTitle(rule.lifetime))
                 if case .until = rule.lifetime { LabeledContent("Time left") { LifetimeText(lifetime: rule.lifetime) } }
                 if let group { LabeledContent("Profiles", value: model.profileSummary(for: group)) }
                 if let id = rule.exceptionForBlocklistID, let list = model.blocklists.first(where: { $0.id == id }) {
@@ -119,7 +119,8 @@ struct RuleInspector: View {
                             AppIconTile(app: match.app, size: 20)
                             Text(match.app.name).lineLimit(1).truncationMode(.middle).help(match.app.path)
                             Spacer(minLength: Theme.Spacing.s)
-                            Text("\(Formatting.count(match.connections)) \(match.connections == 1 ? "connection" : "connections"), \(Formatting.relativeTime(from: match.lastSeen))")
+                            let count = match.connections == 1 ? String(localized: "1 connection") : String(localized: "\(Formatting.count(match.connections)) connections")
+                            Text("\(count), \(Formatting.relativeTime(from: match.lastSeen))")
                                 .font(.callout).foregroundStyle(.secondary).tabularNumbers().lineLimit(1)
                         }
                     }
@@ -164,14 +165,14 @@ struct RuleInspector: View {
         .confirmationDialog("Delete this rule?", isPresented: $confirmSuggestionDelete, titleVisibility: .visible) {
             Button("Delete Rule", role: .destructive) { model.deleteRule(rule.id) }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("“\(model.ruleTitle(rule))” will be removed. This can’t be undone.") }
+        } message: { Text(String(localized: "“\(model.ruleTitle(rule))” will be removed. This can’t be undone.")) }
     }
 
     private var serverText: String {
         let server = rule.condition.server
         if server == .appleDomains { return AppleServices.domains.joined(separator: ", ") }
-        if case .country(let codes) = server { return "Country: " + CountryCode.names(codes).joined(separator: ", ") }
-        return "\(server.kindTitle): \(server.phrase)"
+        if case .country(let codes) = server { return String(localized: "Country") + ": " + RuleText.countryNames(codes).joined(separator: ", ") }
+        return "\(NSLocalizedString(server.kindTitle, comment: "Server type")): \(RuleText.server(server))"
     }
 
     /// What `AppleServices.contains` leaves out, and why; those follow the operating mode like any other software.
@@ -196,7 +197,7 @@ struct RuleInspector: View {
 
     private func stat(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(LocalizedStringKey(title)).font(.caption).foregroundStyle(.secondary)
             Text(value).font(.callout.weight(.semibold)).tabularNumbers().lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -225,7 +226,7 @@ struct RuleSelectionInspector: View {
     var body: some View {
         Form {
             Section {
-                Text("\(rules.count) rules selected").font(.headline)
+                Text(String(localized: "\(rules.count) rules selected")).font(.headline)
                 LabeledContent("Allow", value: "\(rules.filter { $0.action == .allow }.count)")
                 LabeledContent("Deny", value: "\(rules.filter { $0.action == .deny }.count)")
                 LabeledContent("Ask", value: "\(rules.filter { $0.action == .ask }.count)")

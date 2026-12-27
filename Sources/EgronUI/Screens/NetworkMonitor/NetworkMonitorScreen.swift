@@ -127,8 +127,8 @@ private struct MonitorModeMenu: View {
         } label: {
             Label(LocalizedStringKey(model.mode.longTitle), systemImage: model.mode.symbolName).labelStyle(.titleAndIcon)
         }
-        .help(model.mode.summary)
-        .accessibilityLabel("Operating mode: \(model.mode.longTitle)")
+        .help(LocalizedStringKey(model.mode.summary))
+        .accessibilityLabel(String(localized: "Operating mode: \(NSLocalizedString(model.mode.longTitle, comment: "Display label"))"))
     }
 }
 

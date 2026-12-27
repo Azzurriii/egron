@@ -40,8 +40,8 @@ struct RuleGroupRows: View {
     private func menu(for group: RuleGroup) -> some View {
         if let source = group.subscription {
             Text(source.url.absoluteString)
-            Text("Last updated: \(source.updatedAt.formatted())")
-            if let error = source.lastError { Text("Last error: \(error)") }
+            Text(String(localized: "Last updated: \(source.updatedAt.formatted())"))
+            if let error = source.lastError { Text(String(localized: "Last error: \(error)")) }
             Button("Refresh Now", systemImage: "arrow.clockwise") { Task { await model.refreshRuleGroup(group.id) } }
                 .disabled(model.refreshingRuleGroups.contains(group.id))
         } else {
@@ -97,7 +97,7 @@ struct RuleGroupPrompts: ViewModifier {
             .onChange(of: model.ruleGroupPrompt?.id) {
                 if case .rename(let g) = model.ruleGroupPrompt { nameDraft = g.name } else { nameDraft = "" }
             }
-            .confirmationDialog("Delete the group “\(model.ruleGroupToDelete?.name ?? "")”?",
+            .confirmationDialog(String(localized: "Delete the group “\(model.ruleGroupToDelete?.name ?? "")”?"),
                                 isPresented: Binding(get: { model.ruleGroupToDelete != nil }, set: { if !$0 { model.ruleGroupToDelete = nil } }),
                                 titleVisibility: .visible, presenting: model.ruleGroupToDelete) { group in
                 Button("Delete Group and Its Rules", role: .destructive) { model.deleteGroup(group.id) }
@@ -105,9 +105,9 @@ struct RuleGroupPrompts: ViewModifier {
             } message: { group in
                 let n = model.rules.filter { $0.groupID == group.id }.count
                 if let list = model.blocklists.first(where: { $0.ruleGroupID == group.id }) {
-                    Text("This also deletes \(n) rules and the group’s blocklist with \(list.entryCount) entries. This can’t be undone.")
+                    Text(String(localized: "This also deletes \(n) rules and the group’s blocklist with \(list.entryCount) entries. This can’t be undone."))
                 } else {
-                    Text(n == 0 ? "The group is empty. This can’t be undone." : "This also deletes its \(n) \(n == 1 ? "rule" : "rules"). This can’t be undone.")
+                    Text(n == 0 ? String(localized: "The group is empty. This can’t be undone.") : String(localized: "This also deletes its \(DisplayCount.rules(n)). This can’t be undone."))
                 }
             }
     }

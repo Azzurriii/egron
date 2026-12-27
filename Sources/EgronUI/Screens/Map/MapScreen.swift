@@ -60,7 +60,7 @@ struct MapScreen: View {
                        message: "The bundled world map data could not be loaded, so there is nothing to draw the connections on.")
         } else if !hasLocations {
             EmptyState("No locations yet", systemImage: "globe.americas",
-                       message: "Destinations appear on the map once connections with a known location are seen in \(model.timeSelection == nil ? range.title.lowercased() : "the selected time").")
+                       message: String(localized: "Destinations appear on the map once connections with a known location are seen in \(model.timeSelection == nil ? NSLocalizedString(range.title, comment: "Display label").lowercased() : String(localized: "the selected time"))."))
         } else {
             MapSplit(showConnections: showConnections) {
                 mapCard(aggregate: aggregate, selection: selection)
@@ -141,10 +141,10 @@ struct MapScreen: View {
 
     private func subtitle(_ aggregate: MapAggregate) -> String {
         let n = aggregate.countries.count
-        var parts = [model.timeSelection.map { TimeSelection.text($0) } ?? range.title, "\(n) \(n == 1 ? "country" : "countries")"]
+        var parts = [model.timeSelection.map { TimeSelection.text($0) } ?? NSLocalizedString(range.title, comment: "Time range"), n == 1 ? String(localized: "1 country") : String(localized: "\(n) countries")]
         let cities = aggregate.pins.filter(\.hasCity).count
-        if cities > 0 { parts.append("\(cities) \(cities == 1 ? "city" : "cities")") }
-        parts.append("locations are approximate")
+        if cities > 0 { parts.append(DisplayCount.cities(cities)) }
+        parts.append(String(localized: "locations are approximate"))
         return parts.joined(separator: ", ")
     }
 
@@ -172,7 +172,7 @@ struct MapScreen: View {
                 Picker("Map Style", selection: $style) {
                     ForEach(MapStyleChoice.allCases) { choice in
                         Label {
-                            Text(choice.title)
+                            Text(LocalizedStringKey(choice.title))
                             Text(choice.detail)
                         } icon: {
                             Image(systemName: choice.systemImage)
@@ -184,7 +184,7 @@ struct MapScreen: View {
             } label: {
                 Label("Map Style", systemImage: style.systemImage)
             }
-            .help(style.usesAppleMaps ? "Map style: \(style.title). Map imagery is loaded from Apple." : "Map style: Outlines, drawn by Egron and available offline")
+            .help(style.usesAppleMaps ? String(localized: "Map style: \(NSLocalizedString(style.title, comment: "Display label")). Map imagery is loaded from Apple.") : String(localized: "Map style: Outlines, drawn by Egron and available offline"))
 
             Picker("Time range", selection: $range) {
                 ForEach(TrafficRange.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }

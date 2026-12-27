@@ -88,19 +88,19 @@ struct RulesScreen: View {
         .sheet(isPresented: $showTidyUp) { TidyUpSheet(onReveal: reveal) }
         .confirmationDialog(deleteTitle(pendingDelete), isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                             titleVisibility: .visible, presenting: pendingDelete) { request in
-            Button(request.ids.count == 1 ? "Delete Rule" : "Delete \(request.ids.count) Rules", role: .destructive) { performDelete(request) }
+            Button(request.ids.count == 1 ? String(localized: "Delete Rule") : String(localized: "Delete \(request.ids.count) Rules"), role: .destructive) { performDelete(request) }
             Button("Cancel", role: .cancel) {}
         } message: { request in
             Text(deleteMessage(request))
         }
-        .confirmationDialog("Import “\(pendingImport?.fileName ?? "")”?",
+        .confirmationDialog(String(localized: "Import “\(pendingImport?.fileName ?? "")”?"),
                             isPresented: Binding(get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } }),
                             titleVisibility: .visible, presenting: pendingImport) { item in
             Button("Merge with Existing Rules") { runImport(item, mode: .merge) }
             Button("Replace All Rules", role: .destructive) { runImport(item, mode: .replace) }
             Button("Cancel", role: .cancel) {}
         } message: { item in
-            Text("The file has \(item.ruleCount) \(item.ruleCount == 1 ? "rule" : "rules") in \(item.groupCount) \(item.groupCount == 1 ? "group" : "groups"). Merging keeps your rules and adds the ones you don’t have yet. Replacing deletes every current rule and group first.")
+            Text(String(localized: "The file has \(DisplayCount.rules(item.ruleCount)) in \(DisplayCount.groups(item.groupCount)). Merging keeps your rules and adds the ones you don’t have yet. Replacing deletes every current rule and group first."))
         }
         .alert("Import Finished", isPresented: Binding(get: { importResult != nil }, set: { if !$0 { importResult = nil } })) {
             Button("OK", role: .cancel) {}
@@ -142,10 +142,15 @@ struct RulesScreen: View {
         let parts = [RuleSuggestionKind.redundant, .appMissing, .unused].compactMap { kind -> String? in
             let n = suggestions.values.filter { $0 == kind }.count
             guard n > 0 else { return nil }
-            return kind == .redundant ? "\(n) redundant \(n == 1 ? "rule" : "rules")" : "\(n) \(n == 1 ? "rule" : "rules") \(kind.pluralSummary)"
+            if kind == .redundant {
+                return n == 1 ? String(localized: "1 redundant rule") : String(localized: "\(n) redundant rules")
+            }
+            return "\(DisplayCount.rules(n)) \(kind.pluralSummary)"
         }
         let n = suggestions.count
-        return "\(n) \(n == 1 ? "suggestion" : "suggestions"): " + parts.joined(separator: ", ") + ". Nothing changes until you decide."
+        let count = n == 1 ? String(localized: "1 suggestion") : String(localized: "\(n) suggestions")
+        let details = parts.joined(separator: ", ")
+        return String(localized: "\(count): \(details). Nothing changes until you decide.")
     }
 
     @ToolbarContentBuilder
@@ -182,7 +187,7 @@ struct RulesScreen: View {
                 }
             }
             .help("Review suggestions to tidy up your rules")
-            .accessibilityLabel(suggestionCount > 0 ? "Tidy Up, \(suggestionCount) suggestions" : "Tidy Up")
+            .accessibilityLabel(suggestionCount > 0 ? String(localized: "Tidy Up, \(suggestionCount) suggestions") : "Tidy Up")
         }
         ToolbarItem {
             Menu {
@@ -217,8 +222,8 @@ struct RulesScreen: View {
     }
 
     func subtitle(shown: Int, total: Int, suggestionCount: Int) -> String {
-        var s = shown == total ? "\(total) \(total == 1 ? "rule" : "rules")" : "\(shown) shown of \(total)"
-        if suggestionCount > 0 { s += ", \(suggestionCount) \(suggestionCount == 1 ? "suggestion" : "suggestions")" }
+        var s = shown == total ? DisplayCount.rules(total) : String(localized: "\(shown) shown of \(total)")
+        if suggestionCount > 0 { s += suggestionCount == 1 ? String(localized: ", 1 suggestion") : String(localized: ", \(suggestionCount) suggestions") }
         return s
     }
 

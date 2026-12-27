@@ -63,7 +63,7 @@ public struct TrafficSparkline: View {
 
     private var summary: String {
         let i = samples.reduce(0) { $0 + $1.bytesIn }, o = samples.reduce(0) { $0 + $1.bytesOut }
-        return "\(Formatting.bytes(i)) received, \(Formatting.bytes(o)) sent"
+        return String(localized: "\(Formatting.bytes(i)) received, \(Formatting.bytes(o)) sent")
     }
 }
 

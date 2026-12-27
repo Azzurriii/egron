@@ -24,10 +24,10 @@ public struct CodeSigning: Sendable, Codable, Hashable {
 
     public var summary: String {
         switch kind {
-        case .developerID: "Developer ID: \(signerName ?? "unknown developer"), verified"
-        case .appleSystem: "Apple system software, verified"
-        case .adHoc: "Ad-hoc signature (unsigned developer tool)"
-        case .unsigned: "Not signed"
+        case .developerID: String(localized: "Developer ID: \(signerName ?? String(localized: "unknown developer")), verified")
+        case .appleSystem: String(localized: "Apple system software, verified")
+        case .adHoc: String(localized: "Ad-hoc signature (unsigned developer tool)")
+        case .unsigned: String(localized: "Not signed")
         }
     }
     public var isVerified: Bool { kind == .developerID || kind == .appleSystem }

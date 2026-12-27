@@ -53,11 +53,11 @@ private struct ConnectionInspector: View {
                 SectionCard(String(localized: "Connection")) {
                     VStack(spacing: Theme.Spacing.s) {
                         KeyValueRow("Remote", remote(c), mono: false)
-                        KeyValueRow("Network", c.endpoint.networkLabel, mono: false)
+                        KeyValueRow("Network", c.endpoint.localizedNetworkLabel, mono: false)
                         KeyValueRow("Port", PortServices.display(c.endpoint.port))
                         KeyValueRow("Protocol", c.endpoint.transport.title)
                         KeyValueRow("Direction", NSLocalizedString(c.direction.title, comment: "Direction of a connection"))
-                        KeyValueRow("Interface", c.interface.displayName)
+                        KeyValueRow("Interface", c.interface.localizedName)
                         KeyValueRow("State", c.stateDescription(now: vm.now))
                         KeyValueRow("Opened",
                                     c.connectionCount == 1
@@ -102,7 +102,7 @@ private struct ConnectionInspector: View {
 
     private func remote(_ c: Connection) -> String {
         guard model.settings.showLocations, let geo = c.endpoint.geo else { return c.endpoint.ip }
-        return "\(c.endpoint.ip) (\(geo.isLocal ? "Local network" : geo.placeName))"
+        return "\(c.endpoint.ip) (\(geo.localizedPlaceName))"
     }
 
     private func showMatch(_ m: MatchedRuleInfo) {
@@ -124,9 +124,9 @@ private struct GroupInspector: View {
                 HStack(alignment: .top, spacing: Theme.Spacing.m) {
                     icon
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(kind).font(.caption).foregroundStyle(.secondary)
+                        Text(LocalizedStringKey(kind)).font(.caption).foregroundStyle(.secondary)
                         Text(group.title).font(.headline).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                        Text("\(group.childCount) \(group.childCount == 1 ? "server" : "servers")" + (model.settings.showLocations ? ", \(group.location)" : ""))
+                        Text(DisplayCount.servers(group.childCount) + (model.settings.showLocations ? ", \(group.location)" : ""))
                             .font(.caption).foregroundStyle(.secondary).tabularNumbers()
                     }
                 }
@@ -136,7 +136,7 @@ private struct GroupInspector: View {
                             Button("Allow All…") { vm.appDecision = AppDecisionRequest(app: app, action: .allow) }
                             Button("Deny All…") { vm.appDecision = AppDecisionRequest(app: app, action: .deny) }
                         }
-                        .help("Allow or deny every connection of \(app.name) with one rule")
+                        .help(String(localized: "Allow or deny every connection of \(app.name) with one rule"))
                         SecondaryActions {
                             Button("New Rule…", systemImage: "plus") { model.presentNewRuleEditor(forApp: app) }
                             Button("Show Related", systemImage: "magnifyingglass") { model.searchText = group.title }
@@ -156,7 +156,7 @@ private struct GroupInspector: View {
                         }
                         .font(.callout)
                         KeyValueRow("Servers", "\(group.childCount)")
-                        KeyValueRow("Last activity", group.isLive ? "now" : Formatting.relativeTime(from: group.lastSeen))
+                        KeyValueRow("Last activity", group.isLive ? String(localized: "now") : Formatting.relativeTime(from: group.lastSeen))
                     }
                 }
                 TrafficCard(received: group.received, sent: group.sent)
@@ -204,7 +204,7 @@ private struct TrafficCard: View {
     private func bar(_ title: String, bytes: UInt64, peak: Double, tint: Color) -> some View {
         VStack(spacing: Theme.Spacing.xs) {
             HStack {
-                Text(title).foregroundStyle(.secondary)
+                Text(LocalizedStringKey(title)).foregroundStyle(.secondary)
                 Spacer()
                 Text(Formatting.bytes(bytes)).fontWeight(.semibold).tabularNumbers()
             }

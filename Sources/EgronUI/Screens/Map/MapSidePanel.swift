@@ -28,7 +28,7 @@ struct MapSidePanel: View {
                                     .tag(Self.cityTag(pin.id))
                             }
                         } header: {
-                            Text("Cities in \(stat.country)")
+                            Text(String(localized: "Cities in \(stat.country)"))
                         }
                     }
                     Section {
@@ -74,10 +74,10 @@ struct MapSidePanel: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 if selection.cityID != nil {
                     Button { onSelect(MapSelection(countryCode: code)) } label: {
-                        Label("All of \(countryName)", systemImage: "chevron.left").font(.caption)
+                        Label(String(localized: "All of \(countryName)"), systemImage: "chevron.left").font(.caption)
                     }
                     .buttonStyle(.link)
-                    .help("Show every city in \(countryName)")
+                    .help(String(localized: "Show every city in \(countryName)"))
                 }
                 HStack(spacing: Theme.Spacing.s) {
                     CountryGlyph(code: code, size: 22)
@@ -92,7 +92,7 @@ struct MapSidePanel: View {
                 } else if let stat {
                     stats(connections: stat.connections, denied: stat.denied, bytes: stat.bytes)
                 } else {
-                    Text("No connections to this \(selection.cityID == nil ? "country" : "city") match the current filters.")
+                    Text(String(localized: "No connections to this \(selection.cityID == nil ? String(localized: "country") : String(localized: "city")) match the current filters."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -119,10 +119,10 @@ struct MapSidePanel: View {
     private var summaryLine: String {
         let apps = Set(selectedRows.map(\.app.id)).count
         let servers = Set(selectedRows.map { $0.endpoint.displayHost }).count
-        var parts = ["\(apps) \(apps == 1 ? "application" : "applications")", "\(servers) \(servers == 1 ? "server" : "servers")"]
+        var parts = [DisplayCount.applications(apps), DisplayCount.servers(servers)]
         if selection.cityID == nil {
             let cities = Set(selectedRows.compactMap { $0.endpoint.geo?.hasCity == true ? $0.endpoint.geo?.id : nil }).count
-            if cities > 0 { parts.append("\(cities) \(cities == 1 ? "city" : "cities")") }
+            if cities > 0 { parts.append(DisplayCount.cities(cities)) }
         }
         return parts.joined(separator: ", ")
     }
@@ -168,7 +168,7 @@ private struct AllowedDeniedBar: View {
         }
         .frame(height: 6)
         .accessibilityElement()
-        .accessibilityLabel("\(Int(((1 - deniedShare) * 100).rounded())) percent allowed, \(Int((deniedShare * 100).rounded())) percent denied")
+        .accessibilityLabel(String(localized: "\(Int(((1 - deniedShare) * 100).rounded())) percent allowed, \(Int((deniedShare * 100).rounded())) percent denied"))
     }
 }
 
@@ -207,14 +207,14 @@ private struct PlaceRow: View {
             }
             VStack(alignment: .trailing, spacing: 1) {
                 Text(Formatting.count(connections)).tabularNumbers()
-                Text(denied > 0 ? "\(Formatting.count(denied)) denied, \(Formatting.bytes(bytes))" : Formatting.bytes(bytes))
+                Text(denied > 0 ? String(localized: "\(Formatting.count(denied)) denied, \(Formatting.bytes(bytes))") : Formatting.bytes(bytes))
                     .font(.caption2).foregroundStyle(.secondary).tabularNumbers().lineLimit(1)
             }
             .layoutPriority(1)
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title), \(Formatting.count(connections)) connections, \(Formatting.count(denied)) denied, \(Formatting.bytes(bytes))")
+        .accessibilityLabel(String(localized: "\(title), \(Formatting.count(connections)) connections, \(Formatting.count(denied)) denied, \(Formatting.bytes(bytes))"))
     }
 
     private var bar: some View {

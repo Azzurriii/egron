@@ -96,13 +96,13 @@ struct ProfilesScreen: View {
     private var selectedProfile: Profile? { model.profiles.first { $0.id == model.selectedProfileID } }
 
     private var subtitle: String {
-        let count = "\(model.profiles.count) \(model.profiles.count == 1 ? "profile" : "profiles")"
-        return count + (model.settings.switchProfilesAutomatically ? ", switching automatically by network" : ", automatic switching is off")
+        let count = model.profiles.count == 1 ? String(localized: "1 profile") : String(localized: "\(model.profiles.count) profiles")
+        return count + (model.settings.switchProfilesAutomatically ? String(localized: ", switching automatically by network") : String(localized: ", automatic switching is off"))
     }
 
     private var deletionTitle: String {
         guard let id = deletionTarget, let p = model.profiles.first(where: { $0.id == id }) else { return "Delete this profile?" }
-        return "Delete “\(p.name)”?"
+        return String(localized: "Delete “\(p.name)”?")
     }
 
     private var isConfirmingDelete: Binding<Bool> {
@@ -139,7 +139,7 @@ struct ProfilesScreen: View {
 
     private func requestDelete(_ profile: Profile) {
         if let reason = model.deletionBlocker(for: profile) {
-            model.lastError = ModelError(title: "Can’t Delete “\(profile.name)”", message: reason)
+            model.lastError = ModelError(title: String(localized: "Can’t Delete “\(profile.name)”"), message: reason)
         } else {
             deletionTarget = profile.id
         }
@@ -153,7 +153,7 @@ struct ProfilesScreen: View {
         if model.deleteProfile(id) {
             if model.selectedProfileID == id { model.selectedProfileID = neighbour }
         } else if let profile = model.profiles.first(where: { $0.id == id }) {
-            model.lastError = ModelError(title: "Can’t Delete “\(profile.name)”",
+            model.lastError = ModelError(title: String(localized: "Can’t Delete “\(profile.name)”"),
                                          message: model.deletionBlocker(for: profile) ?? "The profile could not be deleted.")
         }
     }

@@ -87,7 +87,7 @@ struct ApplicationInspector: View {
                 KeyValueRow("Received") { Text(Formatting.bytes(s.bytesReceived)).foregroundStyle(Theme.incoming) }
                 KeyValueRow("Connections allowed", Formatting.count(s.allowedCount))
                 KeyValueRow("Connections denied", Formatting.count(s.deniedCount))
-                KeyValueRow("Last activity", s.lastSeen.map { Formatting.relativeTime(from: $0) }.map { $0 == "now" ? $0 : "\($0) ago" } ?? "Never")
+                KeyValueRow("Last activity", s.lastSeen.map { Formatting.relativeTime(from: $0) }.map { $0 == String(localized: "now") ? $0 : String(localized: "\($0) ago") } ?? String(localized: "Never"))
             }
         }
     }
@@ -98,7 +98,7 @@ struct ApplicationInspector: View {
         SectionCard("Rules") {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 if rules.isEmpty {
-                    Text("No rules apply specifically to \(app.name).")
+                    Text(String(localized: "No rules apply specifically to \(app.name)."))
                         .font(.callout).foregroundStyle(.secondary)
                 } else {
                     VStack(spacing: Theme.Spacing.s) {
@@ -109,7 +109,7 @@ struct ApplicationInspector: View {
                     Button("Allow All…") { decision = AppDecisionRequest(app: app, action: .allow) }
                     Button("Deny All…") { decision = AppDecisionRequest(app: app, action: .deny) }
                 }
-                .help("Allow or deny every connection of \(app.name) with one rule")
+                .help(String(localized: "Allow or deny every connection of \(app.name) with one rule"))
                 SecondaryActions {
                     Button("New Rule…", systemImage: "plus") { model.presentNewRuleEditor(forApp: app) }
                 }
@@ -137,10 +137,10 @@ struct ApplicationInspector: View {
 
     private func ruleCaption(_ rule: Rule, group: RuleGroup?) -> String {
         var parts: [String] = []
-        if let g = group { parts.append(g.isEnabled ? g.name : "\(g.name) (off)") }
+        if let g = group { parts.append(g.isEnabled ? g.name : String(localized: "\(g.name) (off)")) }
         parts.append(rule.lifetime.title)
         let count = model.stats(for: rule).count
-        parts.append("\(Formatting.count(count)) \(count == 1 ? "match" : "matches")")
+        parts.append(count == 1 ? String(localized: "1 match") : String(localized: "\(Formatting.count(count)) matches"))
         return parts.joined(separator: ", ")
     }
 
@@ -187,7 +187,7 @@ struct ApplicationInspector: View {
                                 RuleBadge(c.isDenied ? .denied : .allowed, size: 13)
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(c.endpoint.displayHost).font(.egMonoSmall).lineLimit(1).truncationMode(.middle)
-                                    Text("\(c.endpoint.transport.title), port \(PortServices.display(c.endpoint.port))")
+                                    Text(String(localized: "\(c.endpoint.transport.title), port \(PortServices.display(c.endpoint.port))"))
                                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer(minLength: 0)

@@ -197,19 +197,103 @@ nonisolated struct GroupLocation {
 
     var text: String {
         if groupedByCountry {
-            var text = "\(count) \(count == 1 ? "server" : "servers")"
-            if cities.count > 1 { text += ", \(cities.count) cities" }
+            var text = DisplayCount.servers(count)
+            if cities.count > 1 { text += String(localized: ", \(cities.count) cities") }
             return text
         }
-        guard let first else { return "Unknown" }
-        if !countries.isEmpty { return "\(countries.count + 1) countries" }
-        if first.isLocal { return "Local network" }
-        return sameCity && first.hasCity ? first.shortName : first.country
+        guard let first else { return String(localized: "Unknown") }
+        if !countries.isEmpty { return String(localized: "\(countries.count + 1) countries") }
+        if first.isLocal { return String(localized: "Local network") }
+        return sameCity && first.hasCity ? first.shortName : first.localizedCountry
     }
 
     static func text(for connections: [Connection], groupedByCountry: Bool) -> String {
         var location = GroupLocation(groupedByCountry: groupedByCountry)
         for connection in connections { location.include(connection.endpoint.geo) }
         return location.text
+    }
+}
+
+// Use the app's chosen language, including a per-app override in System Settings.
+nonisolated let displayLocale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+
+extension GeoLocation {
+    nonisolated var localizedCountry: String {
+        if isLocal { return String(localized: "Local network") }
+        return displayLocale.localizedString(forRegionCode: countryCode) ?? country
+    }
+
+    nonisolated var localizedPlaceName: String {
+        if isLocal { return localizedCountry }
+        return [city, region ?? "", localizedCountry].filter { !$0.isEmpty }.reduce(into: [String]()) { out, part in
+            if out.last != part { out.append(part) }
+        }.joined(separator: ", ")
+    }
+
+    nonisolated var localizedLongName: String {
+        isLocal || city.isEmpty ? localizedCountry : "\(city), \(localizedCountry)"
+    }
+}
+
+extension Endpoint {
+    nonisolated var localizedNetworkLabel: String {
+        network?.label ?? (geo?.isLocal == true ? String(localized: "Local network") : String(localized: "Unknown"))
+    }
+}
+
+extension NetworkInterface {
+    nonisolated var localizedName: String {
+        switch kind {
+        case .ethernet: String(localized: "Ethernet (\(name))")
+        case .loopback: String(localized: "Loopback (\(name))")
+        default: displayName
+        }
+    }
+}
+
+extension FilterStatus {
+    nonisolated var localizedText: String {
+        if case .unavailable(let reason) = self {
+            let detail = NSLocalizedString(reason, comment: "Why the filter is unavailable")
+            return String(localized: "Filter unavailable: \(detail)")
+        }
+        return NSLocalizedString(text, comment: "Filter status")
+    }
+}
+
+// These counts also appear in summaries with several independently pluralized nouns.
+nonisolated enum DisplayCount {
+    static func apps(_ n: Int) -> String {
+        n == 1 ? String(localized: "1 app") : String(localized: "\(n) apps")
+    }
+
+    static func applications(_ n: Int) -> String {
+        n == 1 ? String(localized: "1 application") : String(localized: "\(n) applications")
+    }
+
+    static func connections(_ n: Int) -> String {
+        n == 1 ? String(localized: "1 connection") : String(localized: "\(n) connections")
+    }
+
+    static func rules(_ n: Int) -> String {
+        n == 1 ? String(localized: "1 rule") : String(localized: "\(n) rules")
+    }
+
+    static func groups(_ n: Int) -> String {
+        n == 1 ? String(localized: "1 group") : String(localized: "\(n) groups")
+    }
+
+    static func cities(_ n: Int) -> String {
+        n == 1 ? String(localized: "1 city") : String(localized: "\(n) cities")
+    }
+
+    static func servers(_ n: Int) -> String {
+        n == 1 ? String(localized: "1 server") : String(localized: "\(n) servers")
+    }
+
+    static func trackers(_ trackers: Int, companies: Int) -> String {
+        let count = trackers == 1 ? String(localized: "1 tracker") : String(localized: "\(trackers) trackers")
+        let sources = companies == 1 ? String(localized: "1 company") : String(localized: "\(companies) companies")
+        return String(localized: "\(count) from \(sources)")
     }
 }

@@ -334,8 +334,8 @@ extension AppModel {
 
     public func deletionBlocker(for profile: Profile) -> String? {
         if profiles.count <= 1 { return "The last profile can’t be deleted." }
-        if profile.id == activeProfileID { return "“\(profile.name)” is active. Activate another profile before deleting it." }
-        if profile.isFallback { return "“\(profile.name)” is the fallback profile. Make another profile the fallback before deleting it." }
+        if profile.id == activeProfileID { return String(localized: "“\(profile.name)” is active. Activate another profile before deleting it.") }
+        if profile.isFallback { return String(localized: "“\(profile.name)” is the fallback profile. Make another profile the fallback before deleting it.") }
         return nil
     }
 
@@ -396,10 +396,10 @@ extension AppModel {
             return BlocklistParser.parse(String(decoding: data, as: UTF8.self))
         }.value
         if parsed.isOverLimit {
-            throw NSError(domain: "io.egron", code: 4, userInfo: [NSLocalizedDescriptionKey: "“\(name)” has more than \(BlocklistParser.maxEntries.formatted()) entries."])
+            throw NSError(domain: "io.egron", code: 4, userInfo: [NSLocalizedDescriptionKey: String(localized: "“\(name)” has more than \(BlocklistParser.maxEntries.formatted()) entries.")])
         }
         guard !parsed.entries.isEmpty else {
-            throw NSError(domain: "io.egron", code: 1, userInfo: [NSLocalizedDescriptionKey: "“\(name)” has no valid domains, addresses or ranges."])
+            throw NSError(domain: "io.egron", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "“\(name)” has no valid domains, addresses or ranges.")])
         }
         // Looked up after the await so two overlapping imports of one file cannot both create a list.
         if let i = blocklists.firstIndex(where: { if case .imported(let p) = $0.source { Self.normalizedPath(p) == path } else { false } }) {
@@ -522,7 +522,7 @@ extension AppModel {
             rule.condition = RuleCondition(app: .app(c.app.ref()),
                                            server: c.endpoint.host.map { .domain(DomainName.baseDomain(of: $0)) } ?? CIDR(c.endpoint.ip).map { .cidr($0) } ?? .any,
                                            port: .single(c.endpoint.port), direction: c.direction == .incoming ? .incoming : .outgoing)
-            context = "From the connection to \(c.endpoint.displayHost)"
+            context = String(localized: "From the connection to \(c.endpoint.displayHost)")
         }
         openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: context))
     }
@@ -532,13 +532,13 @@ extension AppModel {
         let d = decision ?? AlertDecision(action: .allow, serverScope: settings.defaultAlertScope, portScope: .one, remember: .forever)
         let rule = d.makeRule(for: alert, groupID: g.id)
             ?? Rule(action: d.action, condition: RuleCondition(app: .app(alert.app.ref()), server: .host(alert.endpoint.displayHost), port: .single(alert.endpoint.port)), groupID: g.id)
-        openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: "From the connection to \(alert.endpoint.displayHost)", alert: alert))
+        openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: String(localized: "From the connection to \(alert.endpoint.displayHost)"), alert: alert))
     }
 
     public func presentNewRuleEditor(forApp app: AppIdentity) {
         guard let g = defaultGroup else { fail("No rule group", "Create a rule group first."); return }
         let rule = Rule(action: .allow, condition: RuleCondition(app: .app(app.ref()), direction: .outgoing), groupID: g.id)
-        openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: "For \(app.name)"))
+        openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: String(localized: "For \(app.name)")))
     }
 
     public func presentRuleEditor(editing rule: Rule) {

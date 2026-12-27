@@ -31,7 +31,7 @@ struct BlocklistInspector: View {
                         TagLabel(list.statusTitle, tone: list.statusTone)
                     }
                     if !list.summary.isEmpty {
-                        Text(list.summary).font(.callout).foregroundStyle(.secondary)
+                        Text(NSLocalizedString(list.summary, comment: "Blocklist description")).font(.callout).foregroundStyle(.secondary)
                     }
                 }
                 Toggle("Enabled", isOn: model.blocklistEnabledBinding(list.id))
@@ -111,7 +111,7 @@ struct BlocklistInspector: View {
                 Text("Entries")
                 Spacer()
                 if !list.entries.isEmpty {
-                    Text("showing \(Formatting.count(min(Self.previewCount, list.entries.count))) of \(Formatting.count(list.entries.count))")
+                    Text(String(localized: "showing \(Formatting.count(min(Self.previewCount, list.entries.count))) of \(Formatting.count(list.entries.count))"))
                         .font(.caption).tabularNumbers()
                 }
             }
@@ -163,8 +163,8 @@ struct BlocklistEntriesSheet: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(list?.name ?? "Entries").font(.headline)
                     Text(needle.isEmpty
-                         ? "Showing \(Formatting.count(shown.count)) of \(Formatting.count(entries.count)) entries"
-                         : "Showing \(Formatting.count(shown.count)) matching entries" + (shown.count == Self.limit ? " (first \(Self.limit))" : ""))
+                         ? String(localized: "Showing \(Formatting.count(shown.count)) of \(Formatting.count(entries.count)) entries")
+                         : String(localized: "Showing \(Formatting.count(shown.count)) matching entries") + (shown.count == Self.limit ? String(localized: " (first \(Self.limit))") : ""))
                         .font(.caption).foregroundStyle(.secondary).tabularNumbers()
                 }
                 Spacer()
