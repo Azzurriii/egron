@@ -152,7 +152,7 @@ struct RulesScreen: View {
     func toolbarContent(shown: Int, total: Int, suggestionCount: Int) -> some ToolbarContent {
         ToolbarItem {
             Picker("Show", selection: $actionFilter) {
-                ForEach(ActionFilter.allCases) { Text($0.title).tag($0) }
+                ForEach(ActionFilter.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
             }
             .pickerStyle(.segmented)
             .help("Show rules by action")

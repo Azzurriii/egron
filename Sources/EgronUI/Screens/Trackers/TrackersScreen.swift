@@ -66,7 +66,7 @@ struct TrackersScreen: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Picker("Time Range", selection: $range) {
-                    ForEach(TrackerReportRange.allCases) { Text($0.title).tag($0) }
+                    ForEach(TrackerReportRange.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
                 }
                 .pickerStyle(.menu)
                 .help("How far back to look")

@@ -13,7 +13,7 @@ public struct RuleEditorWindow: View {
             if let request = model.ruleEditorRequest {
                 // A new request replaces the draft rather than editing the old one.
                 RuleEditorForm(request: request).id(request.id)
-                    .navigationTitle(request.title)
+                    .navigationTitle(LocalizedStringKey(request.title))
                     .navigationSubtitle(request.context ?? "")
             }
         }

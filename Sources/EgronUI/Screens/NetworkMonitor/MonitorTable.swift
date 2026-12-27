@@ -237,7 +237,7 @@ private struct MonitorEmptyView: View {
                 Label("No Connections Yet", systemImage: "waveform.path.ecg")
             } description: {
                 Text("Connections appear here as apps use the network.")
-                if case .active = model.status {} else { Text(model.status.text) }
+                if case .active = model.status {} else { Text(NSLocalizedString(model.status.text, comment: "Filter status")) }
             }
         case .outOfRange(let range):
             ContentUnavailableView {

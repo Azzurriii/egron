@@ -28,11 +28,11 @@ enum SettingsTab: String, CaseIterable, Hashable {
 
     var title: String {
         switch self {
-        case .general: "General"
-        case .protection: "Protection"
-        case .alerts: "Alerts"
-        case .locations: "Locations"
-        case .data: "Privacy & Data"
+        case .general: String(localized: "General")
+        case .protection: String(localized: "Protection")
+        case .alerts: String(localized: "Alerts")
+        case .locations: String(localized: "Locations")
+        case .data: String(localized: "Privacy & Data")
         case .pro: "Egron Pro"
         }
     }

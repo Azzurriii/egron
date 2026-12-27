@@ -40,7 +40,7 @@ private struct ConnectionInspector: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 header(c)
                 actions(c)
-                SectionCard("Matched rule") {
+                SectionCard(String(localized: "Matched rule")) {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                         Text(matched.title).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         Text(matched.meta).font(.caption).foregroundStyle(.secondary).tabularNumbers()
@@ -50,16 +50,19 @@ private struct ConnectionInspector: View {
                         }
                     }
                 }
-                SectionCard("Connection") {
+                SectionCard(String(localized: "Connection")) {
                     VStack(spacing: Theme.Spacing.s) {
                         KeyValueRow("Remote", remote(c), mono: false)
                         KeyValueRow("Network", c.endpoint.networkLabel, mono: false)
                         KeyValueRow("Port", PortServices.display(c.endpoint.port))
                         KeyValueRow("Protocol", c.endpoint.transport.title)
-                        KeyValueRow("Direction", c.direction.title)
+                        KeyValueRow("Direction", NSLocalizedString(c.direction.title, comment: "Direction of a connection"))
                         KeyValueRow("Interface", c.interface.displayName)
                         KeyValueRow("State", c.stateDescription(now: vm.now))
-                        KeyValueRow("Opened", "\(Formatting.count(c.connectionCount)) \(c.connectionCount == 1 ? "time" : "times")")
+                        KeyValueRow("Opened",
+                                    c.connectionCount == 1
+                                        ? String(localized: "\(Formatting.count(c.connectionCount)) time")
+                                        : String(localized: "\(Formatting.count(c.connectionCount)) times"))
                     }
                 }
                 TrafficCard(received: c.bytesReceived, sent: c.bytesSent)
@@ -144,7 +147,7 @@ private struct GroupInspector: View {
                         Button("Show Related", systemImage: "magnifyingglass") { model.searchText = group.title }
                     }
                 }
-                SectionCard("Summary") {
+                SectionCard(String(localized: "Summary")) {
                     VStack(spacing: Theme.Spacing.s) {
                         HStack {
                             Text("Rule").foregroundStyle(.secondary)
@@ -190,7 +193,7 @@ private struct TrafficCard: View {
 
     var body: some View {
         let peak = Double(max(received, sent, 1))
-        SectionCard("Traffic") {
+        SectionCard(String(localized: "Traffic")) {
             VStack(spacing: Theme.Spacing.m) {
                 bar("Received", bytes: received, peak: peak, tint: Theme.incoming)
                 bar("Sent", bytes: sent, peak: peak, tint: Theme.outgoing)
@@ -217,7 +220,7 @@ private struct ProcessCard: View {
     let pid: Int32?
 
     var body: some View {
-        SectionCard("Process", accessory: {
+        SectionCard(String(localized: "Process"), accessory: {
             if !app.path.isEmpty {
                 Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: app.path)]) } label: {
                     Image(systemName: "magnifyingglass.circle")

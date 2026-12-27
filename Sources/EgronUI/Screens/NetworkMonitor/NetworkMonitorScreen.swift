@@ -69,7 +69,7 @@ private struct MonitorGroupingPicker: View {
         @Bindable var model = model
         Picker("Group by", selection: $model.monitorGrouping) {
             // Grouping by country needs locations.
-            ForEach(ConnectionGrouping.allCases.filter { $0 != .countries || model.settings.showLocations }) { Text($0.title).tag($0) }
+            ForEach(ConnectionGrouping.allCases.filter { $0 != .countries || model.settings.showLocations }) { Text(LocalizedStringKey($0.title)).tag($0) }
         }
         .pickerStyle(.segmented)
         .help("Group connections by")
@@ -85,7 +85,7 @@ private struct MonitorFiltersMenu: View {
         Menu {
             Section("Rule") {
                 Picker("Rule", selection: $model.monitorFilter.decision) {
-                    ForEach(MonitorDecision.allCases) { Text($0.title).tag($0) }
+                    ForEach(MonitorDecision.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
                 }
                 .pickerStyle(.inline).labelsHidden()
             }
@@ -94,7 +94,7 @@ private struct MonitorFiltersMenu: View {
             }
             Section("Direction") {
                 Picker("Direction", selection: $model.monitorFilter.direction) {
-                    ForEach(MonitorFilter.Direction.allCases) { Text($0.title).tag($0) }
+                    ForEach(MonitorFilter.Direction.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
                 }
                 .pickerStyle(.inline).labelsHidden()
             }
@@ -125,7 +125,7 @@ private struct MonitorModeMenu: View {
             }
             .pickerStyle(.inline).labelsHidden()
         } label: {
-            Label(model.mode.longTitle, systemImage: model.mode.symbolName).labelStyle(.titleAndIcon)
+            Label(LocalizedStringKey(model.mode.longTitle), systemImage: model.mode.symbolName).labelStyle(.titleAndIcon)
         }
         .help(model.mode.summary)
         .accessibilityLabel("Operating mode: \(model.mode.longTitle)")

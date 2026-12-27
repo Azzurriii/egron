@@ -70,7 +70,7 @@ private struct AlertCard: View {
             switch scope {
             case .host: (scope, alert.endpoint.displayHost)
             case .domain: (scope, alert.endpoint.host.map(DomainName.baseDomain(of:)) ?? alert.endpoint.displayHost)
-            case .any: (scope, "Any server")
+            case .any: (scope, String(localized: "Any server"))
             }
         }
     }
@@ -85,8 +85,8 @@ private struct AlertCard: View {
 
     private var title: String {
         alert.direction == .incoming
-            ? "\(alert.endpoint.displayHost) wants to connect to \(alert.app.name)"
-            : "\(alert.app.name) wants to connect to \(alert.endpoint.displayHost)"
+            ? String(localized: "\(alert.endpoint.displayHost) wants to connect to \(alert.app.name)")
+            : String(localized: "\(alert.app.name) wants to connect to \(alert.endpoint.displayHost)")
     }
 
     private var location: String? {
@@ -288,10 +288,10 @@ private struct AlertCard: View {
     private var scopeControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             // A menu, not segments: a segment is as wide as its label, and a host name can be wider than the card.
-            ScopePicker(title: "Server", options: serverOptions, selection: $serverScope, style: .menu)
+            ScopePicker(title: String(localized: "Server"), options: serverOptions, selection: $serverScope, style: .menu)
                 .help(serverOptions.first { $0.0 == serverScope }?.1 ?? "")
             HStack(alignment: .top, spacing: 12) {
-                ScopePicker(title: "Port", options: [(.one, String(alert.endpoint.port)), (.any, "Any")], selection: $portScope)
+                ScopePicker(title: String(localized: "Port"), options: [(.one, String(alert.endpoint.port)), (.any, String(localized: "Any"))], selection: $portScope)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Remember").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     Picker("Remember", selection: $remember) { RememberChoices() }
@@ -400,7 +400,7 @@ private struct DetailRow<Value: View>: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(label).foregroundStyle(.secondary).frame(width: 84, alignment: .leading)
+            Text(LocalizedStringKey(label)).foregroundStyle(.secondary).frame(width: 84, alignment: .leading)
             value.frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.callout)
@@ -438,7 +438,7 @@ struct RememberChoices: View {
         let groups = AlertDecision.Remember.menuGroups.map { $0.filter { includeOnce || $0 != .once } }.filter { !$0.isEmpty }
         ForEach(groups.indices, id: \.self) { i in
             if i > 0 { Divider() }
-            ForEach(groups[i], id: \.self) { Text($0.title).tag($0) }
+            ForEach(groups[i], id: \.self) { Text(LocalizedStringKey($0.title)).tag($0) }
         }
     }
 }

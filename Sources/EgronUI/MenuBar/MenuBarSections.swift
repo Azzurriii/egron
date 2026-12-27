@@ -137,7 +137,13 @@ struct MenuBarModeCard: View {
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Operating mode")
-                Text(model.lockdown ? "Mode after Lockdown: \(model.mode.title)" : model.mode.summary)
+                Group {
+                    if model.lockdown {
+                        Text("Mode after Lockdown: \(NSLocalizedString(model.mode.title, comment: "Mode name"))")
+                    } else {
+                        Text(LocalizedStringKey(model.mode.summary))
+                    }
+                }
                     .font(.caption).foregroundStyle(.secondary)
                     .lineLimit(2, reservesSpace: true)
                     .padding(.horizontal, 2)
@@ -166,7 +172,7 @@ private struct ModeButton: View {
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(isSelected ? AnyShapeStyle(mode.tint) : AnyShapeStyle(.fill.tertiary)))
                     .shadow(color: isSelected ? mode.tint.opacity(0.35) : .clear, radius: 5, y: 2)
-                Text(mode.title)
+                Text(LocalizedStringKey(mode.title))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
@@ -176,7 +182,7 @@ private struct ModeButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(mode.title)
+        .accessibilityLabel(LocalizedStringKey(mode.title))
         .accessibilityHint(mode.summary)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -428,7 +434,7 @@ struct MenuBarDetailOptions: View {
             .disabled(s.menuBarShowsGraph && !s.menuBarShowsRates)
         Toggle("Mode", isOn: model.setting(\.menuBarShowsMode))
         Picker("Graph shape", selection: model.setting(\.menuBarGraphShape)) {
-            ForEach(MenuBarGraphShape.allCases) { Text($0.title).tag($0) }
+            ForEach(MenuBarGraphShape.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
         }
         .disabled(!s.menuBarShowsGraph)
         Toggle("Monochrome", isOn: model.setting(\.menuBarMonochrome))

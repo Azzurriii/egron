@@ -59,7 +59,7 @@ struct SidebarFooter: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
                     LiveDot(isLive: model.status.isLive)
-                    Text(model.statusText).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                    Text(NSLocalizedString(model.statusText, comment: "Filter status")).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                 }
                 Text(model.statusSubtitle).font(.caption).foregroundStyle(.secondary).padding(.leading, 16)
             }

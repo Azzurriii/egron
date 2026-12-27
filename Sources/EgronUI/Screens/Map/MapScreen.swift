@@ -187,7 +187,7 @@ struct MapScreen: View {
             .help(style.usesAppleMaps ? "Map style: \(style.title). Map imagery is loaded from Apple." : "Map style: Outlines, drawn by Egron and available offline")
 
             Picker("Time range", selection: $range) {
-                ForEach(TrafficRange.allCases) { Text($0.title).tag($0) }
+                ForEach(TrafficRange.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
             }
             .pickerStyle(.menu)
             .help("Time range")

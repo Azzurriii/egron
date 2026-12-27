@@ -154,7 +154,7 @@ public struct KeyValueRow<Value: View>: View {
 
     public var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.m) {
-            Text(key).foregroundStyle(.secondary)
+            Text(NSLocalizedString(key, comment: "Inspector field name")).foregroundStyle(.secondary)
             Spacer(minLength: Theme.Spacing.m)
             value.multilineTextAlignment(.trailing).tabularNumbers()
         }

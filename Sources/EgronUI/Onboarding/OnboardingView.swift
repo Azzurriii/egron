@@ -132,7 +132,7 @@ struct OnboardingView: View {
                 LabeledContent("Status") {
                     HStack(spacing: Theme.Spacing.s) {
                         LiveDot(isLive: model.status.isLive, color: model.status.isFiltering ? Theme.allowed : Theme.attention)
-                        Text(model.status.text)
+                        Text(NSLocalizedString(model.status.text, comment: "Filter status"))
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -155,8 +155,9 @@ struct OnboardingView: View {
                 Picker("Starting mode", selection: selectedMode) {
                     ForEach(OperatingMode.allCases) { mode in
                         VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                            Text(mode == .silentAllow ? "\(mode.title) (recommended)" : mode.title)
-                            Text(mode.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            let name = NSLocalizedString(mode.title, comment: "Mode name")
+                            Text(mode == .silentAllow ? String(localized: "\(name) (recommended)") : name)
+                            Text(LocalizedStringKey(mode.summary)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(.vertical, Theme.Spacing.xs)
                         .tag(mode)

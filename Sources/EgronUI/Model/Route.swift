@@ -8,14 +8,14 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .networkMonitor: "Network Monitor"
-        case .traffic: "Traffic"
-        case .map: "Map"
-        case .rules: "Rules"
-        case .applications: "Applications"
-        case .profiles: "Profiles"
-        case .blocklists: "Blocklists"
-        case .trackers: "Trackers"
+        case .networkMonitor: String(localized: "Network Monitor")
+        case .traffic: String(localized: "Traffic")
+        case .map: String(localized: "Map")
+        case .rules: String(localized: "Rules")
+        case .applications: String(localized: "Applications")
+        case .profiles: String(localized: "Profiles")
+        case .blocklists: String(localized: "Blocklists")
+        case .trackers: String(localized: "Trackers")
         }
     }
 
@@ -34,18 +34,18 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
 
     public var section: String {
         switch self {
-        case .networkMonitor, .traffic, .map, .trackers: "Monitor"
-        case .rules, .applications, .profiles, .blocklists: "Firewall"
+        case .networkMonitor, .traffic, .map, .trackers: String(localized: "Monitor")
+        case .rules, .applications, .profiles, .blocklists: String(localized: "Firewall")
         }
     }
 
     public var searchPrompt: String? {
         switch self {
-        case .networkMonitor: "Apps, hosts, countries, ports…"
-        case .rules: "Search rules"
-        case .applications: "Search applications"
-        case .blocklists: "Search lists"
-        case .trackers: "Apps, companies, hosts"
+        case .networkMonitor: String(localized: "Apps, hosts, countries, ports…")
+        case .rules: String(localized: "Search rules")
+        case .applications: String(localized: "Search applications")
+        case .blocklists: String(localized: "Search lists")
+        case .trackers: String(localized: "Apps, companies, hosts")
         default: nil
         }
     }

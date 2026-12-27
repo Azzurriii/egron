@@ -106,18 +106,18 @@ struct ProfileDetailView: View {
                 get: { p.mode },
                 set: { newMode in edit { $0.mode = newMode } }
             )) {
-                ForEach(OperatingMode.allCases) { Text($0.title).tag($0) }
+                ForEach(OperatingMode.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
             }
             .pickerStyle(.segmented)
 
             Picker("Incoming without a rule", selection: Binding(get: { p.incomingDefault }, set: { v in edit { $0.incomingDefault = v } })) {
-                ForEach(IncomingDefault.allCases, id: \.self) { Text($0.title).tag($0) }
+                ForEach(IncomingDefault.allCases, id: \.self) { Text(LocalizedStringKey($0.title)).tag($0) }
             }
             .pickerStyle(.segmented)
         } header: {
             Text("Behaviour")
         } footer: {
-            Text(p.mode.summary)
+            Text(LocalizedStringKey(p.mode.summary))
         }
     }
 

@@ -12,7 +12,7 @@ struct GeneralSettings: View {
                 } label: {
                     HStack(spacing: Theme.Spacing.s) {
                         LiveDot(isLive: model.status.isLive, color: model.status.isFiltering ? Theme.allowed : Theme.attention)
-                        Text(model.status.text)
+                        Text(NSLocalizedString(model.status.text, comment: "Filter status"))
                     }
                 }
                 .accessibilityElement(children: .combine)

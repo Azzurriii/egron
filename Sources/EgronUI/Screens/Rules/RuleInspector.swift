@@ -58,7 +58,7 @@ struct RuleInspector: View {
                     Text(sentence).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 Picker("Action", selection: Binding(get: { rule.action }, set: { model.setRuleAction(rule.id, $0) })) {
-                    ForEach(RuleAction.allCases) { Text($0.title).tag($0) }
+                    ForEach(RuleAction.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 Toggle("Enabled", isOn: Binding(get: { rule.isEnabled }, set: { model.setRuleEnabled(rule.id, $0) }))

@@ -54,9 +54,9 @@ struct RuleEditorForm: View {
 
     private var actionHint: String {
         switch draft.action {
-        case .allow: "Matching connections go through."
-        case .deny: "Matching connections are blocked."
-        case .ask: "Egron asks you each time a matching connection is attempted."
+        case .allow: String(localized: "Matching connections go through.")
+        case .deny: String(localized: "Matching connections are blocked.")
+        case .ask: String(localized: "Egron asks you each time a matching connection is attempted.")
         }
     }
 
@@ -126,7 +126,7 @@ struct RuleEditorForm: View {
 
     private var countryButtonLabel: some View {
         HStack(spacing: Theme.Spacing.xs) {
-            Text(draft.countries.isEmpty ? "Choose…" : CountryCode.names(draft.countries).joined(separator: ", ")).lineLimit(2)
+            Text(draft.countries.isEmpty ? String(localized: "Choose…") : CountryCode.names(draft.countries).joined(separator: ", ")).lineLimit(2)
             Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary)
         }
     }
@@ -161,7 +161,7 @@ struct RuleEditorForm: View {
     private var connectionSection: some View {
         Section("Connection") {
             Picker("Direction", selection: $draft.direction) {
-                ForEach(DirectionMatcher.allCases, id: \.self) { Text($0.title).tag($0) }
+                ForEach(DirectionMatcher.allCases, id: \.self) { Text(LocalizedStringKey($0.title)).tag($0) }
             }
             .pickerStyle(.segmented)
             
@@ -223,7 +223,7 @@ struct RuleEditorForm: View {
             }
 
             Picker("Protocol", selection: $draft.transport) {
-                ForEach(TransportMatcher.allCases, id: \.self) { Text($0.title).tag($0) }
+                ForEach(TransportMatcher.allCases, id: \.self) { Text(LocalizedStringKey($0.title)).tag($0) }
             }
             .pickerStyle(.segmented)
             
@@ -261,9 +261,9 @@ struct RuleEditorForm: View {
     private var serverHint: String {
         switch draft.serverKind {
         case .any, .appleDomains, .country: ""
-        case .domain: "Matches the domain and every subdomain, for example slack.com and files.slack.com."
-        case .host: "Matches this exact host name only."
-        case .address: "An IPv4 or IPv6 address, or a range in CIDR form such as 10.0.0.0/8."
+        case .domain: String(localized: "Matches the domain and every subdomain, for example slack.com and files.slack.com.")
+        case .host: String(localized: "Matches this exact host name only.")
+        case .address: String(localized: "An IPv4 or IPv6 address, or a range in CIDR form such as 10.0.0.0/8.")
         }
     }
 
@@ -310,7 +310,7 @@ struct RuleEditorForm: View {
         Section("Lifetime") {
             Picker("Keep", selection: $draft.lifetime) {
                 ForEach(RuleLifetime.presetDurations, id: \.self) { d in
-                    Text("For " + RuleLifetime.durationTitle(d)).tag(RuleDraft.LifetimeChoice.duration(d))
+                    Text(LocalizedStringKey("For " + RuleLifetime.durationTitle(d))).tag(RuleDraft.LifetimeChoice.duration(d))
                 }
                 Divider()
                 Text("Until \(draft.appRef.map(\.name) ?? "the App") Quits").tag(RuleDraft.LifetimeChoice.untilQuit)
