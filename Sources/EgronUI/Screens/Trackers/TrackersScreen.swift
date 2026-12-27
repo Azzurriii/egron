@@ -57,6 +57,15 @@ struct TrackersScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #if EGRON_ASK_DEV
+        .onChange(of: model.askTrackerRange, initial: true) {
+            if let requested = model.askTrackerRange {
+                grouping = .apps
+                range = requested
+                model.askTrackerRange = nil
+            }
+        }
+        #endif
         .navigationTitle(Route.trackers.title)
         .navigationSubtitle(subtitle(report))
         .toolbar {

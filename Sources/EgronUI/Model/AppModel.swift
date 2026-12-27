@@ -135,6 +135,12 @@ public final class AppModel {
         refreshHomeLocation()
     }
     public internal(set) var settings = AppSettings()
+    #if EGRON_ASK_DEV
+    var askEnabled = UserDefaults.standard.bool(forKey: "ask.onDevice")
+    var askStatus = OnDeviceModel.status()
+    var askTraffic: TrafficLookup?
+    var askTrackerRange: TrackerReportRange?
+    #endif
 
     // MARK: - Live traffic
 

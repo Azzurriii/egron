@@ -24,6 +24,9 @@ struct DataSettings: View {
                     Button("Reveal in Finder") { revealDataFolder() }
                 }
             }
+            #if EGRON_ASK_DEV
+            Section("Apple Intelligence") { AskSettings() }
+            #endif
             Section("Monitoring") {
                 Toggle("Look up host names for addresses", isOn: model.setting(\.resolveHostNames))
             }

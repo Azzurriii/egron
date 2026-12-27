@@ -44,6 +44,7 @@ extension AppModel {
         ConnectionQuery.completions(for: text) { field in
             switch field {
             case .app: return recentSearchValues { $0.app.name }
+            case .service: return recentSearchValues { $0.endpoint.service?.name }
             case .host: return recentSearchValues { $0.endpoint.host }
             case .ip: return recentSearchValues { $0.endpoint.ip }
             case .port: return recentSearchValues { String($0.endpoint.port) }
@@ -100,6 +101,7 @@ extension AppModel {
         func key(_ c: Connection) -> String {
             switch grouping {
             case .apps: c.app.id
+            case .services: c.endpoint.service?.name ?? "Unknown service"
             case .domains: DomainName.baseDomain(of: c.endpoint.displayHost)
             case .countries: c.endpoint.geo?.countryCode ?? "??"
             }
@@ -111,7 +113,7 @@ extension AppModel {
             let title: String
             switch grouping {
             case .apps: title = first.app.name
-            case .domains: title = k
+            case .domains, .services: title = k
             case .countries: title = first.endpoint.geo?.country ?? "Unknown location"
             }
             let location = GroupLocation.text(for: cs, groupedByCountry: grouping == .countries)

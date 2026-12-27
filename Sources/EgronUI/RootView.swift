@@ -62,6 +62,7 @@ struct RouteContent: View {
         case .profiles: ProfilesScreen()
         case .blocklists: BlocklistsScreen()
         case .trackers: TrackersScreen()
+        case .watch: WatchScreen()
         }
     }
 }

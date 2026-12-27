@@ -49,6 +49,7 @@ final class MonitorViewModel {
     var firstColumnTitle: String {
         switch model?.monitorGrouping ?? .apps {
         case .apps: "Application / Server"
+        case .services: "Service / Server"
         case .domains: "Domain / Server"
         case .countries: "Country / Server"
         }
@@ -271,6 +272,7 @@ final class MonitorViewModel {
         private func key(_ c: Connection, cache: inout [String: String]) -> String {
             switch basis.grouping {
             case .apps: return c.app.id
+            case .services: return c.endpoint.service?.name ?? "Unknown service"
             case .domains:
                 let host = c.endpoint.displayHost
                 if let known = cache[host] { return known }
@@ -299,7 +301,7 @@ final class MonitorViewModel {
             let title: String
             switch grouping {
             case .apps: title = first.app.name
-            case .domains: title = k
+            case .domains, .services: title = k
             case .countries: title = first.endpoint.geo?.country ?? "Unknown Location"
             }
             // Fold summaries into the same pass that builds the changed group's server rows.

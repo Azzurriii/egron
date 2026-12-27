@@ -12,6 +12,12 @@ struct SidebarView: View {
                 row(.traffic)
                 row(.map)
                 row(.trackers)
+                row(.watch)
+                #if EGRON_ASK_DEV
+                if #available(macOS 26, *), model.canAsk {
+                    AskSheetButton(title: "Ask Egron") { TrafficChat() }.buttonStyle(.plain)
+                }
+                #endif
             }
             Section("Firewall") {
                 if model.groups.isEmpty {

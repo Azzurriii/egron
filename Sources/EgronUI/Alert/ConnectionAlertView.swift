@@ -219,6 +219,10 @@ private struct AlertCard: View {
                     else { Text("Unknown").foregroundStyle(.secondary) }
                 }
                 Divider()
+                if let service = alert.endpoint.service {
+                    DetailRow("Service") { Text(service.name).help("Based on the host name") }
+                    Divider()
+                }
                 if let tracker {
                     DetailRow("Tracker") { Text(tracker).lineLimit(1) }
                     Divider()
@@ -256,20 +260,24 @@ private struct AlertCard: View {
             .padding(.horizontal, 12).padding(.vertical, 2)
             .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-            Button {
-                withAnimation(.snappy(duration: 0.2)) { showDetails.toggle() }
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .rotationEffect(.degrees(showDetails ? 90 : 0))
-                    Text(showDetails ? "Hide details" : "Show details")
+            HStack {
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) { showDetails.toggle() }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .bold))
+                            .rotationEffect(.degrees(showDetails ? 90 : 0))
+                        Text(showDetails ? "Hide details" : "Show details")
+                    }
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
                 }
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(Theme.accent)
+                .buttonStyle(.plain)
+                .accessibilityValue(showDetails ? "Expanded" : "Collapsed")
+                Spacer()
+                ConnectionFacts(app: alert.app, endpoint: alert.endpoint, direction: alert.direction)
             }
-            .buttonStyle(.plain)
-            .accessibilityValue(showDetails ? "Expanded" : "Collapsed")
         }
     }
 

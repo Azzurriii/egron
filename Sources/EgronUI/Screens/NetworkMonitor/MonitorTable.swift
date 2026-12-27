@@ -144,7 +144,7 @@ private struct MonitorNameCell: View {
         switch row.grouping {
         case .apps:
             if let app = row.app { AppIconTile(app: app, size: 20) }
-        case .domains:
+        case .domains, .services:
             Image(systemName: "network").foregroundStyle(.secondary).frame(width: 20, height: 20)
         case .countries:
             if let code = row.countryCode, code != "??" { CountryTag(code) }
@@ -156,6 +156,9 @@ private struct MonitorNameCell: View {
         HStack(spacing: Theme.Spacing.s) {
             if row.subtitle != nil, let app = row.app { AppIconTile(app: app, size: 16) }
             Text(row.title).lineLimit(1).truncationMode(.middle)
+            if row.grouping != .services, let service = row.connection?.endpoint.service {
+                Text(service.name).foregroundStyle(.secondary).lineLimit(1).help("Based on the host name")
+            }
             if let sub = row.subtitle { Text(sub).foregroundStyle(.secondary).lineLimit(1) }
             if row.isIncoming {
                 Image(systemName: "arrow.down.left").font(.caption).foregroundStyle(.secondary)

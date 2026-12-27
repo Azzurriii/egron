@@ -23,6 +23,14 @@ struct TrafficScreen: View {
     }
 
     var body: some View {
+        #if EGRON_ASK_DEV
+        if let lookup = model.askTraffic { TrafficLookupTable(lookup: lookup) } else { standardReport }
+        #else
+        standardReport
+        #endif
+    }
+
+    private var standardReport: some View {
         content
             .navigationTitle(Route.traffic.title)
             .navigationSubtitle("\(range.title), \(appName ?? "all apps")")
