@@ -6,7 +6,7 @@ import Foundation
 /// ordinary text, including its `unknown:value` spelling.
 public struct ConnectionQuery: Sendable, Equatable {
     public enum Field: String, Sendable, CaseIterable {
-        case app, host, ip, port, proto, country, city, verdict, rule, list, dir
+        case app, host, service, ip, port, proto, country, city, verdict, rule, list, dir
     }
 
     public struct Term: Sendable, Hashable {
@@ -184,6 +184,8 @@ public struct ConnectionQuery: Sendable, Equatable {
         case .app:
             return [connection.app.name, connection.app.bundleID ?? "", connection.app.path]
                 .contains { $0.lowercased().contains(folded) }
+        case .service:
+            return endpoint.service?.name.lowercased().contains(folded) == true
         case .host:
             guard let host = endpoint.host else { return false }
             return Self.host(DomainName.normalize(host), matches: term)

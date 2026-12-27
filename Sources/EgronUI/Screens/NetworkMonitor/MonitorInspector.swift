@@ -40,6 +40,8 @@ private struct ConnectionInspector: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 header(c)
                 actions(c)
+                ConnectionFacts(app: c.app, endpoint: c.endpoint, direction: c.direction, decision: c.verdict.reason)
+                    .id(c.id)
                 SectionCard("Matched rule") {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                         Text(matched.title).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
@@ -53,6 +55,9 @@ private struct ConnectionInspector: View {
                 SectionCard("Connection") {
                     VStack(spacing: Theme.Spacing.s) {
                         KeyValueRow("Remote", remote(c), mono: false)
+                        if let service = c.endpoint.service {
+                            KeyValueRow("Service", service.name, mono: false).help("Based on the host name")
+                        }
                         KeyValueRow("Network", c.endpoint.networkLabel, mono: false)
                         KeyValueRow("Port", PortServices.display(c.endpoint.port))
                         KeyValueRow("Protocol", c.endpoint.transport.title)
@@ -164,14 +169,14 @@ private struct GroupInspector: View {
     }
 
     private var kind: String {
-        switch group.grouping { case .apps: "Application"; case .domains: "Domain"; case .countries: "Country" }
+        switch group.grouping { case .apps: "Application"; case .domains: "Domain"; case .services: "Service"; case .countries: "Country" }
     }
 
     @ViewBuilder private var icon: some View {
         switch group.grouping {
         case .apps:
             if let app = group.app { AppIconTile(app: app, size: 40) }
-        case .domains:
+        case .domains, .services:
             Image(systemName: "network").font(.title2).foregroundStyle(.secondary).frame(width: 40, height: 40)
         case .countries:
             if let code = group.countryCode, CountryFlagImage.exists(code, in: model) {

@@ -2,7 +2,7 @@ import Foundation
 import EgronCore
 
 public enum ConnectionGrouping: String, CaseIterable, Sendable, Hashable, Identifiable {
-    case apps, domains, countries
+    case apps, domains, services, countries
     public var id: String { rawValue }
     public var title: String { rawValue.capitalized }
 }

@@ -1,0 +1,192 @@
+{
+  "apps.apple.com": {
+    "category": "Software",
+    "company": "Apple",
+    "name": "App Store"
+  },
+  "chatgpt.com": {
+    "category": "Assistant",
+    "company": "OpenAI",
+    "name": "ChatGPT"
+  },
+  "claude.ai": {
+    "category": "Assistant",
+    "company": "Anthropic",
+    "name": "Claude"
+  },
+  "discord.com": {
+    "category": "Messaging",
+    "company": "Discord",
+    "name": "Discord"
+  },
+  "discord.gg": {
+    "category": "Messaging",
+    "company": "Discord",
+    "name": "Discord"
+  },
+  "discordapp.com": {
+    "category": "Messaging",
+    "company": "Discord",
+    "name": "Discord"
+  },
+  "docs.google.com": {
+    "category": "Documents",
+    "company": "Google",
+    "name": "Google Docs"
+  },
+  "drive.google.com": {
+    "category": "Storage",
+    "company": "Google",
+    "name": "Google Drive"
+  },
+  "dropbox.com": {
+    "category": "Storage",
+    "company": "Dropbox",
+    "name": "Dropbox"
+  },
+  "figma.com": {
+    "category": "Design",
+    "company": "Figma",
+    "name": "Figma"
+  },
+  "github.com": {
+    "category": "Development",
+    "company": "Microsoft",
+    "name": "GitHub"
+  },
+  "gitlab.com": {
+    "category": "Development",
+    "company": "GitLab",
+    "name": "GitLab"
+  },
+  "gmail.com": {
+    "category": "Email",
+    "company": "Google",
+    "name": "Gmail"
+  },
+  "google.com": {
+    "category": "Search",
+    "company": "Google",
+    "name": "Google"
+  },
+  "googlevideo.com": {
+    "category": "Video",
+    "company": "Google",
+    "name": "YouTube"
+  },
+  "icloud.com": {
+    "category": "Cloud services",
+    "company": "Apple",
+    "name": "iCloud"
+  },
+  "mail.google.com": {
+    "category": "Email",
+    "company": "Google",
+    "name": "Gmail"
+  },
+  "meet.google.com": {
+    "category": "Meetings",
+    "company": "Google",
+    "name": "Google Meet"
+  },
+  "music.apple.com": {
+    "category": "Music",
+    "company": "Apple",
+    "name": "Apple Music"
+  },
+  "netflix.com": {
+    "category": "Video",
+    "company": "Netflix",
+    "name": "Netflix"
+  },
+  "nflxvideo.net": {
+    "category": "Video",
+    "company": "Netflix",
+    "name": "Netflix"
+  },
+  "outlook.com": {
+    "category": "Email",
+    "company": "Microsoft",
+    "name": "Outlook"
+  },
+  "outlook.office.com": {
+    "category": "Email",
+    "company": "Microsoft",
+    "name": "Outlook"
+  },
+  "raycast.app": {
+    "category": "Productivity",
+    "company": "Raycast",
+    "name": "Raycast"
+  },
+  "raycast.com": {
+    "category": "Productivity",
+    "company": "Raycast",
+    "name": "Raycast"
+  },
+  "scdn.co": {
+    "category": "Music",
+    "company": "Spotify",
+    "name": "Spotify"
+  },
+  "signal.org": {
+    "category": "Messaging",
+    "company": "Signal Foundation",
+    "name": "Signal"
+  },
+  "slack-edge.com": {
+    "category": "Messaging",
+    "company": "Salesforce",
+    "name": "Slack"
+  },
+  "slack.com": {
+    "category": "Messaging",
+    "company": "Salesforce",
+    "name": "Slack"
+  },
+  "spotify.com": {
+    "category": "Music",
+    "company": "Spotify",
+    "name": "Spotify"
+  },
+  "spotifycdn.com": {
+    "category": "Music",
+    "company": "Spotify",
+    "name": "Spotify"
+  },
+  "teams.microsoft.com": {
+    "category": "Meetings",
+    "company": "Microsoft",
+    "name": "Microsoft Teams"
+  },
+  "whatsapp.com": {
+    "category": "Messaging",
+    "company": "Meta",
+    "name": "WhatsApp"
+  },
+  "whatsapp.net": {
+    "category": "Messaging",
+    "company": "Meta",
+    "name": "WhatsApp"
+  },
+  "youtube.com": {
+    "category": "Video",
+    "company": "Google",
+    "name": "YouTube"
+  },
+  "ytimg.com": {
+    "category": "Video",
+    "company": "Google",
+    "name": "YouTube"
+  },
+  "zoom.com": {
+    "category": "Meetings",
+    "company": "Zoom",
+    "name": "Zoom"
+  },
+  "zoom.us": {
+    "category": "Meetings",
+    "company": "Zoom",
+    "name": "Zoom"
+  }
+}

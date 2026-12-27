@@ -539,11 +539,15 @@ extension AppModel {
             tickedDataVersion = dataVersion; tickedBucket = bucket
         }
         resetDailyCounters(now: clock())
+        #if EGRON_ASK_DEV
+        if n % 10 == 0 { askStatus = OnDeviceModel.status() }
+        #endif
         if n % 5 == 0 { flushDirtyState() }
         if n % 60 == 0 { housekeeping(now) }
     }
 
     func housekeeping(_ now: Date) {
+        notifyWatch()
         checkDatabaseUpdates(now: now)
         refreshDueBlocklists(now: now)
         extendTrackerBlocks()

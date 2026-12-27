@@ -201,6 +201,11 @@ struct RulesScreen: View {
             }
             .help("Import or export rules, add a group")
         }
+        #if EGRON_ASK_DEV
+        if #available(macOS 26, *), model.canAsk {
+            ToolbarItem { AskSheetButton(title: "Describe a Rule") { AskRuleBuilder() } }
+        }
+        #endif
         ToolbarItem(placement: .primaryAction) {
             Button { model.presentNewRuleEditor() } label: { Label("New Rule", systemImage: "plus") }
                 .help("New rule (⌘N)")

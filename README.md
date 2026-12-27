@@ -82,6 +82,16 @@ Each [release](https://github.com/Azzurriii/egron/releases) lists the build comm
     codesign -dv --verbose=2 /Applications/Egron.app 2>&1 | grep TeamIdentifier
     spctl --assess -vv /Applications/Egron.app
 
+## Connection details and Watch
+
+In an alert or the Network Monitor inspector, choose **Connection Details** to see the app’s signature, network, known trackers and recorded history. When a signed app supplies an [Internet Access Policy](https://www.obdev.at/iap/index.html), Egron shows the developer’s explanation and any stated consequences of blocking the connection.
+
+Group by **Services** or search for `service:Spotify`. Service names come from a small built-in domain list. A host name can be supplied by an app, so the label cannot establish who operates a server. To suggest a missing service, open a GitHub issue with the public domain and service name. Leave private connection logs out.
+
+**Watch** shows today’s traffic totals. After seven active days per app, it can flag large uploads, a new destination country or a change to a program pinned by a rule. Unusual activity can be harmless. Notifications are off by default. Watch never changes a rule or answers an alert.
+
+These features are free, work offline and require no Apple Intelligence. See [Ask Egron](docs/ASK-EGRON.md) for the disabled development flag, optional on-device features and accuracy checks.
+
 ## Free and Pro
 
 The core firewall is free. Pro unlocks extra workflow features:

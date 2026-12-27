@@ -15,10 +15,16 @@ public enum LicenseState: Hashable, Sendable {
 public enum ProFeature: String, Identifiable, Hashable, Sendable, CaseIterable {
     case profiles, networkSwitching, blocklists, trafficExport, appGroups, rulesTransfer, scheduledRules
 
+    #if EGRON_ASK_DEV
+    case askWorkflows
+    #endif
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
+        #if EGRON_ASK_DEV
+        case .askWorkflows: "Ask Egron workflows"
+        #endif
         case .profiles: "More Profiles"
         case .networkSwitching: "Switching by Network"
         case .blocklists: "Blocklists"
@@ -31,6 +37,9 @@ public enum ProFeature: String, Identifiable, Hashable, Sendable, CaseIterable {
 
     public var summary: String {
         switch self {
+        #if EGRON_ASK_DEV
+        case .askWorkflows: "Ask about traffic, draft rules and summarize the day on this Mac."
+        #endif
         case .profiles: "Keep separate sets of rules and blocklists, like Home, Work and Travel."
         case .networkSwitching: "Switch profiles automatically when you join a Wi-Fi network or plug in Ethernet."
         case .blocklists: "Subscribe to or import lists of ad, tracker and malware domains, with exceptions for what you need."
