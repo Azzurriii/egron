@@ -30,12 +30,13 @@ public enum RuleAnalyzer {
         // Only an exact host or a parent domain can cover a named server, apart
         // from wildcard and Apple rules. Keep covers() as the final authority.
         var hosts: [String: [Int]] = [:], domains: [String: [Int]] = [:]
-        var general: [Int] = [], networks: [Int] = []
+        var general: [Int] = [], networks: [Int] = [], countries: [Int] = []
         for (i, rule) in rules.enumerated() where rule.isEnabled && rule.exceptionForBlocklistID == nil && !rule.lifetime.isExpired(at: now) {
             switch rule.condition.server {
             case .host(let host): hosts[host, default: []].append(i)
             case .domain(let name): domains[DomainName.normalize(name), default: []].append(i)
             case .cidr: networks.append(i)
+            case .country: countries.append(i)
             case .any, .appleDomains: general.append(i)
             }
         }
@@ -48,6 +49,7 @@ public enum RuleAnalyzer {
             switch rule.condition.server {
             case .any, .appleDomains: return false
             case .cidr: return matches(networks)
+            case .country: return matches(countries)
             case .host(let host):
                 if matches(hosts[host]) { return true }
                 name = host
@@ -116,6 +118,7 @@ public enum RuleAnalyzer {
         case (.domain(let d), .domain(let e)): serverOK = DomainName.matches(host: e, domain: d)
         case (.domain(let d), .host(let h)): serverOK = DomainName.matches(host: h, domain: d)
         case (.cidr(let x), .cidr(let y)): serverOK = x.covers(y)
+        case (.country(let x), .country(let y)): serverOK = x.isSuperset(of: y)
         case (.host(let x), .host(let y)): serverOK = x == y
         case (.appleDomains, .appleDomains): serverOK = true
         case (.appleDomains, .domain(let h)), (.appleDomains, .host(let h)): serverOK = AppleServices.isAppleDomain(h)

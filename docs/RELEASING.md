@@ -25,7 +25,8 @@ SPARKLE_BIN=$(dirname "$(find ~/Library/Developer/Xcode/DerivedData build/Derive
 
 1. Raise `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in the project. Sparkle compares the build number
    (`CFBundleVersion`), so it must always go up. Replace `Resources/GeoIP/dbip-country-lite.mmdb` and
-   `dbip-asn-lite.mmdb` with this month's DB-IP releases if they are older.
+   `dbip-asn-lite.mmdb` with this month's DB-IP releases if they are older. The filter decides country rules with the
+   country file, which is updated only with releases.
 2. Archive, export with Developer ID, build `Egron-<version>.dmg`, notarize and staple it. Do this before the next
    step: the update signature covers the DMG's exact bytes, and stapling changes them.
 3. Put the DMG alone in a new folder, optionally with release notes named `Egron-<version>.html` (an HTML fragment,

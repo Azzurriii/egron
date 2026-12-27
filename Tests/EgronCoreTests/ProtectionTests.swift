@@ -153,7 +153,7 @@ import Testing
         let until = Fx.t0.addingTimeInterval(900)
         var config = RuleEngine.Configuration(rules: [deny], groups: [Fx.group], blocklists: [Fx.blocklist(["*.slack.com"])], mode: .silentDeny)
         config.pause = FilterPause(until: until, bootTime: Fx.t0.addingTimeInterval(-3600))
-        let engine = RuleEngine(config)
+        let engine = RuleEngine(config, countryOf: nil)
         let paused = engine.evaluate(Fx.req(), now: Fx.t0)
         #expect(paused.action == .allow && paused.source == .paused)
         #expect(engine.evaluate(Fx.req(), now: until).action == .deny)
@@ -171,7 +171,7 @@ import Testing
     @Test func theFilterSwitchStillComesFirst() {
         var config = RuleEngine.Configuration(groups: [Fx.group], filterEnabled: false)
         config.pause = FilterPause(until: nil)
-        #expect(RuleEngine(config).evaluate(Fx.req()).source == .filterDisabled)
+        #expect(RuleEngine(config, countryOf: nil).evaluate(Fx.req()).source == .filterDisabled)
     }
 
     @Test func pauseTravelsWithTheConfiguration() throws {

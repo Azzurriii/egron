@@ -68,6 +68,9 @@ public enum RuleValidator {
         switch rule.condition.server {
         case .host(let h): if !DomainName.isValid(h) { issues.append("“\(h)” is not a valid host name") }
         case .domain(let d): if !DomainName.isValid(d) { issues.append("“\(d)” is not a valid domain") }
+        case .country(let codes):
+            if codes.isEmpty { issues.append("no country is chosen") }
+            for code in codes.sorted() where CountryCode.normalize(code) != code { issues.append("“\(code)” is not a country code") }
         case .any, .cidr, .appleDomains: break
         }
         if case .range(let lo, let hi) = rule.condition.port, lo > hi { issues.append("port range \(lo) to \(hi) is reversed") }

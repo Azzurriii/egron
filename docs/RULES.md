@@ -1,6 +1,6 @@
 # Rule evaluation
 
-`RuleEngine` (EgronCore/Engine/RuleEngine.swift) is deterministic: no I/O, no clock reads (time is a parameter), no randomness.
+`RuleEngine` (EgronCore/Engine/RuleEngine.swift) is deterministic: no I/O except reading the bundled country database, no clock reads (time is a parameter), no randomness.
 Order of rules in a list never matters.
 
 ## Lockdown
@@ -33,7 +33,7 @@ A rule is considered only if all of these hold:
    login session or after a reboot; an `untilRestart` rule ends at the next launch after a reboot. Until then the filter
    keeps enforcing the configuration it saved);
 4. it has no schedule, or the time is inside its schedule (see below);
-5. all of its conditions match: app (signature or path, app group, or Apple services), server (host, domain, CIDR/IP, Apple domains), port, protocol (QUIC counts as UDP), direction, interface.
+5. all of its conditions match: app (signature or path, app group, or Apple services), server (host, domain, CIDR/IP, country, Apple domains), port, protocol (QUIC counts as UDP), direction, interface.
 
 App by signature: the bundle identifier must match **and** the running code's signature must validate and belong to the rule's
 team. A rule without a team is for Apple's own software (Apple platform code has no team identifier), so it needs Apple's signature;
@@ -75,7 +75,20 @@ mode say (`Verdict.Source.systemEssential`, "DNS lookups relayed by Egron"), and
 process connects only for the DNS proxy, and holding or dropping those connections would stop every lookup on the Mac.
 
 Domain matching: `slack.com` matches `slack.com` and `a.b.slack.com`, never `notslack.com`. Names are lowercased, trailing dot ignored.
-CIDR works for IPv4 and IPv6 (IPv4-mapped IPv6 is normalised to IPv4; v4 never matches a v6 range). Hostname-only requests cannot match address rules.
+CIDR works for IPv4 and IPv6 (IPv4-mapped IPv6 is normalised to IPv4; v4 never matches a v6 range). Hostname-only requests cannot match address or country rules.
+
+Countries: `ServerMatcher.country` holds ISO 3166 alpha-2 codes and matches when the remote address is in one of them. The
+address decides, never the host name, in both directions. The country comes from DB-IP Country Lite (`CountryDatabase`), bundled
+in the filter extension as well as the app, so country rules apply with the app closed. The file is checked for size and format
+before use; if it cannot be used, country rules match nothing and the extension logs a fault. It is updated only with Egron
+releases, so an address that moved to another country is judged by its old one until then. A city database downloaded for the Map
+is never used for rules, so the Map can show another country than the one a rule saw. Private, link-local, loopback, multicast,
+carrier-grade NAT and unlisted addresses (including DB-IP's "ZZ") have no country and never match. A NAT64 address in
+`64:ff9b::/96` is judged by the IPv4 address in it; networks that use a prefix of their own cannot be recognised. For a
+connection through a proxy, VPN or CDN the country is the one of the server the Mac connects to.
+A country rule is stored under its own kind, which a version of Egron without country rules rejects instead of reading it as a
+rule for every server. The extension's Mach service name carries the build number, so an updated app does not send country rules
+to the extension it replaces.
 
 Schedules: `Rule.schedule` (`RuleSchedule`, EgronCore/Models/RuleSchedule.swift) holds days of the week and a start and end
 time, in minutes after midnight. Times are wall-clock times in the Mac's time zone (`RuleEngine.timeZone`, which follows the
@@ -96,12 +109,17 @@ applying without it.
    rules the steps below apply. Alerts never create priority rules; **Allow** in What Was Blocked makes one only when an ordinary
    rule would still lose.
 1. **Specificity**, more specific beats broader. Compared lexicographically in this order:
-   server (host or single IP > domain, more labels first > CIDR, longer prefix first > any or Apple domains),
+   server (host or single IP > domain, more labels first > CIDR, longer prefix first > country, fewer countries first >
+   any or Apple domains),
    then port (single > range > any), then application (specific app > app group or Apple services > any app),
    then the number of non-wildcard protocol / direction / interface conditions.
 2. **User rule beats blocklist** at equal specificity (see below).
 3. **Deny beats ask beats allow.**
 4. Newest `createdAt`, then rule id (total order).
+
+A country is broader than an address range, so a host, domain or CIDR rule, and any blocklist entry, decides before it.
+`Allow Slack → any server in Germany` with `Deny Slack → any server` keeps Slack in Germany (and blocks its local connections, which
+have no country). `Deny any app → any server in X` beats `Allow Slack → any server`.
 
 ## 3. Blocklists
 Entries of enabled blocklists (enabled in the active profile) act like deny rules for outgoing connections with any app and any port,

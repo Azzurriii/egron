@@ -38,6 +38,7 @@ egron explain --app /usr/bin/curl --address 192.0.2.8 --udp --port 53 --incoming
 Use an installed bundle identifier, absolute path to an app or executable, or an identity recorded in history.
 The tool prefers the file on disk and falls back to a unique recorded identity. It never treats a bundle
 identifier alone as proof of a signature. Specify exactly one host or address. No DNS lookup is made.
+Country rules are checked only with `--address`, using the app's bundled country database.
 The default is outgoing TCP on port 443. The simulation assumes Wi-Fi on en0 and no additional local subnet evidence.
 
 The first decision comes from the filter's [rule engine](RULES.md). For a winning rule or blocklist entry,

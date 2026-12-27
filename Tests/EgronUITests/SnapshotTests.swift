@@ -97,6 +97,20 @@ import EgronCore
                         to: out.appendingPathComponent("settings-general-about.png"))
     }
 
+    @Test func renderRuleEditorWithCountries() throws {
+        guard let dir = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DIR"] else { return }
+        let out = URL(fileURLWithPath: dir)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let m = AppModel.preview
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        m.countryFlags = CountryFlagLibrary(url: root.appendingPathComponent("Resources/Flags/flags.json"))
+        let rule = Rule(action: .deny, condition: RuleCondition(app: .appleServices, server: .country(["DE", "FR"])), groupID: m.groups.first?.id ?? UUID())
+        let editor = RuleEditorForm(request: RuleEditorRequest(rule: rule, isNew: false)).environment(m)
+        try Self.render(editor, size: CGSize(width: 560, height: 1100), appearance: .aqua, to: out.appendingPathComponent("rule-editor-countries.png"))
+        try Self.render(CountryPickerPopover(selection: .constant(["DE", "FR"])).environment(m), size: CGSize(width: 300, height: 380),
+                        appearance: .aqua, to: out.appendingPathComponent("country-picker.png"))
+    }
+
     @Test func renderOnboarding() throws {
         guard let dir = ProcessInfo.processInfo.environment["EGRON_SNAPSHOT_DIR"] else { return }
         let out = URL(fileURLWithPath: dir)

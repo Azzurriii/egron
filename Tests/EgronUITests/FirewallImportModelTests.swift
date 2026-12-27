@@ -37,9 +37,9 @@ struct FirewallImportModelTests {
         #expect(current.subscription?.isDue(at: now.addingTimeInterval(3601)) == false)
         #expect(model.rules == [original[0]] && model.blocklists[0] == lists[0])
         let request = ConnectionRequest(app: T.slack, host: "new.example", ip: nil, port: 443)
-        #expect(RuleEngine(model.engineConfiguration).evaluate(request).action != .deny)
+        #expect(RuleEngine(model.engineConfiguration, countryOf: nil).evaluate(request).action != .deny)
         model.setGroupEnabled(group.id, true)
-        #expect(RuleEngine(model.engineConfiguration).evaluate(request).action == .deny)
+        #expect(RuleEngine(model.engineConfiguration, countryOf: nil).evaluate(request).action == .deny)
         #expect(model.deleteGroup(group.id))
         #expect(model.blocklists == [lists[0]])
     }

@@ -10,12 +10,12 @@ extension RuleEngine {
         switch verdict.source {
         case .rule(let id):
             remaining.rules.removeAll { $0.id == id }
-            fallback = RuleEngine(remaining, reusing: self)
+            fallback = RuleEngine(remaining, reusing: self, countryOf: countryOf)
         case .blocklist(let id, let entry):
             guard let index = remaining.blocklists.firstIndex(where: { $0.id == id }) else { return (verdict, nil) }
             remaining.blocklists[index].entries.removeAll { $0.value == entry }
             // The copy still has the original version. Rebuild to reveal overlapping entries.
-            fallback = RuleEngine(remaining)
+            fallback = RuleEngine(remaining, countryOf: countryOf)
         default:
             return (verdict, nil)
         }

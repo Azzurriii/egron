@@ -370,6 +370,16 @@ private final class Counter: @unchecked Sendable {
         #expect(RuleDraft(rule: Rule(action: .allow, condition: RuleCondition(), lifetime: .untilLogout, groupID: UUID())).lifetime == .untilLogout)
     }
 
+    @Test func draftKeepsCountries() {
+        let rule = Rule(action: .deny, condition: RuleCondition(server: .country(["DE", "FR"])), groupID: UUID())
+        var draft = RuleDraft(rule: rule)
+        guard case .success(let same) = draft.build() else { Issue.record("draft did not build"); return }
+        #expect(same.condition == rule.condition)
+        draft.countries = []
+        guard case .failure(let errors) = draft.build() else { Issue.record("no country was accepted"); return }
+        #expect(errors.messages == ["Choose at least one country."])
+    }
+
     @Test func ruleEditorBuildsASchedule() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         var draft = RuleDraft(rule: Rule(action: .deny, condition: RuleCondition(server: .host("a.example")), groupID: UUID()), now: now)

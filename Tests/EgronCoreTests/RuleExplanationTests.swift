@@ -71,14 +71,14 @@ import Testing
 
     @Test func unconditionalDecisionsAndDefaultsHaveNoAlternative() {
         var config = RuleEngine.Configuration(rules: [Fx.rule(.deny)], groups: [Fx.group], filterEnabled: false)
-        #expect(RuleEngine(config).explain(Fx.req(), now: Fx.t0).next == nil)
+        #expect(RuleEngine(config, countryOf: nil).explain(Fx.req(), now: Fx.t0).next == nil)
         config.filterEnabled = true
         config.pause = FilterPause(until: nil, bootTime: Fx.t0)
-        #expect(RuleEngine(config).explain(Fx.req(), now: Fx.t0).next == nil)
+        #expect(RuleEngine(config, countryOf: nil).explain(Fx.req(), now: Fx.t0).next == nil)
         config.pause = nil
         let configd = AppIdentity(name: "configd", path: "/usr/libexec/configd", signing: .apple)
         let dhcp = Fx.req(configd, port: 67, transport: .udp)
-        #expect(RuleEngine(config).explain(dhcp, now: Fx.t0).next == nil)
+        #expect(RuleEngine(config, countryOf: nil).explain(dhcp, now: Fx.t0).next == nil)
         #expect(Fx.engine([]).explain(Fx.req(), now: Fx.t0).next == nil)
     }
 }

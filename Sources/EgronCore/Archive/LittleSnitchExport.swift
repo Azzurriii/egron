@@ -35,6 +35,7 @@ public struct LittleSnitchExport: Sendable {
             case .host(let host): row["remote-hosts"] = host
             case .domain(let domain): row["remote-domains"] = domain
             case .cidr(let range): row["remote-addresses"] = range.description
+            case .country: skip("Country condition"); continue
             case .appleDomains: skip("Apple domains"); continue
             }
             if c.port != .any { row["ports"] = c.port.title }

@@ -6,6 +6,7 @@ struct RuleEditorForm: View {
     @Environment(AppModel.self) private var model
     @State private var draft: RuleDraft
     @State private var showAppPicker = false
+    @State private var showCountryPicker = false
     @State private var upgrade: ProFeature?
     private let request: RuleEditorRequest
 
@@ -123,6 +124,13 @@ struct RuleEditorForm: View {
         }
     }
 
+    private var countryButtonLabel: some View {
+        HStack(spacing: Theme.Spacing.xs) {
+            Text(draft.countries.isEmpty ? "Choose…" : CountryCode.names(draft.countries).joined(separator: ", ")).lineLimit(2)
+            Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
     @ViewBuilder
     private func identityControls(_ ref: AppRef) -> some View {
         if ref.bundleID != nil {
@@ -163,13 +171,23 @@ struct RuleEditorForm: View {
                 Text("Domain").tag(RuleDraft.ServerKind.domain)
                 Text("Host").tag(RuleDraft.ServerKind.host)
                 Text("IP / Range").tag(RuleDraft.ServerKind.address)
+                Text("Country").tag(RuleDraft.ServerKind.country)
                 if draft.appKind == .appleServices || draft.serverKind == .appleDomains {
                     Text("Apple Domains").tag(RuleDraft.ServerKind.appleDomains)
                 }
             }
             .pickerStyle(.segmented)
             
-            if draft.serverKind != .any && draft.serverKind != .appleDomains {
+            switch draft.serverKind {
+            case .any, .appleDomains: EmptyView()
+            case .country:
+                LabeledContent("Countries") {
+                    Button { showCountryPicker = true } label: { countryButtonLabel }
+                        .popover(isPresented: $showCountryPicker, arrowEdge: .bottom) {
+                            CountryPickerPopover(selection: $draft.countries).environment(model)
+                        }
+                }
+            case .domain, .host, .address:
                 TextField("Server value", text: $draft.serverText, prompt: Text(serverPrompt))
                     .font(.egMono)
                     .autocorrectionDisabled()
@@ -233,7 +251,7 @@ struct RuleEditorForm: View {
 
     private var serverPrompt: String {
         switch draft.serverKind {
-        case .any, .appleDomains: ""
+        case .any, .appleDomains, .country: ""
         case .domain: "slack.com"
         case .host: "wss-primary.slack.com"
         case .address: "203.0.113.0/24"
@@ -242,7 +260,7 @@ struct RuleEditorForm: View {
 
     private var serverHint: String {
         switch draft.serverKind {
-        case .any, .appleDomains: ""
+        case .any, .appleDomains, .country: ""
         case .domain: "Matches the domain and every subdomain, for example slack.com and files.slack.com."
         case .host: "Matches this exact host name only."
         case .address: "An IPv4 or IPv6 address, or a range in CIDR form such as 10.0.0.0/8."

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Deterministic rule evaluation. No I/O, no clock reads (time is a parameter), no randomness.
+/// Deterministic rule evaluation. No I/O beyond `countryOf`, no clock reads (time is a parameter), no randomness.
 ///
 /// ## Precedence (highest first)
 ///
@@ -15,7 +15,7 @@ import Foundation
 /// the specificity of the entry), the winner is chosen by, in order:
 /// 0. **A priority rule beats one that is not** (`Rule.isPriority`). Blocklist entries are never priority.
 /// 1. **More specific beats broader.** Specificity compares lexicographically: server (host or single IP >
-///    domain, deeper domain first > CIDR, longer prefix first > any), then port (single > range > any), then
+///    domain, deeper domain first > CIDR, longer prefix first > country, fewer first > any), then port (single > range > any), then
 ///    application (specific app > app group > any app), then the count of transport/direction/interface conditions.
 /// 2. **At equal specificity a user rule beats a blocklist entry.** This is how "exceptions" to a blocklist
 ///    work: an allow rule for the same domain wins, but a broader allow ("Allow Safari → any server") loses to
@@ -76,6 +76,7 @@ public struct RuleEngine: Sendable {
     // Store offsets into configuration.rules, never copies of rules or cached decisions.
     private var byHost: [String: [Int]] = [:]
     private var byDomain: [String: [Int]] = [:]
+    private var byCountry: [String: [Int]] = [:]
     private var otherRules: [Int] = []
     private let blocklistIndex: BlocklistIndex
     /// The list versions `blocklistIndex` was built from, in order, so a later engine can reuse it.
@@ -83,11 +84,14 @@ public struct RuleEngine: Sendable {
     private let blocklistNames: [UUID: String]
     /// The zone scheduled rules read their times in. Follows the Mac's setting as it changes; tests set a fixed one.
     public var timeZone: TimeZone = .autoupdatingCurrent
+    /// Where country rules look addresses up. Without it they match nothing.
+    let countryOf: CountryLookup?
 
     /// - Parameter previous: An engine whose blocklist index is reused when the active lists are the same versions,
     ///   so a rule change does not rebuild an index of hundreds of thousands of entries.
-    public init(_ configuration: Configuration, reusing previous: RuleEngine? = nil) {
+    public init(_ configuration: Configuration, reusing previous: RuleEngine? = nil, countryOf: CountryLookup?) {
         self.configuration = configuration
+        self.countryOf = countryOf
         let profile = configuration.profile
         self.activeGroupIDs = Set(configuration.groups.filter { g in
             g.isEnabled && (profile == nil || profile!.enabledGroupIDs.contains(g.id))
@@ -109,6 +113,7 @@ public struct RuleEngine: Sendable {
             switch rule.condition.server {
             case .host(let name): byHost[DomainName.normalize(name), default: []].append(i)
             case .domain(let name): byDomain[DomainName.normalize(name), default: []].append(i)
+            case .country(let codes): for code in codes { byCountry[code, default: []].append(i) }
             case .any, .appleDomains, .cidr: otherRules.append(i)
             }
         }
@@ -116,19 +121,21 @@ public struct RuleEngine: Sendable {
 
     public init(rules: [Rule] = [], groups: [RuleGroup] = [], blocklists: [Blocklist] = [], appGroups: [AppGroup] = [],
                 profile: Profile? = nil, mode: OperatingMode = .alert, filterEnabled: Bool = true,
-                allowIncomingFromLocalNetwork: Bool = true, lockdown: Bool = false) {
+                allowIncomingFromLocalNetwork: Bool = true, lockdown: Bool = false, countryOf: CountryLookup? = nil) {
         self.init(Configuration(rules: rules, groups: groups, blocklists: blocklists, appGroups: appGroups,
                                 profile: profile, mode: mode, filterEnabled: filterEnabled,
-                                allowIncomingFromLocalNetwork: allowIncomingFromLocalNetwork, lockdown: lockdown))
+                                allowIncomingFromLocalNetwork: allowIncomingFromLocalNetwork, lockdown: lockdown),
+                  countryOf: countryOf)
     }
 
     /// Visit enabled candidates without allocating a results array. Lifetime, schedule, identity
     /// and the full condition are still checked at decision time.
-    func forEachCandidate(for request: ConnectionRequest, _ visit: (Rule) -> Void) {
+    func forEachCandidate(for request: ConnectionRequest, country: String?, _ visit: (Rule) -> Void) {
         func consider(_ indices: [Int]) {
             for i in indices { visit(configuration.rules[i]) }
         }
         consider(otherRules)
+        if let country, let rules = byCountry[country] { consider(rules) }
         if let host = request.host {
             if let exact = byHost[host] { consider(exact) }
             // Bound suffix hashing even for malformed, arbitrarily long input. Let the original
@@ -166,9 +173,10 @@ public struct RuleEngine: Sendable {
         }
         var best: Candidate?
         var programChanged = false
-        forEachCandidate(for: request) { rule in
+        let country = country(of: request)
+        forEachCandidate(for: request, country: country) { rule in
             guard !rule.lifetime.isExpired(at: now) else { return }
-            if matches(rule.condition, request) && rule.isScheduled(at: now, in: timeZone) {
+            if matches(rule.condition, request, country: country) && rule.isScheduled(at: now, in: timeZone) {
                 let c = Candidate.rule(rule)
                 if best == nil || c.beats(best!) { best = c }
             } else if best == nil, !programChanged, case .app(var ref) = rule.condition.app,
@@ -177,7 +185,7 @@ public struct RuleEngine: Sendable {
                 ref.pinnedHash = nil
                 var condition = rule.condition
                 condition.app = .app(ref)
-                programChanged = matches(condition, request) && rule.isScheduled(at: now, in: timeZone)
+                programChanged = matches(condition, request, country: country) && rule.isScheduled(at: now, in: timeZone)
             }
         }
         if request.direction == .outgoing, let hit = blocklistIndex.match(host: request.host, ip: request.ip) {
@@ -225,13 +233,21 @@ public struct RuleEngine: Sendable {
 
     /// Rules that pass the enabled / group / profile / expiry / schedule filters and whose conditions match.
     public func applicableRules(for request: ConnectionRequest, now: Date) -> [Rule] {
-        configuration.rules.filter { rule in
+        let country = country(of: request)
+        return configuration.rules.filter { rule in
             rule.isEnabled && activeGroupIDs.contains(rule.groupID) && !rule.lifetime.isExpired(at: now)
-                && matches(rule.condition, request) && rule.isScheduled(at: now, in: timeZone)
+                && matches(rule.condition, request, country: country) && rule.isScheduled(at: now, in: timeZone)
         }
     }
 
-    public func matches(_ c: RuleCondition, _ r: ConnectionRequest) -> Bool {
+    /// The country of the remote address, `nil` when only a host name is known or no active rule names a country.
+    /// Looked up once per decision, however many country rules there are.
+    private func country(of r: ConnectionRequest) -> String? {
+        guard !byCountry.isEmpty, let countryOf, let ip = r.ip.flatMap(IPAddress.init) else { return nil }
+        return countryOf(ip)
+    }
+
+    private func matches(_ c: RuleCondition, _ r: ConnectionRequest, country: String?) -> Bool {
         switch c.app {
         case .any: break
         case .app(let ref): if !ref.matches(r.app) { return false }
@@ -245,6 +261,7 @@ public struct RuleEngine: Sendable {
         case .domain(let d): guard let host = r.host, DomainName.matches(host: host, domain: d) else { return false }
         case .cidr(let range):
             guard let ip = r.ip.flatMap(IPAddress.init), range.contains(ip) else { return false }
+        case .country(let codes): guard let country, codes.contains(country) else { return false }
         case .appleDomains: guard let host = r.host, AppleServices.isAppleDomain(host) else { return false }
         }
         return c.port.matches(r.port) && c.transport.matches(r.transport) && c.direction.matches(r.direction) && c.interface.matches(r.interface)
