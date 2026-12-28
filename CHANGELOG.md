@@ -2,10 +2,17 @@
 
 All notable changes to Egron. Each version links to its GitHub release, where the DMG and checksums live.
 
-## [Unreleased]
+## [1.9.0] - 2026-12-28
 
 ### Added
 
+- **Country rules** allow or deny connections by the country of the remote address, in both directions
+  ([#82](https://github.com/Azzurriii/egron/issues/82)). Choose **Country** as the server in the rule editor and pick
+  one or more countries. The filter looks addresses up offline, so the rules also apply with the app closed. Host,
+  domain, IP range and blocklist entries decide before a country, and local addresses never match one.
+- Connection alerts show the host, the network an address belongs to, such as Fastly, Inc. (AS54113), and the tracker
+  when the host is a known one ([#80](https://github.com/Azzurriii/egron/issues/80)). Network Monitor has a sortable
+  **Network** column and shows the network in the inspector. All of it is looked up offline.
 - Egron in Simplified Chinese. Thanks to [@Xuecheng377](https://github.com/Xuecheng377) for the translation
   ([#131](https://github.com/Azzurriii/egron/issues/131)).
 - Egron in Traditional Chinese, Japanese, German, French, Spanish, Korean, Brazilian Portuguese, Italian, Russian and
@@ -13,10 +20,12 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Changed
 
+- The monthly city database update also refreshes the network database.
 - Numbers and data amounts use the decimal and thousands separators of the Mac's region.
 
 ### Fixed
 
+- The location in a connection alert no longer always reads Unknown.
 - The summary in an alert for an incoming connection names the server first, like the title. Thanks to
   [@Xuecheng377](https://github.com/Xuecheng377).
 
