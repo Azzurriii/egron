@@ -68,9 +68,15 @@ Egron follows your Mac's language and is available in English, Simplified and Tr
 
 Requires macOS 15 or later.
 
-1. Download the DMG from the [latest release](https://github.com/Azzurriii/egron/releases/latest).
-2. Drag Egron into **Applications** (macOS won't run the network filter from anywhere else).
-3. Launch Egron and follow the setup assistant to approve the filter.
+To install with [Homebrew](https://formulae.brew.sh/cask/egron), run this command in Terminal.
+
+```sh
+brew install --cask egron
+```
+
+Or download the DMG from the [latest release](https://github.com/Azzurriii/egron/releases/latest) and drag Egron into **Applications**. macOS only runs the network filter from that folder.
+
+Open Egron and follow the setup assistant to approve the filter.
 
 Until you allow the filter, Egron can log connections but won't be able to block them.
 
