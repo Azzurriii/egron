@@ -2,6 +2,13 @@
 
 All notable changes to Egron. Each version links to its GitHub release, where the DMG and checksums live.
 
+## [1.9.1] - 2026-12-28
+
+### Added
+
+- Choose the app's language in **Settings > General > Language**. **System Default** follows the Mac's language. The
+  change applies after you quit and reopen Egron.
+
 ## [1.9.0] - 2026-12-28
 
 ### Added
