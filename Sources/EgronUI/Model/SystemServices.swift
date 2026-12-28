@@ -149,7 +149,7 @@ enum AppLocationError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .signatureMismatch(let url): "The app at \(url.path) is not signed like this copy of Egron."
+        case .signatureMismatch(let url): String(localized: "The app at \(url.path) is not signed like this copy of Egron.")
         }
     }
 }

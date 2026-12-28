@@ -5,7 +5,11 @@ enum MapShow: String, CaseIterable, Identifiable {
     case all, allowed, denied
     var id: String { rawValue }
     var title: String {
-        switch self { case .all: "All"; case .allowed: "Allowed"; case .denied: "Denied" }
+        switch self {
+        case .all: String(localized: "All", comment: "A filter: allowed and denied connections.")
+        case .allowed: String(localized: "Allowed")
+        case .denied: String(localized: "Denied")
+        }
     }
 
     func includes(_ c: Connection) -> Bool {
@@ -97,5 +101,25 @@ struct MapAggregate: Equatable {
                            isDenied: pin.allDenied, denied: pin.denied, name: pin.city)
             }
         }
+    }
+}
+
+/// Lines the two maps show for a place.
+enum MapText {
+    /// "12 allowed, 3 denied"
+    static func verdicts(connections: Int, denied: Int) -> String {
+        let allowed = String(localized: "\(connections - denied) allowed", comment: "Connections.")
+        return denied > 0 ? [allowed, String(localized: "\(denied) denied", comment: "Connections.")].commaJoined : allowed
+    }
+
+    static func data(_ bytes: UInt64) -> String {
+        String(localized: "Data: \(Formatting.bytes(bytes))", comment: "How much data went to a place on the map: “Data: 12 MB”.")
+    }
+
+    /// "Paris, Lyon, Nice and 4 more"
+    static func members(of cluster: MapCluster, in aggregate: MapAggregate) -> String {
+        let names = cluster.members.prefix(3).compactMap { aggregate.pin(id: $0.id)?.placeName }
+        let more = cluster.members.count - names.count
+        return more > 0 ? String(localized: "\(names.namesJoined) and \(more) more", comment: "Places on the map, then how many are not named: “Paris, Lyon, Nice and 4 more”.") : names.namesJoined
     }
 }

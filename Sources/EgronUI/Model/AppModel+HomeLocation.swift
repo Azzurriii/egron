@@ -4,16 +4,16 @@ import EgronCore
 extension HomeLocationSource {
     public var title: String {
         switch self {
-        case .region: "Country from Region"
-        case .locationServices: "Location Services"
-        case .pinned: "Pinned on the Map"
+        case .region: String(localized: "Country from Region")
+        case .locationServices: String(localized: "Location Services")
+        case .pinned: String(localized: "Pinned on the Map")
         }
     }
 }
 
 extension AppModel {
     /// The region's country name, the fallback for every source.
-    public var regionHomeLocationName: String? { regionHomeLocation?.country }
+    public var regionHomeLocationName: String? { regionHomeLocation?.localizedCountry }
 
     /// Works out where "You" is from the chosen source, falling back to the region while it has no position.
     func refreshHomeLocation() {

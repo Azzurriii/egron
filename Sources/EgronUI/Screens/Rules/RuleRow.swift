@@ -12,14 +12,21 @@ enum RuleGroupPrompt: Identifiable {
     var id: String {
         switch self { case .new: "new"; case .rename(let g): g.id.uuidString }
     }
-    var title: String { if case .new = self { "New Rule Group" } else { "Rename Group" } }
-    var confirmTitle: String { if case .new = self { "Create" } else { "Rename" } }
+    var title: String { if case .new = self { String(localized: "New Rule Group") } else { String(localized: "Rename Group") } }
+    var confirmTitle: String { if case .new = self { String(localized: "Create") } else { String(localized: "Rename") } }
 }
 
 enum ActionFilter: String, CaseIterable, Identifiable {
     case all, allow, deny, ask
     var id: String { rawValue }
-    var title: String { self == .all ? "All" : rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .all: String(localized: "All", comment: "A filter: rules with any action.")
+        case .allow: RuleAction.allow.localizedTitle
+        case .deny: RuleAction.deny.localizedTitle
+        case .ask: RuleAction.ask.localizedTitle
+        }
+    }
     func accepts(_ action: RuleAction) -> Bool {
         switch self {
         case .all: true
@@ -35,12 +42,12 @@ enum QuickFilter: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .none: "All Rules"
-        case .suggestions: "With Tidy Up Suggestions"
-        case .disabled: "Turned Off"
-        case .temporary: "Temporary (Has an Expiry)"
-        case .scheduled: "Scheduled"
-        case .priority: "Priority Rules"
+        case .none: String(localized: "All Rules")
+        case .suggestions: String(localized: "With Tidy Up Suggestions")
+        case .disabled: String(localized: "Turned Off")
+        case .temporary: String(localized: "Temporary (Has an Expiry)")
+        case .scheduled: String(localized: "Scheduled")
+        case .priority: String(localized: "Priority Rules")
         }
     }
     var symbolName: String {
@@ -88,11 +95,11 @@ struct RuleRow: Identifiable {
 
     func matches(search query: String) -> Bool {
         let fields = [rule.name, rule.notes, appName, serverText, portText, groupName, lifetimeText,
-                      rule.condition.server.kindTitle, rule.action.title, suggestion?.tag ?? "",
+                      rule.condition.server.localizedKindTitle, rule.action.localizedTitle, suggestion?.localizedTag ?? "",
                       rule.schedule.map { RuleText.schedule($0) } ?? ""]
         if fields.contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return true }
         guard case .country(let codes) = rule.condition.server else { return false }
-        return CountryCode.names(codes).contains { $0.localizedCaseInsensitiveContains(query) }
+        return CountryNames.names(codes).contains { $0.localizedCaseInsensitiveContains(query) }
     }
 }
 
@@ -115,10 +122,10 @@ extension AppModel {
         ordered += rules.filter { byID[$0.groupID] == nil }
         let rows = ordered.map { r in
             let g = byID[r.groupID]
-            return RuleRow(rule: r, stats: stats(for: r), groupName: g?.name ?? "No group", groupColor: g?.color ?? .gray, groupIsEnabled: g?.isEnabled ?? false,
+            return RuleRow(rule: r, stats: stats(for: r), groupName: g?.name ?? String(localized: "No group"), groupColor: g?.color ?? .gray, groupIsEnabled: g?.isEnabled ?? false,
                            appName: RuleText.appName(r.condition.app, appGroups: appGroups),
-                           serverText: r.condition.server.phrase, portText: RuleText.port(r.condition),
-                           lifetimeText: r.lifetime.title, suggestion: suggestions[r.id])
+                           serverText: r.condition.server.localizedPhrase, portText: RuleText.port(r.condition),
+                           lifetimeText: r.lifetime.localizedTitle, suggestion: suggestions[r.id])
         }
         rowCache = (analysisRevision, suggestions, rows)
         return rows

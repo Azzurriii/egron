@@ -13,7 +13,7 @@ struct CountryPickerPopover: View {
         let name: String
     }
 
-    private static let countries = CountryCode.all.map { Country(id: $0, name: CountryCode.name($0)) }
+    private static let countries = CountryCode.all.map { Country(id: $0, name: CountryNames.name($0)) }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
     private var shown: [Country] {

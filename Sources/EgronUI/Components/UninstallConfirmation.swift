@@ -15,13 +15,15 @@ extension AppModel {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Uninstall Egron?"
-        alert.informativeText = "Egron removes its filter extension and login item, then moves itself to the Trash. "
-            + "Your rules and history go to the Trash too unless you keep them. Your Pro license stays in your Keychain. "
-            + "macOS may finish removing the extension only after you restart your Mac."
-        alert.addButton(withTitle: "Uninstall").hasDestructiveAction = true
-        alert.addButton(withTitle: "Cancel")
-        let keep = NSButton(checkboxWithTitle: "Keep rules and history", target: nil, action: nil)
+        alert.messageText = String(localized: "Uninstall Egron?")
+        alert.informativeText = String(localized: """
+            Egron removes its filter extension and login item, then moves itself to the Trash. \
+            Your rules and history go to the Trash too unless you keep them. Your Pro license stays in your Keychain. \
+            macOS may finish removing the extension only after you restart your Mac.
+            """)
+        alert.addButton(withTitle: String(localized: "Uninstall")).hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        let keep = NSButton(checkboxWithTitle: String(localized: "Keep rules and history"), target: nil, action: nil)
         alert.accessoryView = keep
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let keepingData = keep.state == .on

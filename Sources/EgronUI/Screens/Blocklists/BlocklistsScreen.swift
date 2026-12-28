@@ -61,7 +61,7 @@ struct BlocklistsScreen: View {
                     .help("Import a text file of domains, addresses or ranges")
                 Button("Inspector", systemImage: "sidebar.right") { showsInspector.toggle() }
                     .help(showsInspector ? "Hide Inspector" : "Show Inspector")
-                    .accessibilityLabel(showsInspector ? "Hide inspector" : "Show inspector")
+                    .accessibilityLabel(showsInspector ? "Hide Inspector" : "Show Inspector")
             }
         }
     }
@@ -70,9 +70,10 @@ struct BlocklistsScreen: View {
 
     private var subtitle: String {
         let t = model.blocklistTotals
-        guard t.lists > 0 else { return "No lists" }
+        guard t.lists > 0 else { return String(localized: "No lists") }
         let on = model.blocklists.filter(\.isEnabled).count
-        return "\(on) of \(t.lists) \(t.lists == 1 ? "list" : "lists") on, \(Formatting.count(t.activeEntries)) active entries, \(Formatting.count(t.blockedToday)) blocked today"
+        return [String(localized: "\(on) of \(t.lists) lists on"), String(localized: "\(t.activeEntries) active entries"),
+                String(localized: "\(t.blockedToday) blocked today")].commaJoined
     }
 
     // MARK: - Data
@@ -81,7 +82,7 @@ struct BlocklistsScreen: View {
         let needle = model.searchText.trimmingCharacters(in: .whitespaces)
         let filtered = needle.isEmpty ? model.blocklists : model.blocklists.filter {
             $0.name.localizedCaseInsensitiveContains(needle) || $0.location.localizedCaseInsensitiveContains(needle)
-                || $0.sourceTitle.localizedCaseInsensitiveContains(needle) || $0.summary.localizedCaseInsensitiveContains(needle)
+                || $0.sourceTitle.localizedCaseInsensitiveContains(needle) || $0.localizedSummary.localizedCaseInsensitiveContains(needle)
         }
         return filtered.sorted(using: sortOrder)
     }
@@ -99,12 +100,12 @@ struct BlocklistsScreen: View {
                 Toggle("Enable \(list.name)", isOn: model.blocklistEnabledBinding(list.id))
                     .labelsHidden().toggleStyle(.checkbox)
             }
-            .width(44)
+            .width(48)
 
             TableColumn("List", value: \Blocklist.name) { list in
                 VStack(alignment: .leading, spacing: 1) {
                     Text(list.name).fontWeight(.medium).lineLimit(1)
-                    Text(list.sourceDescription).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(list.localizedSource).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .dimmed(!list.isEnabled)
             }
@@ -132,15 +133,15 @@ struct BlocklistsScreen: View {
             .width(min: 76, ideal: 130)
 
             TableColumn("Blocked", value: \Blocklist.blockedToday) { list in
-                Text(list.isEnabled ? Formatting.count(list.blockedToday) : "Off").tabularNumbers().dimmed(!list.isEnabled)
+                Text(list.isEnabled ? Formatting.count(list.blockedToday) : String(localized: "Off")).tabularNumbers().dimmed(!list.isEnabled)
             }
             .width(min: 56, ideal: 70)
             .alignment(.numeric)
 
             TableColumn("Status", value: \Blocklist.statusTitle) { list in
-                TagLabel(list.statusTitle, tone: list.statusTone)
+                TagLabel(verbatim: list.statusTitle, tone: list.statusTone)
             }
-            .width(min: 76, ideal: 100)
+            .width(min: 76, ideal: 130)
         }
         .contextMenu(forSelectionType: UUID.self) { ids in
             contextMenu(for: ids)
@@ -222,8 +223,8 @@ struct BlocklistsScreen: View {
             defer { importsInFlight -= 1 }
             for url in urls {
                 guard url.isFileURL else {
-                    model.lastError = ModelError(title: "Couldn’t import “\(url.absoluteString)”",
-                                                 message: "Only files on this Mac can be imported.")
+                    model.lastError = ModelError(title: String(localized: "Couldn’t import “\(url.absoluteString)”"),
+                                                 message: String(localized: "Only files on this Mac can be imported."))
                     continue
                 }
                 let scoped = url.startAccessingSecurityScopedResource()
@@ -232,7 +233,7 @@ struct BlocklistsScreen: View {
                     let list = try await model.importBlocklist(url: url)   // a file that was imported before refreshes its list
                     show(list.id)
                 } catch {
-                    model.lastError = ModelError(title: "Couldn’t import “\(url.lastPathComponent)”", message: error.localizedDescription)
+                    model.lastError = ModelError(title: String(localized: "Couldn’t import “\(url.lastPathComponent)”"), message: error.localizedText)
                 }
             }
         }
@@ -241,16 +242,16 @@ struct BlocklistsScreen: View {
     // MARK: - Removal
 
     private var removalTitle: String {
-        removalTarget.flatMap { id in model.blocklists.first { $0.id == id } }.map { "Remove “\($0.name)”?" } ?? "Remove list?"
+        removalTarget.flatMap { id in model.blocklists.first { $0.id == id } }.map { String(localized: "Remove “\($0.name)”?") } ?? String(localized: "Remove list?")
     }
 
     private func removalMessage(_ id: UUID) -> String {
         guard let list = model.blocklists.first(where: { $0.id == id }) else { return "" }
-        var text = "Its \(Formatting.count(list.entryCount)) entries stop blocking and the list is removed from all profiles."
-        if list.remoteURL != nil { text += " Egron stops downloading it." } else { text += " Your original file isn’t touched." }
+        var text = [String(localized: "Its \(list.entryCount) entries stop blocking and the list is removed from all profiles."),
+                    list.remoteURL != nil ? String(localized: "Egron stops downloading it.") : String(localized: "Your original file isn’t touched.")]
         let exceptions = model.exceptions(for: list).count
-        if exceptions > 0 { text += " \(exceptions) exception \(exceptions == 1 ? "rule stays" : "rules stay") in Rules." }
-        return text
+        if exceptions > 0 { text.append(String(localized: "\(exceptions) exception rules stay in Rules.")) }
+        return text.sentenceJoined
     }
 }
 

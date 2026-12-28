@@ -24,7 +24,7 @@ struct ProfilesScreen: View {
                         Label("Delete", systemImage: "trash")
                     }
                     .disabled(selectedProfile.map { model.deletionBlocker(for: $0) != nil } ?? true)
-                    .help(selectedProfile.flatMap { model.deletionBlocker(for: $0) } ?? "Delete Profile…")
+                    .help(selectedProfile.flatMap { model.deletionBlocker(for: $0) } ?? String(localized: "Delete Profile…"))
                 }
             }
             .confirmationDialog(deletionTitle, isPresented: isConfirmingDelete, titleVisibility: .visible) {
@@ -96,13 +96,13 @@ struct ProfilesScreen: View {
     private var selectedProfile: Profile? { model.profiles.first { $0.id == model.selectedProfileID } }
 
     private var subtitle: String {
-        let count = "\(model.profiles.count) \(model.profiles.count == 1 ? "profile" : "profiles")"
-        return count + (model.settings.switchProfilesAutomatically ? ", switching automatically by network" : ", automatic switching is off")
+        [String(localized: "\(model.profiles.count) profiles"),
+         model.settings.switchProfilesAutomatically ? String(localized: "switching automatically by network") : String(localized: "automatic switching is off")].commaJoined
     }
 
     private var deletionTitle: String {
-        guard let id = deletionTarget, let p = model.profiles.first(where: { $0.id == id }) else { return "Delete this profile?" }
-        return "Delete “\(p.name)”?"
+        guard let id = deletionTarget, let p = model.profiles.first(where: { $0.id == id }) else { return String(localized: "Delete this profile?") }
+        return String(localized: "Delete “\(p.name)”?")
     }
 
     private var isConfirmingDelete: Binding<Bool> {
@@ -117,9 +117,9 @@ struct ProfilesScreen: View {
     private func newProfile() {
         guard model.requirePro(.profiles) else { return }
         let existing = Set(model.profiles.map(\.name))
-        var name = "New Profile"
+        var name = String(localized: "New Profile")
         var n = 2
-        while existing.contains(name) { name = "New Profile \(n)"; n += 1 }
+        while existing.contains(name) { name = String(localized: "New Profile \(n)", comment: "The name of a second, third… new profile."); n += 1 }
         let profile = model.addProfile(name: name)
         model.selectedProfileID = profile.id
         renameRequest = profile.id
@@ -139,7 +139,7 @@ struct ProfilesScreen: View {
 
     private func requestDelete(_ profile: Profile) {
         if let reason = model.deletionBlocker(for: profile) {
-            model.lastError = ModelError(title: "Can’t Delete “\(profile.name)”", message: reason)
+            model.lastError = ModelError(title: String(localized: "Can’t Delete “\(profile.name)”"), message: reason)
         } else {
             deletionTarget = profile.id
         }
@@ -153,8 +153,8 @@ struct ProfilesScreen: View {
         if model.deleteProfile(id) {
             if model.selectedProfileID == id { model.selectedProfileID = neighbour }
         } else if let profile = model.profiles.first(where: { $0.id == id }) {
-            model.lastError = ModelError(title: "Can’t Delete “\(profile.name)”",
-                                         message: model.deletionBlocker(for: profile) ?? "The profile could not be deleted.")
+            model.lastError = ModelError(title: String(localized: "Can’t Delete “\(profile.name)”"),
+                                         message: model.deletionBlocker(for: profile) ?? String(localized: "The profile could not be deleted."))
         }
     }
 }
@@ -171,14 +171,14 @@ private struct ProfileRow: View {
                     Text(profile.name).fontWeight(.medium).lineLimit(1)
                     if isActive { TagLabel("Active", tone: .success) }
                 }
-                Text(profile.subtitle)
+                Text(profile.localizedSubtitle)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: 0)
         }
         .padding(.vertical, Theme.Spacing.xs)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(profile.name)\(isActive ? ", active" : ""). \(profile.subtitle)")
+        .accessibilityLabel([profile.name, isActive ? String(localized: "Active") : nil, profile.localizedSubtitle].compactMap { $0 }.commaJoined)
     }
 }
 

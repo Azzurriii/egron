@@ -120,15 +120,15 @@ private struct MonitorModeMenu: View {
 
     var body: some View {
         Menu {
-            Picker("Operating Mode", selection: Binding(get: { model.mode }, set: { model.setMode($0) })) {
-                ForEach(OperatingMode.allCases) { Label($0.longTitle, systemImage: $0.symbolName).tag($0) }
+            Picker("Operating mode", selection: Binding(get: { model.mode }, set: { model.setMode($0) })) {
+                ForEach(OperatingMode.allCases) { Label($0.localizedLongTitle, systemImage: $0.symbolName).tag($0) }
             }
             .pickerStyle(.inline).labelsHidden()
         } label: {
-            Label(model.mode.longTitle, systemImage: model.mode.symbolName).labelStyle(.titleAndIcon)
+            Label(model.mode.localizedLongTitle, systemImage: model.mode.symbolName).labelStyle(.titleAndIcon)
         }
-        .help(model.mode.summary)
-        .accessibilityLabel("Operating mode: \(model.mode.longTitle)")
+        .help(model.mode.localizedSummary)
+        .accessibilityLabel("Operating mode: \(model.mode.localizedLongTitle)")
     }
 }
 

@@ -5,15 +5,6 @@ public enum EncryptedDNSProvider: String, Sendable, Codable, CaseIterable, Hasha
     case quad9, cloudflare, google, nextDNS, custom
 
     public var id: String { rawValue }
-    public var title: String {
-        switch self {
-        case .quad9: "Quad9"
-        case .cloudflare: "Cloudflare"
-        case .google: "Google Public DNS"
-        case .nextDNS: "NextDNS"
-        case .custom: "Custom"
-        }
-    }
 
     /// The protocols the server offers. Cloudflare and Google do not serve DNS over QUIC.
     public var transports: [EncryptedDNSTransport] {
@@ -51,7 +42,7 @@ public enum EncryptedDNSFallback: String, Sendable, Codable, CaseIterable, Hasha
     case useNetworkDNS
 
     public var id: String { rawValue }
-    public var title: String { self == .failLookups ? "Fail the lookup" : "Use the network’s DNS" }
+
 }
 
 /// The user's encrypted DNS choices, part of `AppSettings`.
@@ -138,18 +129,8 @@ public struct EncryptedDNSSettings: Sendable, Codable, Hashable {
 }
 
 /// Why encrypted DNS settings cannot be used.
-public enum EncryptedDNSError: Error, Sendable, Hashable, CustomStringConvertible {
+public enum EncryptedDNSError: Error, Sendable, Hashable {
     case invalidNextDNSProfile, invalidURL, invalidServerName, invalidAddresses, unsupportedTransport
-
-    public var description: String {
-        switch self {
-        case .invalidNextDNSProfile: "Enter the ID of your NextDNS configuration"
-        case .invalidURL: "Enter the server’s https URL"
-        case .invalidServerName: "Enter the server’s name"
-        case .invalidAddresses: "Enter the server’s IP addresses"
-        case .unsupportedTransport: "This server doesn’t offer this protocol"
-        }
-    }
 }
 
 /// One encrypted DNS server, ready to connect to: what the filter extension receives.
@@ -345,15 +326,4 @@ public enum EncryptedDNSStatus: Sendable, Codable, Hashable {
     /// Lookups go to the network's DNS server for a while, at the user's request.
     case usingNetworkDNS(until: Date)
     case unavailable(String)
-
-    public var text: String {
-        switch self {
-        case .off: "Off"
-        case .starting: "Waiting for the first lookup"
-        case .encrypted: "Encrypted"
-        case .failing(let reason): "Failing: \(reason)"
-        case .usingNetworkDNS: "Using the network’s DNS"
-        case .unavailable(let reason): "Unavailable: \(reason)"
-        }
-    }
 }

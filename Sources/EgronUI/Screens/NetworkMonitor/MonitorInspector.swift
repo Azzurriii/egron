@@ -53,13 +53,13 @@ private struct ConnectionInspector: View {
                 SectionCard("Connection") {
                     VStack(spacing: Theme.Spacing.s) {
                         KeyValueRow("Remote", remote(c), mono: false)
-                        KeyValueRow("Network", c.endpoint.networkLabel, mono: false)
+                        KeyValueRow("Network", c.endpoint.localizedNetwork, mono: false)
                         KeyValueRow("Port", PortServices.display(c.endpoint.port))
                         KeyValueRow("Protocol", c.endpoint.transport.title)
-                        KeyValueRow("Direction", c.direction.title)
-                        KeyValueRow("Interface", c.interface.displayName)
-                        KeyValueRow("State", c.stateDescription(now: vm.now))
-                        KeyValueRow("Opened", "\(Formatting.count(c.connectionCount)) \(c.connectionCount == 1 ? "time" : "times")")
+                        KeyValueRow("Direction", c.direction.localizedTitle)
+                        KeyValueRow("Interface", c.interface.localizedName)
+                        KeyValueRow("State", c.localizedState(now: vm.now))
+                        KeyValueRow("Opened", String(localized: "\(c.connectionCount) times", comment: "How many times a connection was opened."))
                     }
                 }
                 TrafficCard(received: c.bytesReceived, sent: c.bytesSent)
@@ -99,7 +99,7 @@ private struct ConnectionInspector: View {
 
     private func remote(_ c: Connection) -> String {
         guard model.settings.showLocations, let geo = c.endpoint.geo else { return c.endpoint.ip }
-        return "\(c.endpoint.ip) (\(geo.isLocal ? "Local network" : geo.placeName))"
+        return "\(c.endpoint.ip) (\(geo.localizedPlaceName))"
     }
 
     private func showMatch(_ m: MatchedRuleInfo) {
@@ -123,7 +123,7 @@ private struct GroupInspector: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(kind).font(.caption).foregroundStyle(.secondary)
                         Text(group.title).font(.headline).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                        Text("\(group.childCount) \(group.childCount == 1 ? "server" : "servers")" + (model.settings.showLocations ? ", \(group.location)" : ""))
+                        Text(([String(localized: "\(group.childCount) servers")] + (model.settings.showLocations ? [group.location] : [])).commaJoined)
                             .font(.caption).foregroundStyle(.secondary).tabularNumbers()
                     }
                 }
@@ -152,8 +152,8 @@ private struct GroupInspector: View {
                             RuleBadge(group.verdict, showsLabel: true)
                         }
                         .font(.callout)
-                        KeyValueRow("Servers", "\(group.childCount)")
-                        KeyValueRow("Last activity", group.isLive ? "now" : Formatting.relativeTime(from: group.lastSeen))
+                        KeyValueRow("Servers", Formatting.count(group.childCount))
+                        KeyValueRow("Last activity", TimeText.since(group.isLive ? .now : group.lastSeen))
                     }
                 }
                 TrafficCard(received: group.received, sent: group.sent)
@@ -164,7 +164,11 @@ private struct GroupInspector: View {
     }
 
     private var kind: String {
-        switch group.grouping { case .apps: "Application"; case .domains: "Domain"; case .countries: "Country" }
+        switch group.grouping { 
+        case .apps: String(localized: "Application")
+        case .domains: String(localized: "Domain")
+        case .countries: String(localized: "Country")
+        }
     }
 
     @ViewBuilder private var icon: some View {
@@ -198,7 +202,7 @@ private struct TrafficCard: View {
         }
     }
 
-    private func bar(_ title: String, bytes: UInt64, peak: Double, tint: Color) -> some View {
+    private func bar(_ title: LocalizedStringKey, bytes: UInt64, peak: Double, tint: Color) -> some View {
         VStack(spacing: Theme.Spacing.xs) {
             HStack {
                 Text(title).foregroundStyle(.secondary)
@@ -233,10 +237,10 @@ private struct ProcessCard: View {
                     Image(systemName: app.signing.isVerified ? "checkmark.shield.fill" : "exclamationmark.shield")
                         .foregroundStyle(app.signing.isVerified ? Theme.allowed : Theme.attention)
                         .accessibilityHidden(true)
-                    Text(app.signing.summary).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Text(app.signing.localizedSummary).font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
                 if let helper = app.helperName { KeyValueRow("Helper", helper) }
-                if let pid { KeyValueRow("Process ID", "\(pid)") }
+                if let pid { KeyValueRow("Process ID", String(pid)) }
             }
         })
     }

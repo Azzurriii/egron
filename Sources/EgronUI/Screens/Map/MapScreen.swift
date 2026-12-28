@@ -28,7 +28,7 @@ struct MapScreen: View {
             .toolbar { toolbar(aggregate: aggregate) }
             .screenInspector(isPresented: $showPanel) {
                 MapSidePanel(aggregate: aggregate, selectedRows: rows, selection: selection,
-                             selectedFallbackName: selection.countryCode.flatMap { model.worldMap.country(code: $0)?.name },
+                             selectedFallbackName: selection.countryCode.flatMap { CountryNames.byCode[$0] ?? model.worldMap.country(code: $0)?.name },
                              onSelect: select)
             }
             .onAppear { model.loadDetailedWorldMap() }
@@ -57,10 +57,10 @@ struct MapScreen: View {
             }
         } else if model.worldMap.isEmpty {
             EmptyState("Map unavailable", systemImage: "map",
-                       message: "The bundled world map data could not be loaded, so there is nothing to draw the connections on.")
+                       message: String(localized: "The bundled world map data could not be loaded, so there is nothing to draw the connections on."))
         } else if !hasLocations {
             EmptyState("No locations yet", systemImage: "globe.americas",
-                       message: "Destinations appear on the map once connections with a known location are seen in \(model.timeSelection == nil ? range.title.lowercased() : "the selected time").")
+                       message: String(localized: "Destinations appear on the map once connections with a known location are seen."))
         } else {
             MapSplit(showConnections: showConnections) {
                 mapCard(aggregate: aggregate, selection: selection)
@@ -84,7 +84,7 @@ struct MapScreen: View {
             mapView(geometry: geometry, detail: detail, aggregate: aggregate, home: home, selection: selection)
                 .overlay {
                     if aggregate.countries.isEmpty {
-                        ContentUnavailableView("No matching connections", systemImage: "line.3.horizontal.decrease.circle",
+                        ContentUnavailableView("No Matching Connections", systemImage: "line.3.horizontal.decrease.circle",
                                                description: Text("Nothing matches the current filters. Change Show or the application."))
                             .padding(Theme.Spacing.l)
                             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
@@ -141,11 +141,11 @@ struct MapScreen: View {
 
     private func subtitle(_ aggregate: MapAggregate) -> String {
         let n = aggregate.countries.count
-        var parts = [model.timeSelection.map { TimeSelection.text($0) } ?? range.title, "\(n) \(n == 1 ? "country" : "countries")"]
+        var parts = [model.timeSelection.map { TimeSelection.text($0) } ?? range.localizedTitle, String(localized: "\(n) countries")]
         let cities = aggregate.pins.filter(\.hasCity).count
-        if cities > 0 { parts.append("\(cities) \(cities == 1 ? "city" : "cities")") }
-        parts.append("locations are approximate")
-        return parts.joined(separator: ", ")
+        if cities > 0 { parts.append(String(localized: "\(cities) cities")) }
+        parts.append(String(localized: "locations are approximate"))
+        return parts.commaJoined
     }
 
     @ToolbarContentBuilder
@@ -164,7 +164,7 @@ struct MapScreen: View {
                 }
                 .pickerStyle(.inline)
             } label: {
-                Label(appID.flatMap { id in locatedApps.first { $0.id == id }?.name } ?? "All Apps", systemImage: "square.grid.2x2")
+                Label(appID.flatMap { id in locatedApps.first { $0.id == id }?.name } ?? String(localized: "All Apps"), systemImage: "square.grid.2x2")
             }
             .help("Show connections of one application")
 
@@ -187,7 +187,7 @@ struct MapScreen: View {
             .help(style.usesAppleMaps ? "Map style: \(style.title). Map imagery is loaded from Apple." : "Map style: Outlines, drawn by Egron and available offline")
 
             Picker("Time range", selection: $range) {
-                ForEach(TrafficRange.allCases) { Text($0.title).tag($0) }
+                ForEach(TrafficRange.allCases) { Text($0.localizedTitle).tag($0) }
             }
             .pickerStyle(.menu)
             .help("Time range")
@@ -237,7 +237,7 @@ struct MapScreen: View {
     /// "Paris, France", or the country alone; nil with nothing selected.
     private func placeName(_ selection: MapSelection, aggregate: MapAggregate) -> String? {
         guard let code = selection.countryCode else { return nil }
-        let country = aggregate.stat(for: code)?.country ?? model.worldMap.country(code: code)?.name ?? code
+        let country = aggregate.stat(for: code)?.localizedCountry ?? CountryNames.byCode[code] ?? model.worldMap.country(code: code)?.name ?? code
         if let city = aggregate.pin(id: selection.cityID) { return "\(city.placeName), \(country)" }
         return country
     }
@@ -254,7 +254,7 @@ struct MapScreen: View {
 }
 
 private struct LegendLine: View {
-    let label: String
+    let label: LocalizedStringKey
     let colour: Color
     let dash: [CGFloat]
     var body: some View {
@@ -276,7 +276,6 @@ private struct LegendLabelStyle: LabelStyle {
         }
     }
 }
-
 
 /// The map above the connections panel, with a handle between them to share the height. Only this view
 /// reads the saved height, so a drag lays these two out again without working out the whole screen each time.

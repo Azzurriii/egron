@@ -33,7 +33,7 @@ extension AppModel {
             }
         })
         commandSession = UUID()
-        guard let backend else { status = .unavailable(reason: "Filter extension not installed"); return }
+        guard let backend else { status = .unavailable(reason: String(localized: "Filter extension not installed")); return }
         tasks.append(Task { [weak self] in for await s in backend.statusStream { self?.status = s } })
         tasks.append(Task { [weak self] in for await e in backend.connectionEvents { self?.handle(e) } })
         tasks.append(Task { [weak self] in for await t in backend.trafficSamples { self?.handle(t) } })
@@ -186,8 +186,8 @@ extension AppModel {
         if !overflowNoticed {
             overflowNoticed = true
             let waiting = pendingAlerts.count
-            lastError = ModelError(title: "Too many alerts are waiting",
-                                   message: "\(waiting) connections are waiting for an answer, so Egron is denying new ones without asking, starting with one from \(alert.app.name). Answer the waiting alerts, or switch to Silent Allow or Silent Deny.")
+            lastError = ModelError(title: String(localized: "Too many alerts are waiting"),
+                                   message: String(localized: "\(waiting) connections are waiting for an answer, so Egron is denying new ones without asking, starting with one from \(alert.app.name). Answer the waiting alerts, or switch to Silent Allow or Silent Deny."))
         }
         guard let backend else { return }
         Task { await backend.resolve(alert: alert, decision: AlertDecision(action: .deny, remember: .once, origin: .queueFull)) }

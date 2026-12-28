@@ -49,12 +49,16 @@ enum TimeSelection {
         let lower = range.lowerBound, upper = range.upperBound
         let time = Date.FormatStyle.dateTime.hour().minute()
         let day = Date.FormatStyle.dateTime.day().month(.abbreviated)
-        if calendar.isDate(lower, inSameDayAs: upper) { return "\(lower.formatted(time)) to \(upper.formatted(time))" }
+        if calendar.isDate(lower, inSameDayAs: upper) { return span(lower.formatted(time), upper.formatted(time)) }
         if upper.timeIntervalSince(lower) < 2 * 86_400 {
-            return "\(lower.formatted(day.hour().minute())) to \(upper.formatted(day.hour().minute()))"
+            return span(lower.formatted(day.hour().minute()), upper.formatted(day.hour().minute()))
         }
         // Whole days end at the next midnight: name the last day the span covers.
-        return "\(lower.formatted(day)) to \(upper.addingTimeInterval(-1).formatted(day))"
+        return span(lower.formatted(day), upper.addingTimeInterval(-1).formatted(day))
+    }
+
+    static func span(_ start: String, _ end: String) -> String {
+        String(localized: "\(start) to \(end)", comment: "From one time or date to another: “14:02 to 14:05”.")
     }
 }
 

@@ -18,11 +18,6 @@ private struct PanelCard<Content: View>: View {
     }
 }
 
-private func agoText(_ date: Date) -> String {
-    let s = Formatting.relativeTime(from: date, nowLabel: "just now")
-    return s == "just now" ? s : "\(s) ago"
-}
-
 // MARK: - Header
 
 /// The status line reserves two lines so the header height never changes.
@@ -33,10 +28,10 @@ struct MenuBarHeader: View {
 
     private var detail: String? {
         switch model.status {
-        case .unavailable: "Egron can’t filter connections right now. Your rules are saved and apply once the filter is available."
-        case .monitoringOnly: "Connections are observed and logged, but none are blocked or asked about."
-        case .off: "Connections are not being filtered. Rules are kept and apply again when you turn the filter back on."
-        case .active: model.filterEnabled ? nil : "Connections are not being filtered. Rules are kept and apply again when you turn the filter back on."
+        case .unavailable: String(localized: "Egron can’t filter connections right now. Your rules are saved and apply once the filter is available.")
+        case .monitoringOnly: String(localized: "Connections are observed and logged, but none are blocked or asked about.")
+        case .off: String(localized: "Connections are not being filtered. Rules are kept and apply again when you turn the filter back on.")
+        case .active: model.filterEnabled ? nil : String(localized: "Connections are not being filtered. Rules are kept and apply again when you turn the filter back on.")
         }
     }
 
@@ -49,12 +44,12 @@ struct MenuBarHeader: View {
                 .overlay { EgronMarkView(height: 15) }
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Egron").font(.headline)
+                Text(verbatim: "Egron").font(.headline)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     statusIcon.frame(width: 12)
                     Text(model.menuBarStatusText)
                         .font(.caption).foregroundStyle(.secondary)
-                        .lineLimit(2, reservesSpace: true)
+                        .lineLimit(2, reservesSpace: true).minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .help(detail ?? model.menuBarStatusText)
@@ -89,10 +84,12 @@ struct MenuBarTrafficCard: View {
         PanelCard(height: MenuBarMetrics.traffic) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    RateLabel(rate: model.liveInRate, direction: "in", symbol: "arrow.down", color: Theme.incoming)
-                    RateLabel(rate: model.liveOutRate, direction: "out", symbol: "arrow.up", color: Theme.outgoing)
+                    RateLabel(rate: model.liveInRate, direction: String(localized: "in", comment: "Follows a speed: “KB/s in”. Keep it very short."),
+                              label: "\(Formatting.rate(model.liveInRate)), incoming", symbol: "arrow.down", color: Theme.incoming)
+                    RateLabel(rate: model.liveOutRate, direction: String(localized: "out", comment: "Follows a speed: “KB/s out”. Keep it very short."),
+                              label: "\(Formatting.rate(model.liveOutRate)), outgoing", symbol: "arrow.up", color: Theme.outgoing)
                     Spacer(minLength: 0)
-                    Text("Last 5 min").font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                    Text("Last 5 min").font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
                 }
                 .frame(height: 20)
                 TrafficSparkline(samples: model.trafficSeries(for: .m5), height: MenuBarMetrics.sparkline)
@@ -102,7 +99,7 @@ struct MenuBarTrafficCard: View {
 }
 
 private struct RateLabel: View {
-    let rate: Double, direction: String, symbol: String, color: Color
+    let rate: Double, direction: String, label: LocalizedStringKey, symbol: String, color: Color
 
     var body: some View {
         let parts = Formatting.rateParts(rate)
@@ -112,13 +109,13 @@ private struct RateLabel: View {
                 .font(.system(size: 15, weight: .bold)).tabularNumbers()
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(width: 38, alignment: .trailing)
-            Text("\(parts.unit) \(direction)")
+            Text(verbatim: "\(parts.unit) \(direction)")
                 .font(.caption).foregroundStyle(.secondary).tabularNumbers()
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(width: 44, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(parts.value) \(parts.unit), \(direction == "in" ? "incoming" : "outgoing")")
+        .accessibilityLabel(label)
     }
 }
 
@@ -137,7 +134,7 @@ struct MenuBarModeCard: View {
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Operating mode")
-                Text(model.lockdown ? "Mode after Lockdown: \(model.mode.title)" : model.mode.summary)
+                Text(model.lockdown ? String(localized: "Mode after Lockdown: \(model.mode.localizedTitle)") : model.mode.localizedSummary)
                     .font(.caption).foregroundStyle(.secondary)
                     .lineLimit(2, reservesSpace: true)
                     .padding(.horizontal, 2)
@@ -166,7 +163,7 @@ private struct ModeButton: View {
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(isSelected ? AnyShapeStyle(mode.tint) : AnyShapeStyle(.fill.tertiary)))
                     .shadow(color: isSelected ? mode.tint.opacity(0.35) : .clear, radius: 5, y: 2)
-                Text(mode.title)
+                Text(mode.localizedTitle)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
@@ -176,8 +173,8 @@ private struct ModeButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(mode.title)
-        .accessibilityHint(mode.summary)
+        .accessibilityLabel(mode.localizedTitle)
+        .accessibilityHint(mode.localizedSummary)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -188,8 +185,8 @@ struct MenuBarProfileRow: View {
     @Environment(AppModel.self) private var model
 
     private var subtitle: String {
-        guard let profile = model.activeProfile else { return model.profiles.isEmpty ? "Create one in Profiles" : "Choose a profile" }
-        return model.settings.switchProfilesAutomatically ? profile.subtitle : "Automatic switching is off"
+        guard let profile = model.activeProfile else { return model.profiles.isEmpty ? String(localized: "Create one in Profiles") : String(localized: "Choose a profile") }
+        return model.settings.switchProfilesAutomatically ? profile.localizedSubtitle : String(localized: "Automatic switching is off")
     }
 
     var body: some View {
@@ -208,7 +205,7 @@ struct MenuBarProfileRow: View {
                     .frame(width: 28, height: 28)
                     .background(Circle().fill(Theme.accent.opacity(0.14)))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(model.activeProfile.map { "Profile: \($0.name)" } ?? (model.profiles.isEmpty ? "No profiles" : "No profile active"))
+                    Text(model.activeProfile.map { String(localized: "Profile: \($0.name)") } ?? (model.profiles.isEmpty ? String(localized: "No profiles") : String(localized: "No profile active")))
                         .font(.callout.weight(.semibold)).lineLimit(1)
                     Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -227,7 +224,7 @@ struct MenuBarProfileRow: View {
         .frame(height: MenuBarMetrics.profile)
         .help("Switch profile")
         .accessibilityLabel("Profile")
-        .accessibilityValue(model.activeProfile?.name ?? "None")
+        .accessibilityValue(model.activeProfile?.name ?? String(localized: "None"))
     }
 }
 
@@ -275,7 +272,7 @@ struct MenuBarPauseRow: View {
 private struct FixedRows<Item: Identifiable, Row: View>: View {
     let items: [Item]
     let rowHeight: CGFloat
-    let emptyText: String
+    let emptyText: LocalizedStringKey
     @ViewBuilder let row: (Item) -> Row
 
     var body: some View {
@@ -296,7 +293,7 @@ private struct FixedRows<Item: Identifiable, Row: View>: View {
 }
 
 private struct CardTitle<Accessory: View>: View {
-    let title: String
+    let title: LocalizedStringKey
     @ViewBuilder let accessory: Accessory
 
     var body: some View {
@@ -348,7 +345,7 @@ private struct DeniedRow: View {
             AppIconTile(app: connection.app, size: 24)
             VStack(alignment: .leading, spacing: 1) {
                 Text(connection.app.name).font(.callout.weight(.semibold)).lineLimit(1)
-                Text("\(connection.endpoint.displayHost), \(agoText(connection.lastSeen))")
+                Text([connection.endpoint.displayHost, TimeText.ago(connection.lastSeen)].commaJoined)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 6)
@@ -392,7 +389,7 @@ struct MenuBarMostActive: View {
                             .frame(width: 72, alignment: .trailing)
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(item.app.name), \(Formatting.rate(item.rate))")
+                    .accessibilityLabel([item.app.name, Formatting.rate(item.rate)].commaJoined)
                 }
             }
         }
@@ -428,7 +425,7 @@ struct MenuBarDetailOptions: View {
             .disabled(s.menuBarShowsGraph && !s.menuBarShowsRates)
         Toggle("Mode", isOn: model.setting(\.menuBarShowsMode))
         Picker("Graph shape", selection: model.setting(\.menuBarGraphShape)) {
-            ForEach(MenuBarGraphShape.allCases) { Text($0.title).tag($0) }
+            ForEach(MenuBarGraphShape.allCases) { Text($0.localizedTitle).tag($0) }
         }
         .disabled(!s.menuBarShowsGraph)
         Toggle("Monochrome", isOn: model.setting(\.menuBarMonochrome))
@@ -473,7 +470,7 @@ struct MenuBarFooter: View {
             model.navigate(to: route)
         } label: {
             Label(route.title, systemImage: route.symbolName)
-                .lineLimit(1)
+                .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
         }
         .glassButton()

@@ -7,7 +7,21 @@ nonisolated public enum TrackerReportRange: String, CaseIterable, Identifiable, 
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .h1: "Last hour"; case .h24: "Last 24 hours"; case .d7: "Last 7 days"; case .d30: "Last 30 days"; case .all: "All history"
+        case .h1: TrafficRange.h1.localizedTitle
+        case .h24: TrafficRange.h24.localizedTitle
+        case .d7: TrafficRange.d7.localizedTitle
+        case .d30: TrafficRange.d30.localizedTitle
+        case .all: String(localized: "All history")
+        }
+    }
+    /// Ends a sentence: "No app contacted a known tracker in the last hour." `nil` when there is no limit.
+    var phrase: String? {
+        switch self {
+        case .h1: TrafficRange.h1.localizedPhrase
+        case .h24: TrafficRange.h24.localizedPhrase
+        case .d7: TrafficRange.d7.localizedPhrase
+        case .d30: TrafficRange.d30.localizedPhrase
+        case .all: nil
         }
     }
     public var duration: TimeInterval? {

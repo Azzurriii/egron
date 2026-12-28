@@ -3,15 +3,15 @@ import AppKit
 import EgronCore
 
 extension Blocklist {
-    /// "Local file", "Built in" or "Subscription" (also the sort key of the Source column).
+    /// String(localized: "Local file"), String(localized: "Built in") or String(localized: "Subscription") (also the sort key of the Source column).
     var sourceTitle: String {
-        switch source { case .ruleGroup: "Rule group"; case .imported: "Local file"; case .builtIn: "Built in"; case .remote: "Subscription" }
+        switch source { case .ruleGroup: String(localized: "Rule group"); case .imported: String(localized: "Local file"); case .builtIn: String(localized: "Built in"); case .remote: String(localized: "Subscription") }
     }
     var sourceSymbol: String {
         switch source { case .ruleGroup: "folder"; case .imported: "doc.text"; case .builtIn: "shield.checkered"; case .remote: "link" }
     }
     /// A subscribed list whose last download failed still blocks with its last good entries.
-    var statusTitle: String { lastError != nil && isEnabled ? "Update failed" : status.title }
+    var statusTitle: String { lastError != nil && isEnabled ? String(localized: "Update failed") : status == .on ? String(localized: "On") : String(localized: "Off") }
     var statusTone: TagLabel.Tone {
         if lastError != nil && isEnabled { return .warning }
         switch status { case .on: return .success; case .off: return .neutral }
@@ -19,17 +19,17 @@ extension Blocklist {
     var importedFileURL: URL? {
         if case .imported(let path) = source { URL(fileURLWithPath: path) } else { nil }
     }
-    var updatedText: String { Formatting.shortDate(updatedAt) }
+    var updatedText: String { TimeText.shortDate(updatedAt) }
 }
 
-/// `containedKinds` walks every entry; lists can be large, so the result is remembered per list.
+/// `localizedKinds` walks every entry; lists can be large, so the result is remembered per list.
 enum BlocklistKindsCache {
     private static var store: [UUID: (entries: Int, updatedAt: Date, text: String)] = [:]
 
     static func kinds(for list: Blocklist) -> String {
-        if list.entries.isEmpty { return "Empty" }
+        if list.entries.isEmpty { return String(localized: "Empty") }
         if let hit = store[list.id], hit.entries == list.entries.count, hit.updatedAt == list.updatedAt { return hit.text }
-        let text = list.containedKinds
+        let text = list.localizedKinds
         store[list.id] = (list.entries.count, list.updatedAt, text)
         return text
     }
@@ -47,18 +47,18 @@ extension AppModel {
     func presentBlocklistException(for list: Blocklist, query: String) {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard let group = defaultGroup else {
-            lastError = ModelError(title: "No rule group", message: "Create a rule group first, then add the exception.")
+            lastError = ModelError(title: String(localized: "No rule group"), message: String(localized: "Create a rule group first, then add the exception."))
             return
         }
         let server: ServerMatcher
         if let cidr = CIDR(q) { server = .cidr(cidr) }
         else if DomainName.isValid(q) { server = .host(DomainName.normalize(q)) }
         else {
-            lastError = ModelError(title: "Can’t add an exception", message: "“\(query)” is not a valid domain or address.")
+            lastError = ModelError(title: String(localized: "Can’t add an exception"), message: String(localized: "“\(query)” is not a valid domain or address."))
             return
         }
         let rule = Rule(action: .allow, condition: RuleCondition(server: server), groupID: group.id, exceptionForBlocklistID: list.id)
-        openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: "Exception to the blocklist “\(list.name)”"))
+        openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: String(localized: "Exception to the blocklist “\(list.name)”")))
     }
 }
 
@@ -68,7 +68,7 @@ extension AppModel {
         Task {
             await refreshBlocklist(id)
             if let list = blocklists.first(where: { $0.id == id }), let error = list.lastError {
-                fail("Couldn’t update “\(list.name)”", error)
+                fail(String(localized: "Couldn’t update “\(list.name)”"), error)
             }
         }
     }
@@ -77,9 +77,9 @@ extension AppModel {
 @MainActor enum BlocklistFiles {
     static func chooseFiles() -> [URL] {
         let panel = NSOpenPanel()
-        panel.title = "Import Blocklist"
-        panel.message = "Choose text files with one domain, address or range per line. Egron reads them as data only."
-        panel.prompt = "Import"
+        panel.title = String(localized: "Import Blocklist")
+        panel.message = String(localized: "Choose text files with one domain, address or range per line. Egron reads them as data only.")
+        panel.prompt = String(localized: "Import")
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
@@ -88,18 +88,18 @@ extension AppModel {
 
     static func exportEntries(of list: Blocklist, model: AppModel) {
         let panel = NSSavePanel()
-        panel.title = "Export Entries"
+        panel.title = String(localized: "Export Entries")
         panel.nameFieldStringValue = (list.name as NSString).deletingPathExtension + ".txt"
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try model.exportBlocklist(list.id, to: url) }
-        catch { model.lastError = ModelError(title: "Couldn’t export “\(list.name)”", message: error.localizedDescription) }
+        catch { model.lastError = ModelError(title: String(localized: "Couldn’t export “\(list.name)”"), message: error.localizedText) }
     }
 
     static func reveal(_ list: Blocklist, model: AppModel) {
         guard let url = list.importedFileURL else { return }
         guard FileManager.default.fileExists(atPath: url.path) else {
-            model.lastError = ModelError(title: "File not found", message: "“\(url.path)” has been moved or deleted. The list keeps working from the entries Egron already imported.")
+            model.lastError = ModelError(title: String(localized: "File not found"), message: String(localized: "“\(url.path)” has been moved or deleted. The list keeps working from the entries Egron already imported."))
             return
         }
         NSWorkspace.shared.activateFileViewerSelecting([url])

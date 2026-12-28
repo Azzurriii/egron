@@ -32,7 +32,7 @@ import Testing
         m.enqueueAlert(PendingAlert(app: T.slack, endpoint: Endpoint(host: nil, ip: "151.101.1.69", port: 443, transport: .tcp)))
         let endpoint = try #require(m.currentAlert?.endpoint)
         #expect(endpoint.network?.number == 54113)
-        #expect(endpoint.networkLabel.hasSuffix("(AS54113)"))
+        #expect(endpoint.localizedNetwork.hasSuffix("(AS54113)"))
         #expect(endpoint.geo?.countryCode.count == 2)
     }
 

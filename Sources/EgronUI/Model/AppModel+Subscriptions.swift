@@ -83,7 +83,7 @@ extension AppModel {
                 return
             }
         case .failure(let error):
-            blocklists[i].lastError = error.localizedDescription
+            blocklists[i].lastError = error.localizedText
             log.error("Blocklist download failed: \(error.localizedDescription, privacy: .public)")
         }
         persist(.blocklist(blocklists[i], withEntries: false))

@@ -73,7 +73,7 @@ public final class ErrorPresenter {
         let alert = NSAlert()
         alert.messageText = error.title
         alert.informativeText = error.message
-        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: String(localized: "OK"))
         return alert
     }
 

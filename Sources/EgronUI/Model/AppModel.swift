@@ -91,7 +91,7 @@ public final class AppModel {
 
     // MARK: - Filter state
 
-    public internal(set) var status: FilterStatus = .unavailable(reason: "Filter extension not installed") {
+    public internal(set) var status: FilterStatus = .unavailable(reason: String(localized: "Filter extension not installed")) {
         didSet { if status == .active && oldValue != .active { filterBecameActive() } }
     }
     /// What the user still has to do before the filter extension can filter, as the backend last reported it.
@@ -332,8 +332,8 @@ public final class AppModel {
         let store: Store
         do { store = try Store(location: .file(Store.defaultURL())) }
         catch {
-            startupError = ModelError(title: "Can’t open the Egron database",
-                                      message: "Changes will not be saved. \(error.localizedDescription)")
+            startupError = ModelError(title: String(localized: "Can’t open the Egron database"),
+                                      message: String(localized: "Changes will not be saved. \(error.localizedText)"))
             store = (try? Store(location: .memory)) ?? { fatalError("in-memory SQLite unavailable") }()
         }
         let model = AppModel(store: store, backend: backend, evaluator: evaluator, geoIP: geoIP, alertQueue: alertQueue)
@@ -357,21 +357,22 @@ public final class AppModel {
 extension AppModel {
     public var activeProfile: Profile? { profiles.first { $0.id == activeProfileID } }
 
-    public var statusText: String { status.text }
+    public var statusText: String { status.localizedText }
 
     public var statusSubtitle: String {
-        if lockdown { return status.isFiltering ? "Lockdown" : "Lockdown requested" }
-        var s = mode.longTitle
-        if let p = activeProfile { s += ", Profile “\(p.name)”" }
-        return s
+        if lockdown { return status.isFiltering ? String(localized: "Lockdown") : String(localized: "Lockdown requested") }
+        guard let profile = activeProfile else { return mode.localizedLongTitle }
+        return [mode.localizedLongTitle, String(localized: "Profile “\(profile.name)”")].commaJoined
     }
 
     /// The menu bar header text, short enough for two lines so the panel never changes height.
     public var menuBarStatusText: String {
-        if status == .active && !filterEnabled { return "Protection is off" }
-        if status.isFiltering, lockdown { return "\(status.text), Lockdown" }
-        if status.isFiltering, let pause { return pause.until.map { "Paused until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Paused until restart" }
-        return status.isFiltering ? "\(status.text), \(mode.longTitle)" : status.text
+        if status == .active && !filterEnabled { return String(localized: "Protection is off") }
+        if status.isFiltering, lockdown { return [status.localizedText, String(localized: "Lockdown")].commaJoined }
+        if status.isFiltering, let pause { 
+            return pause.until.map { String(localized: "Paused until \($0.formatted(date: .omitted, time: .shortened))") } ?? String(localized: "Paused until restart")
+         }
+        return status.isFiltering ? [status.localizedText, mode.localizedLongTitle].commaJoined : status.localizedText
     }
 
     public var connectionCount: Int { connectionsSince(Date().addingTimeInterval(-monitorRange.duration)).count }
@@ -443,7 +444,7 @@ extension AppModel {
     func persistenceFailed(_ error: Error) {
         persistenceUnavailable = true
         log.error("persistence failed: \(String(describing: error), privacy: .public)")
-        lastError = ModelError(title: "Couldn’t save changes", message: error.localizedDescription)
+        lastError = ModelError(title: String(localized: "Couldn’t save changes"), message: error.localizedText)
     }
 
     public func flushPersistence() async {

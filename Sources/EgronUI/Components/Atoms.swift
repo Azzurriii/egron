@@ -66,7 +66,13 @@ public struct RuleBadge: View {
         self.init(action == .deny ? .denied : .allowed, size: size, showsLabel: showsLabel)
     }
 
-    var title: String { switch kind { case .allowed: "Allowed"; case .denied: "Denied"; case .mixed: "Mixed" } }
+    var title: String {
+        switch kind {
+        case .allowed: String(localized: "Verdict.Allowed", defaultValue: "Allowed", comment: "What happened to one connection.")
+        case .denied: String(localized: "Verdict.Denied", defaultValue: "Denied", comment: "What happened to one connection.")
+        case .mixed: String(localized: "Mixed", comment: "Some connections were allowed and some denied.")
+        }
+    }
 
     public var body: some View {
         HStack(spacing: 4) {
@@ -125,11 +131,11 @@ public struct Card<Content: View>: View {
 }
 
 public struct SectionCard<Content: View, Accessory: View>: View {
-    let title: String
+    let title: LocalizedStringKey
     let accessory: Accessory
     let content: Content
 
-    public init(_ title: String, @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content) {
+    public init(_ title: LocalizedStringKey, @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content) {
         self.title = title; self.accessory = accessory(); self.content = content()
     }
 
@@ -144,13 +150,13 @@ public struct SectionCard<Content: View, Accessory: View>: View {
 }
 
 public extension SectionCard where Accessory == EmptyView {
-    init(_ title: String, @ViewBuilder content: () -> Content) { self.init(title, accessory: { EmptyView() }, content: content) }
+    init(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) { self.init(title, accessory: { EmptyView() }, content: content) }
 }
 
 public struct KeyValueRow<Value: View>: View {
-    let key: String
+    let key: LocalizedStringKey
     let value: Value
-    public init(_ key: String, @ViewBuilder value: () -> Value) { self.key = key; self.value = value() }
+    public init(_ key: LocalizedStringKey, @ViewBuilder value: () -> Value) { self.key = key; self.value = value() }
 
     public var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.m) {
@@ -164,7 +170,7 @@ public struct KeyValueRow<Value: View>: View {
 }
 
 public extension KeyValueRow where Value == Text {
-    init(_ key: String, _ value: String, mono: Bool = false) {
+    init(_ key: LocalizedStringKey, _ value: String, mono: Bool = false) {
         self.init(key) { mono ? Text(value).font(.egMonoSmall) : Text(value) }
     }
 }
@@ -172,9 +178,9 @@ public extension KeyValueRow where Value == Text {
 public struct PillSegmented<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [(value: Value, label: String)]
-    let accessibilityLabel: String
+    let accessibilityLabel: LocalizedStringKey
 
-    public init(selection: Binding<Value>, options: [(Value, String)], accessibilityLabel: String) {
+    public init(selection: Binding<Value>, options: [(Value, String)], accessibilityLabel: LocalizedStringKey) {
         self._selection = selection; self.options = options.map { (value: $0.0, label: $0.1) }; self.accessibilityLabel = accessibilityLabel
     }
 
@@ -190,8 +196,8 @@ public struct PillSegmented<Value: Hashable>: View {
 }
 
 public struct EmptyState: View {
-    let title: String, message: String?, systemImage: String
-    public init(_ title: String, systemImage: String, message: String? = nil) { self.title = title; self.systemImage = systemImage; self.message = message }
+    let title: LocalizedStringKey, message: String?, systemImage: String
+    public init(_ title: LocalizedStringKey, systemImage: String, message: String? = nil) { self.title = title; self.systemImage = systemImage; self.message = message }
     public var body: some View {
         ContentUnavailableView { Label(title, systemImage: systemImage) } description: { if let message { Text(message) } }
     }
@@ -199,13 +205,15 @@ public struct EmptyState: View {
 
 public struct TagLabel: View {
     public enum Tone: Sendable { case neutral, warning, danger, success, info }
-    let text: String, tone: Tone
-    public init(_ text: String, tone: Tone = .neutral) { self.text = text; self.tone = tone }
+    let text: Text, tone: Tone
+    public init(_ title: LocalizedStringKey, tone: Tone = .neutral) { text = Text(title); self.tone = tone }
+    /// For a title that is already in the app's language.
+    public init(verbatim title: String, tone: Tone = .neutral) { text = Text(verbatim: title); self.tone = tone }
     var color: Color {
         switch tone { case .neutral: .secondary; case .warning: .orange; case .danger: .red; case .success: .green; case .info: .blue }
     }
     public var body: some View {
-        Text(text).font(.caption2.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 2)
+        text.font(.caption2.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 2)
             .foregroundStyle(color).background(color.opacity(0.14), in: Capsule())
     }
 }
@@ -226,7 +234,7 @@ public struct CountryTag: View {
         }
         .help(code)
         .accessibilityElement()
-        .accessibilityLabel("Country \(code)")
+        .accessibilityLabel(CountryNames.name(code))
     }
 }
 

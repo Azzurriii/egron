@@ -49,7 +49,7 @@ struct FirewallTransferSheet: View {
                 } else if let policy = transfer.policy {
                     Button(source == nil ? "Import" : "Subscribe") {
                         guard let group = model.importFirewall(policy, name: transfer.name, subscription: source) else {
-                            error = "Already subscribed to this address."
+                            error = String(localized: "Already subscribed to this address.")
                             return
                         }
                         model.select(.ruleGroup(group.id))
@@ -72,8 +72,8 @@ struct FirewallTransferSheet: View {
                 let policy = try await BlocklistDownload.ruleGroup(url)
                 transfer = FirewallTransfer(name: AppModel.subscriptionName(for: url), policy: policy)
                 source = url
-                if !policy.skipped.isEmpty { error = "Subscriptions require a file with no skipped items." }
-            } catch { self.error = error.localizedDescription }
+                if !policy.skipped.isEmpty { error = String(localized: "Subscriptions require a file with no skipped items.") }
+            } catch { self.error = error.localizedText }
         }
     }
 
@@ -99,12 +99,12 @@ struct FirewallTransferSheet: View {
         let c = item.condition
         let process = switch c.app {
         case .app(let ref): ref.identifyBy == .signature ? "\(ref.teamID ?? "Apple")/\(ref.bundleID ?? ref.name)" : ref.path ?? ref.name
-        default: "All applications"
+        default: String(localized: "All applications")
         }
         return VStack(alignment: .leading) {
-            Text("\(item.action.title) \(process) → \(c.server.phrase)")
-            Text([c.direction.title, "Protocol: \(c.transport.title)", "Port: \(c.port.title)",
-                  item.priority ? "Priority" : nil, item.enabled ? nil : "Disabled"].compactMap { $0 }.joined(separator: ", "))
+            Text(verbatim: item.action.localizedTitle(for: process, server: c.server.localizedPhrase))
+            Text([c.direction.localizedTitle, String(localized: "Protocol: \(c.transport.localizedTitle)"), String(localized: "Port: \(c.port.localizedTitle)"),
+                  item.priority ? String(localized: "Priority") : nil, item.enabled ? nil : String(localized: "Disabled")].compactMap { $0 }.commaJoined)
                 .foregroundStyle(.secondary)
             if let change = item.change { Text(change) }
             if !item.notes.isEmpty { Text(item.notes).foregroundStyle(.secondary) }
@@ -123,6 +123,6 @@ struct FirewallTransferSheet: View {
         panel.nameFieldStringValue = "Egron Rules.lsrules"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try export.data.write(to: url, options: .atomic); dismiss() }
-        catch { self.error = error.localizedDescription }
+        catch { self.error = error.localizedText }
     }
 }

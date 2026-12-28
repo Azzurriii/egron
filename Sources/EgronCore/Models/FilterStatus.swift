@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the traffic filter is really doing. The UI must show this verbatim and never claim more.
+/// What the traffic filter is really doing. The UI shows `localizedText`, its translation of `text`, and never claims more.
 public enum FilterStatus: Sendable, Codable, Hashable {
     case active
     case off
@@ -15,6 +15,7 @@ public enum FilterStatus: Sendable, Codable, Hashable {
         switch self { case .active, .monitoringOnly: true; case .off, .unavailable: false }
     }
 
+    /// English, for problem reports.
     public var text: String {
         switch self {
         case .active: "Filter active"
@@ -22,9 +23,6 @@ public enum FilterStatus: Sendable, Codable, Hashable {
         case .monitoringOnly: "Monitoring only: not filtering"
         case .unavailable(let reason): "Filter unavailable: \(reason)"
         }
-    }
-    public var shortText: String {
-        switch self { case .active: "Active"; case .off: "Off"; case .monitoringOnly: "Monitoring"; case .unavailable: "Unavailable" }
     }
 }
 
@@ -37,12 +35,4 @@ public enum FilterSetupIssue: String, Sendable, Codable, Hashable {
     case filterNotAllowed
     /// macOS loads the extension only from an app in /Applications.
     case notInApplications
-
-    public var text: String {
-        switch self {
-        case .needsApproval: "Waiting for Egron to be allowed in System Settings"
-        case .filterNotAllowed: "The content filter was not allowed"
-        case .notInApplications: "Egron has to run from the Applications folder"
-        }
-    }
 }

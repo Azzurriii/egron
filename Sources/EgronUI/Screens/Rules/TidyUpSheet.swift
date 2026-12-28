@@ -74,7 +74,7 @@ struct TidyUpSheet: View {
                     checked = checked.count == all.count ? [] : Set(all.map(\.ruleID))
                 }
                 .disabled(all.isEmpty)
-                Text(checked.isEmpty ? "" : "\(checked.count) selected").foregroundStyle(.secondary).tabularNumbers()
+                if !checked.isEmpty { Text("\(checked.count) selected").foregroundStyle(.secondary).tabularNumbers() }
                 Spacer()
                 Button("Update Selected") { update(checkedChangedIDs) }
                     .disabled(checkedChangedIDs.isEmpty)
@@ -93,8 +93,8 @@ struct TidyUpSheet: View {
             let live = Set(suggestions.map(\.ruleID))
             checked = checked.intersection(live)
         }
-        .confirmationDialog("Delete \(checkedRules.count) \(checkedRules.count == 1 ? "rule" : "rules")?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete \(checkedRules.count == 1 ? "Rule" : "Rules")", role: .destructive) {
+        .confirmationDialog("Delete \(checkedRules.count) rules?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete \(checkedRules.count) Rules", role: .destructive) {
                 for r in checkedRules { model.deleteRule(r.id) }
                 checked = []
             }
@@ -109,10 +109,10 @@ struct TidyUpSheet: View {
 
     private func sectionTitle(_ kind: RuleSuggestionKind, count: Int) -> String {
         switch kind {
-        case .redundant: "Redundant (\(count))"
-        case .appMissing: "App no longer installed (\(count))"
-        case .unused: "Unused for 90 days (\(count))"
-        case .programChanged: "Program changed (\(count))"
+        case .redundant: String(localized: "Redundant (\(count))")
+        case .appMissing: String(localized: "App no longer installed (\(count))")
+        case .unused: String(localized: "Unused for 90 days (\(count))")
+        case .programChanged: String(localized: "Program changed (\(count))")
         }
     }
 
@@ -120,15 +120,17 @@ struct TidyUpSheet: View {
         switch kind {
         case .redundant: return model.explanation(for: r)
         case .appMissing:
-            if case .app(let ref) = r.condition.app { return "“\(ref.name)” can’t be found on this Mac, so this rule can’t match anything." }
-            return "The application can’t be found on this Mac."
+            if case .app(let ref) = r.condition.app { return String(localized: "“\(ref.name)” can’t be found on this Mac, so this rule can’t match anything.") }
+            return String(localized: "The application can’t be found on this Mac.")
         case .unused:
-            guard let last = r.lastMatchedAt else { return "No connection has ever matched this rule." }
-            return "No connection has matched since \(Formatting.shortDate(last)). Matched \(Formatting.count(r.matchCount)) times in total."
+            guard let last = r.lastMatchedAt else { return String(localized: "No connection has ever matched this rule.") }
+            return [String(localized: "No connection has matched since \(TimeText.shortDate(last)).", comment: "The value is a date."),
+                    String(localized: "Matched \(r.matchCount) times in total.")].sentenceJoined
         case .programChanged:
-            let name: String
-            if case .app(let ref) = r.condition.app { name = "“\(ref.name)”" } else { name = "The program" }
-            return "\(name) at this path is different code than when the rule was made, so the rule doesn’t apply to it. Update the rule only if you trust the new version."
+            if case .app(let ref) = r.condition.app {
+                return String(localized: "“\(ref.name)” at this path is different code than when the rule was made, so the rule doesn’t apply to it. Update the rule only if you trust the new version.")
+            }
+            return String(localized: "The program at this path is different code than when the rule was made, so the rule doesn’t apply to it. Update the rule only if you trust the new version.")
         }
     }
 
@@ -140,7 +142,7 @@ struct TidyUpSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: Theme.Spacing.s) {
                     Text(model.ruleTitle(r)).fontWeight(.medium).lineLimit(2)
-                    TagLabel(kind.tag, tone: kind.tone)
+                    TagLabel(verbatim: kind.localizedTag, tone: kind.tone)
                 }
                 Text(detail(r, kind: kind)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

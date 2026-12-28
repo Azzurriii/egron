@@ -61,13 +61,13 @@ extension AppModel {
 
     // MARK: - Rules
 
-    public func validate(_ rule: Rule) -> [String] { RuleValidator.validate(rule) }
+    public func validate(_ rule: Rule) -> [RuleIssue] { RuleValidator.validate(rule) }
 
     /// Adds a rule at the end of its group. Returns `nil` and sets `lastError` if it is invalid.
     @discardableResult
     public func addRule(_ rule: Rule) -> Rule? {
         guard !isSubscribed(rule) else { return nil }
-        if let issue = validate(rule).first { fail("Can’t create the rule", issue); return nil }
+        if let issue = validate(rule).first { fail(String(localized: "Can’t create the rule"), issue.localizedText); return nil }
         var r = rule
         r.sortOrder = (rules.filter { $0.groupID == r.groupID }.map(\.sortOrder).max() ?? -1) + 1
         rules.append(r)
@@ -79,7 +79,7 @@ extension AppModel {
     public func updateRule(_ rule: Rule) {
         guard let i = rules.firstIndex(where: { $0.id == rule.id }) else { return }
         guard !isSubscribed(rule), !isSubscribed(rules[i]) else { return }
-        if let issue = validate(rule).first { fail("Can’t save the rule", issue); return }
+        if let issue = validate(rule).first { fail(String(localized: "Can’t save the rule"), issue.localizedText); return }
         // An editor or table action can hold a snapshot from before the latest tick.
         var rule = rule
         rule.matchCount = rules[i].matchCount
@@ -155,7 +155,7 @@ extension AppModel {
             updateRule(existing)
             stored = existing
         } else {
-            guard let g = defaultGroup else { fail("No rule group", "Create a rule group first."); return nil }
+            guard let g = defaultGroup else { fail(String(localized: "No rule group"), String(localized: "Create a rule group first.")); return nil }
             guard let added = addRule(Rule(action: action, condition: cond, groupID: g.id)) else { return nil }
             stored = added
         }
@@ -296,7 +296,7 @@ extension AppModel {
             updateRule(existing)
             return existing
         }
-        guard let g = defaultGroup else { fail("No rule group", "Create a rule group first."); return nil }
+        guard let g = defaultGroup else { fail(String(localized: "No rule group"), String(localized: "Create a rule group first.")); return nil }
         return addRule(Rule(action: action, condition: appWideCondition(for: app, action: action), groupID: g.id))
     }
 
@@ -333,9 +333,9 @@ extension AppModel {
     }
 
     public func deletionBlocker(for profile: Profile) -> String? {
-        if profiles.count <= 1 { return "The last profile can’t be deleted." }
-        if profile.id == activeProfileID { return "“\(profile.name)” is active. Activate another profile before deleting it." }
-        if profile.isFallback { return "“\(profile.name)” is the fallback profile. Make another profile the fallback before deleting it." }
+        if profiles.count <= 1 { return String(localized: "The last profile can’t be deleted.") }
+        if profile.id == activeProfileID { return String(localized: "“\(profile.name)” is active. Activate another profile before deleting it.") }
+        if profile.isFallback { return String(localized: "“\(profile.name)” is the fallback profile. Make another profile the fallback before deleting it.") }
         return nil
     }
 
@@ -396,10 +396,10 @@ extension AppModel {
             return BlocklistParser.parse(String(decoding: data, as: UTF8.self))
         }.value
         if parsed.isOverLimit {
-            throw NSError(domain: "io.egron", code: 4, userInfo: [NSLocalizedDescriptionKey: "“\(name)” has more than \(BlocklistParser.maxEntries.formatted()) entries."])
+            throw NSError(domain: "io.egron", code: 4, userInfo: [NSLocalizedDescriptionKey: String(localized: "“\(name)” has more than \(BlocklistParser.maxEntries) entries.")])
         }
         guard !parsed.entries.isEmpty else {
-            throw NSError(domain: "io.egron", code: 1, userInfo: [NSLocalizedDescriptionKey: "“\(name)” has no valid domains, addresses or ranges."])
+            throw NSError(domain: "io.egron", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "“\(name)” has no valid domains, addresses or ranges.")])
         }
         // Looked up after the await so two overlapping imports of one file cannot both create a list.
         if let i = blocklists.firstIndex(where: { if case .imported(let p) = $0.source { Self.normalizedPath(p) == path } else { false } }) {
@@ -434,7 +434,7 @@ extension AppModel {
 
     public func exportBlocklist(_ id: UUID, to url: URL) throws {
         guard let list = blocklists.first(where: { $0.id == id }) else {
-            throw NSError(domain: "io.egron", code: 2, userInfo: [NSLocalizedDescriptionKey: "The list no longer exists."])
+            throw NSError(domain: "io.egron", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "The list no longer exists.")])
         }
         try (list.entries.map(\.value).joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
     }
@@ -515,30 +515,30 @@ extension AppModel {
     // MARK: - Rule editor
 
     public func presentNewRuleEditor(for connection: Connection? = nil) {
-        guard let g = defaultGroup else { fail("No rule group", "Create a rule group first."); return }
+        guard let g = defaultGroup else { fail(String(localized: "No rule group"), String(localized: "Create a rule group first.")); return }
         var rule = Rule(action: .allow, condition: RuleCondition(), groupID: g.id)
         var context: String?
         if let c = connection {
             rule.condition = RuleCondition(app: .app(c.app.ref()),
                                            server: c.endpoint.host.map { .domain(DomainName.baseDomain(of: $0)) } ?? CIDR(c.endpoint.ip).map { .cidr($0) } ?? .any,
                                            port: .single(c.endpoint.port), direction: c.direction == .incoming ? .incoming : .outgoing)
-            context = "From the connection to \(c.endpoint.displayHost)"
+            context = String(localized: "From the connection to \(c.endpoint.displayHost)")
         }
         openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: context))
     }
 
     public func presentNewRuleEditor(for alert: PendingAlert, decision: AlertDecision? = nil) {
-        guard let g = defaultGroup else { fail("No rule group", "Create a rule group first."); return }
+        guard let g = defaultGroup else { fail(String(localized: "No rule group"), String(localized: "Create a rule group first.")); return }
         let d = decision ?? AlertDecision(action: .allow, serverScope: settings.defaultAlertScope, portScope: .one, remember: .forever)
         let rule = d.makeRule(for: alert, groupID: g.id)
             ?? Rule(action: d.action, condition: RuleCondition(app: .app(alert.app.ref()), server: .host(alert.endpoint.displayHost), port: .single(alert.endpoint.port)), groupID: g.id)
-        openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: "From the connection to \(alert.endpoint.displayHost)", alert: alert))
+        openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: String(localized: "From the connection to \(alert.endpoint.displayHost)"), alert: alert))
     }
 
     public func presentNewRuleEditor(forApp app: AppIdentity) {
-        guard let g = defaultGroup else { fail("No rule group", "Create a rule group first."); return }
+        guard let g = defaultGroup else { fail(String(localized: "No rule group"), String(localized: "Create a rule group first.")); return }
         let rule = Rule(action: .allow, condition: RuleCondition(app: .app(app.ref()), direction: .outgoing), groupID: g.id)
-        openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: "For \(app.name)"))
+        openRuleEditor(RuleEditorRequest(rule: rule, isNew: true, context: String(localized: "For \(app.name)", comment: "Under the title of the rule editor. The value is an application.")))
     }
 
     public func presentRuleEditor(editing rule: Rule) {
@@ -660,7 +660,7 @@ extension AppModel {
     private func applyLoginItem(_ on: Bool) -> Bool {
         do { try loginItem.setEnabled(on) }
         catch {
-            fail(on ? "Couldn’t open Egron at login" : "Couldn’t remove Egron from login items", error.localizedDescription)
+            fail(on ? String(localized: "Couldn’t open Egron at login") : String(localized: "Couldn’t remove Egron from login items"), error.localizedText)
         }
         loginItemStatus = loginItem.status
         return loginItemStatus.isOn
@@ -684,7 +684,7 @@ extension AppModel {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             NSWorkspace.shared.open(folder)
         } catch {
-            fail("Couldn’t open the GeoIP folder", error.localizedDescription)
+            fail(String(localized: "Couldn’t open the GeoIP folder"), error.localizedText)
         }
     }
 

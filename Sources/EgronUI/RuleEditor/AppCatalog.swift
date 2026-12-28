@@ -90,9 +90,9 @@ enum AppCatalog {
 
     static func chooseFile() -> AppCandidate? {
         let panel = NSOpenPanel()
-        panel.title = "Choose an Application"
-        panel.message = "Choose an application or a command-line tool."
-        panel.prompt = "Choose"
+        panel.title = String(localized: "Choose an Application")
+        panel.message = String(localized: "Choose an application or a command-line tool.")
+        panel.prompt = String(localized: "Choose", comment: "The button that picks the selected file in an open panel.")
         panel.allowedContentTypes = [.application, .unixExecutable]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false

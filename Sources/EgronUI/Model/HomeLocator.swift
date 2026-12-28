@@ -68,12 +68,12 @@ final class HomeLocator: NSObject, CLLocationManagerDelegate {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         let code = (error as? CLError)?.code
-        let message = error.localizedDescription
+        let message = error.localizedText
         Task { @MainActor in
             switch code {
             case .denied?: self.onState(.denied)
             // Location Services found nothing yet; keep the last position, if there is one.
-            case .locationUnknown?: self.onState(self.located ? .located : .failed("No position found yet"))
+            case .locationUnknown?: self.onState(self.located ? .located : .failed(String(localized: "No position found yet")))
             default: self.onState(self.located ? .located : .failed(message))
             }
         }

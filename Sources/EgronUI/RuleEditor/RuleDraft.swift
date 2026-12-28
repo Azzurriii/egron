@@ -103,12 +103,12 @@ struct RuleDraft {
 
     func generatedTitle(appGroups: [AppGroup], now: Date = Date()) -> String {
         guard case .success(let r) = build(now: now) else { return "" }
-        return r.title(appGroups: appGroups)
+        return r.localizedTitle(appGroups: appGroups)
     }
 
     /// A time limit counts from saving, so the sentence names the duration rather than an end date.
     var lifetimePhrase: String? {
-        if case .duration(let d) = lifetime { return "for " + RuleLifetime.durationTitle(d).lowercased() }
+        if case .duration(let d) = lifetime { return TimeText.durationPhrase(d) }
         return nil
     }
 
@@ -136,7 +136,7 @@ struct RuleDraft {
         case .app:
             if var ref = appRef {
                 ref.identifyBy = ref.bundleID == nil ? .path : identifyBy
-                if ref.identifyBy == .path && ref.path == nil { errors.append("This application has no known file path, so it can’t be identified by path.") }
+                if ref.identifyBy == .path && ref.path == nil { errors.append(String(localized: "This application has no known file path, so it can’t be identified by path.")) }
                 if ref.identifyBy == .path, !allowUpdatesAtPath, let path = ref.path {
                     // Pinned to the program as it is now, unless the rule already names a build or an Apple program.
                     if ref.isUnpinned { ref.pin(to: pathSigning(path)) }
@@ -144,9 +144,9 @@ struct RuleDraft {
                     ref.pinnedHash = nil; ref.appleSigningID = nil
                 }
                 app = .app(ref)
-            } else { errors.append("Choose an application."); app = .any }
+            } else { errors.append(String(localized: "Choose an application.")); app = .any }
         case .group:
-            if let id = appGroupID { app = .group(id) } else { errors.append("Choose an application group."); app = .any }
+            if let id = appGroupID { app = .group(id) } else { errors.append(String(localized: "Choose an application group.")); app = .any }
         case .appleServices: app = .appleServices
         }
 
@@ -156,37 +156,38 @@ struct RuleDraft {
         case .any: server = .any
         case .appleDomains: server = .appleDomains
         case .country:
-            if countries.isEmpty { errors.append("Choose at least one country."); server = .any } else { server = .country(countries) }
+            if countries.isEmpty { errors.append(String(localized: "Choose at least one country.")); server = .any } else { server = .country(countries) }
         case .domain, .host:
             let isDomain = serverKind == .domain
             var value = DomainName.normalize(text)
             if isDomain, value.hasPrefix("*.") { value.removeFirst(2) }
             if value.isEmpty {
-                errors.append(isDomain ? "Enter a domain, for example slack.com." : "Enter a host name, for example wss-primary.slack.com.")
+                errors.append(isDomain ? String(localized: "Enter a domain, for example slack.com.") : String(localized: "Enter a host name, for example wss-primary.slack.com."))
                 server = .any
             } else if IPAddress(value) != nil || CIDR(value) != nil {
-                errors.append("“\(value)” is an IP address. Use “IP / Range” for addresses.")
+                errors.append(String(localized: "“\(value)” is an IP address. Use “IP / Range” for addresses."))
                 server = .any
             } else if !DomainName.isValid(value) {
-                errors.append("“\(value)” is not a valid \(isDomain ? "domain" : "host name"). Use letters, digits, hyphens and dots.")
+                errors.append(isDomain ? String(localized: "“\(value)” is not a valid domain. Use letters, digits, hyphens and dots.")
+                                       : String(localized: "“\(value)” is not a valid host name. Use letters, digits, hyphens and dots."))
                 server = .any
             } else {
                 server = isDomain ? .domain(value) : .host(value)
             }
         case .address:
-            if text.isEmpty { errors.append("Enter an IP address or a range such as 10.0.0.0/8."); server = .any }
+            if text.isEmpty { errors.append(String(localized: "Enter an IP address or a range such as 10.0.0.0/8.")); server = .any }
             else if let cidr = CIDR(text) { server = .cidr(cidr) }
-            else { errors.append("“\(text)” is not an IPv4 or IPv6 address or range (for example 203.0.113.0/24)."); server = .any }
+            else { errors.append(String(localized: "“\(text)” is not an IPv4 or IPv6 address or range (for example 203.0.113.0/24).")); server = .any }
         }
 
         let port: PortMatcher
         switch portKind {
         case .any: port = .any
         case .single:
-            if let p = Self.parsePort(portText) { port = .single(p) } else { errors.append("Enter a port from 1 to 65535."); port = .any }
+            if let p = Self.parsePort(portText) { port = .single(p) } else { errors.append(String(localized: "Enter a port from 1 to 65535.")); port = .any }
         case .range:
             if let a = Self.parsePort(portText), let b = Self.parsePort(portEndText) { port = .range(a, b) }
-            else { errors.append("Enter both ends of the port range, each from 1 to 65535."); port = .any }
+            else { errors.append(String(localized: "Enter both ends of the port range, each from 1 to 65535.")); port = .any }
         }
 
         let interface: InterfaceMatcher
@@ -195,7 +196,7 @@ struct RuleDraft {
         case .kind: interface = .kind(interfaceType)
         case .named:
             let n = interfaceName.trimmingCharacters(in: .whitespacesAndNewlines)
-            if n.isEmpty { errors.append("Enter an interface name, for example en0."); interface = .any } else { interface = .named(n) }
+            if n.isEmpty { errors.append(String(localized: "Enter an interface name, for example en0.")); interface = .any } else { interface = .named(n) }
         }
 
         let life: RuleLifetime
@@ -203,16 +204,16 @@ struct RuleDraft {
         case .forever: life = .forever
         case .untilQuit:
             life = .untilQuit
-            if appKind != .app { errors.append("“Until Quit” needs a specific application.") }
+            if appKind != .app { errors.append(String(localized: "“Until Quit” needs a specific application.")) }
         case .untilLogout: life = .untilLogout
         case .untilRestart: life = .untilRestart
         case .duration(let d): life = .until(now.addingTimeInterval(d))
         case .until:
             life = .until(untilDate)
-            if untilDate <= now { errors.append("The expiry date must be in the future.") }
+            if untilDate <= now { errors.append(String(localized: "The expiry date must be in the future.")) }
         }
 
-        if isScheduled && weekdays.isEmpty { errors.append("Choose at least one day.") }
+        if isScheduled && weekdays.isEmpty { errors.append(String(localized: "Choose at least one day.")) }
 
         guard errors.isEmpty else { return .failure(DraftErrors(messages: errors)) }
 

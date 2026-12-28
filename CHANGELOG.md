@@ -4,6 +4,22 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ## [Unreleased]
 
+### Added
+
+- Egron in Simplified Chinese. Thanks to [@Xuecheng377](https://github.com/Xuecheng377) for the translation
+  ([#131](https://github.com/Azzurriii/egron/issues/131)).
+- Egron in Traditional Chinese, Japanese, German, French, Spanish, Korean, Brazilian Portuguese, Italian, Russian and
+  Vietnamese. The app follows the language set in System Settings.
+
+### Changed
+
+- Numbers and data amounts use the decimal and thousands separators of the Mac's region.
+
+### Fixed
+
+- The summary in an alert for an incoming connection names the server first, like the title. Thanks to
+  [@Xuecheng377](https://github.com/Xuecheng377).
+
 ## [1.8.1] - 2026-12-21
 
 ### Added

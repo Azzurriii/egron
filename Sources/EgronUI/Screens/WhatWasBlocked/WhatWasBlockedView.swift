@@ -62,7 +62,7 @@ public struct WhatWasBlockedView: View {
         HStack(alignment: .center, spacing: Theme.Spacing.m) {
             VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
                 Text("What Was Blocked").font(.title2.weight(.semibold))
-                Text(blocked.isEmpty ? "The last hour" : "\(blocked.count) \(blocked.count == 1 ? "connection" : "connections") in the last hour")
+                Text(blocked.isEmpty ? TrafficRange.h1.localizedTitle : [String(localized: "\(blocked.count) connections"), TrafficRange.h1.localizedPhrase].commaJoined)
                     .font(.callout).foregroundStyle(.secondary).tabularNumbers()
             }
             Spacer(minLength: Theme.Spacing.m)
@@ -87,7 +87,7 @@ public struct WhatWasBlockedView: View {
         if waiting > 0 || alertsOff {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 if waiting > 0 {
-                    Label("\(waiting) \(waiting == 1 ? "connection is" : "connections are") waiting for your decision.", systemImage: "bell")
+                    Label("\(waiting) connections are waiting for your decision.", systemImage: "bell")
                 }
                 if alertsOff {
                     Label("Alerts are turned off, so connections without a rule are allowed.", systemImage: "bell.slash")
@@ -152,13 +152,11 @@ private struct BlockedRow: View {
     let now: Date
     let allow: () -> Void
 
-    private var ago: String {
-        let s = Formatting.relativeTime(from: connection.lastSeen, to: now, nowLabel: "just now")
-        return s == "just now" ? s : "\(s) ago"
-    }
+    @Environment(AppModel.self) private var model
 
-    private var portText: String {
-        connection.endpoint.port == 0 ? connection.endpoint.transport.title : "Port \(connection.endpoint.port), \(connection.endpoint.transport.title)"
+    private var detail: String {
+        [connection.endpoint.port == 0 ? nil : String(localized: "Port \(String(connection.endpoint.port))"),
+         connection.endpoint.transport.title, TimeText.ago(connection.lastSeen, to: now)].compactMap { $0 }.commaJoined
     }
 
     var body: some View {
@@ -166,9 +164,9 @@ private struct BlockedRow: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
                 Text(connection.endpoint.displayHost)
                     .font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                Text("\(portText), \(ago)")
+                Text(detail)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                Text(connection.verdict.reason)
+                Text(model.reasonText(connection.verdict))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: Theme.Spacing.s)
@@ -227,12 +225,12 @@ struct PauseTimeLeft: View {
     }
 
     static func text(remaining: TimeInterval) -> String {
-        guard remaining > 0 else { return "Resuming" }
-        guard remaining > 60 else { return "\(Int(remaining.rounded(.up))) s left" }
+        guard remaining > 0 else { return String(localized: "Resuming") }
+        guard remaining > 60 else { return String(localized: "\(Int(remaining.rounded(.up))) s left", comment: "Seconds left in a pause.") }
         let minutes = Int((remaining / 60).rounded(.up))
-        guard minutes >= 60 else { return "\(minutes) min left" }
+        guard minutes >= 60 else { return String(localized: "\(minutes) min left", comment: "Minutes left in a pause.") }
         let hours = minutes / 60, rest = minutes % 60
-        return rest == 0 ? "\(hours) h left" : "\(hours) h \(rest) min left"
+        return rest == 0 ? String(localized: "\(hours) h left", comment: "Hours left in a pause.") : String(localized: "\(hours) h \(rest) min left", comment: "Hours and minutes left in a pause.")
     }
 }
 

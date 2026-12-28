@@ -32,7 +32,7 @@ struct MapConnectionsCard: View {
         .onChange(of: hasCities) { updateCityColumn() }
     }
 
-    private var title: String { placeName.map { "Connections to \($0)" } ?? "Connections" }
+    private var title: String { placeName.map { String(localized: "Connections to \($0)", comment: "The value is a place on the map.") } ?? String(localized: "Connections") }
 
     /// Like a disclosure group: the chevron and the title both open and close the panel.
     private var header: some View {
@@ -73,7 +73,7 @@ struct MapConnectionsCard: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if rows.isEmpty {
                 ContentUnavailableView("No connections", systemImage: "network.slash",
-                                       description: Text("No connections to \(placeName ?? "this place") match the current filters."))
+                                       description: Text("No connections match the current filters."))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 table
@@ -121,7 +121,7 @@ struct MapConnectionsCard: View {
             .alignment(.trailing)
             .customizationID("data")
             TableColumn("Rule") { c in RuleBadge(action: c.verdict.action) }
-                .width(44)
+                .width(58)
                 .customizationID("rule")
         }
         .contextMenu(forSelectionType: Connection.ID.self) { ids in

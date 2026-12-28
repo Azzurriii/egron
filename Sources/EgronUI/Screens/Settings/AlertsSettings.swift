@@ -21,7 +21,7 @@ struct AlertsSettings: View {
     }
 
     private static func title(_ scope: AlertDecision.ServerScope) -> String {
-        switch scope { case .host: "This server"; case .domain: "The whole domain"; case .any: "Any server" }
+        switch scope { case .host: String(localized: "This server"); case .domain: String(localized: "The whole domain"); case .any: String(localized: "Any server") }
     }
 
     /// Alerts never remember “Once” through the quick buttons, so it is not offered; a stored `.once` reads as Forever.

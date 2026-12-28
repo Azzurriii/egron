@@ -8,9 +8,11 @@ struct ProtectionSettings: View {
         Form {
             Section {
                 Picker("When no rule matches", selection: Binding(get: { model.mode }, set: { model.setMode($0) })) {
-                    ForEach(OperatingMode.allCases) { Text($0.title).tag($0) }
+                    ForEach(OperatingMode.allCases) { Text($0.localizedTitle).tag($0) }
                 }
-                Toggle("Filter connections", isOn: Binding(get: { model.filterEnabled }, set: { model.setFilterEnabled($0) }))
+                Toggle(isOn: Binding(get: { model.filterEnabled }, set: { model.setFilterEnabled($0) })) {
+                    Text(String(localized: "Protection.FilterConnections", defaultValue: "Filter connections", comment: "The switch that turns the network filter on and off."))
+                }
                     .disabled(model.lockdown)
                 pauseRow
                 Toggle("Switch profiles automatically", isOn: model.setting(\.switchProfilesAutomatically))

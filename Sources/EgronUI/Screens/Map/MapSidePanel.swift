@@ -28,12 +28,12 @@ struct MapSidePanel: View {
                                     .tag(Self.cityTag(pin.id))
                             }
                         } header: {
-                            Text("Cities in \(stat.country)")
+                            Text("Cities in \(stat.localizedCountry)", comment: "The value is a country.")
                         }
                     }
                     Section {
                         ForEach(aggregate.countries) { stat in
-                            PlaceRow(title: stat.country, glyph: stat.countryCode, connections: stat.connections, denied: stat.denied,
+                            PlaceRow(title: stat.localizedCountry, glyph: stat.countryCode, connections: stat.connections, denied: stat.denied,
                                      bytes: stat.bytes, maximum: aggregate.maxCountryConnections,
                                      isSelected: stat.countryCode == selection.countryCode && selection.cityID == nil)
                                 .tag(Self.countryTag(stat.countryCode))
@@ -69,7 +69,7 @@ struct MapSidePanel: View {
     @ViewBuilder private var header: some View {
         if let code = selection.countryCode {
             let stat = aggregate.stat(for: code)
-            let countryName = stat?.country ?? selectedFallbackName ?? code
+            let countryName = stat?.localizedCountry ?? selectedFallbackName ?? code
             let city = aggregate.pin(id: selection.cityID)
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 if selection.cityID != nil {
@@ -92,7 +92,7 @@ struct MapSidePanel: View {
                 } else if let stat {
                     stats(connections: stat.connections, denied: stat.denied, bytes: stat.bytes)
                 } else {
-                    Text("No connections to this \(selection.cityID == nil ? "country" : "city") match the current filters.")
+                    Text("No connections match the current filters.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -119,12 +119,12 @@ struct MapSidePanel: View {
     private var summaryLine: String {
         let apps = Set(selectedRows.map(\.app.id)).count
         let servers = Set(selectedRows.map { $0.endpoint.displayHost }).count
-        var parts = ["\(apps) \(apps == 1 ? "application" : "applications")", "\(servers) \(servers == 1 ? "server" : "servers")"]
+        var parts = [String(localized: "\(apps) applications"), String(localized: "\(servers) servers")]
         if selection.cityID == nil {
             let cities = Set(selectedRows.compactMap { $0.endpoint.geo?.hasCity == true ? $0.endpoint.geo?.id : nil }).count
-            if cities > 0 { parts.append("\(cities) \(cities == 1 ? "city" : "cities")") }
+            if cities > 0 { parts.append(String(localized: "\(cities) cities")) }
         }
-        return parts.joined(separator: ", ")
+        return parts.commaJoined
     }
 }
 
@@ -136,7 +136,7 @@ private enum MapBarColor {
 }
 
 private struct StatTile: View {
-    let title: String, value: String
+    let title: LocalizedStringKey, value: String
     var tint: Color?
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -168,7 +168,8 @@ private struct AllowedDeniedBar: View {
         }
         .frame(height: 6)
         .accessibilityElement()
-        .accessibilityLabel("\(Int(((1 - deniedShare) * 100).rounded())) percent allowed, \(Int((deniedShare * 100).rounded())) percent denied")
+        .accessibilityLabel([String(localized: "\((1 - deniedShare).formatted(.percent.precision(.fractionLength(0)))) allowed", comment: "The value is a percentage."),
+                             String(localized: "\(deniedShare.formatted(.percent.precision(.fractionLength(0)))) denied", comment: "The value is a percentage.")].commaJoined)
     }
 }
 
@@ -207,14 +208,14 @@ private struct PlaceRow: View {
             }
             VStack(alignment: .trailing, spacing: 1) {
                 Text(Formatting.count(connections)).tabularNumbers()
-                Text(denied > 0 ? "\(Formatting.count(denied)) denied, \(Formatting.bytes(bytes))" : Formatting.bytes(bytes))
+                Text(denied > 0 ? [String(localized: "\(denied) denied", comment: "Connections."), Formatting.bytes(bytes)].commaJoined : Formatting.bytes(bytes))
                     .font(.caption2).foregroundStyle(.secondary).tabularNumbers().lineLimit(1)
             }
             .layoutPriority(1)
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title), \(Formatting.count(connections)) connections, \(Formatting.count(denied)) denied, \(Formatting.bytes(bytes))")
+        .accessibilityLabel([title, MapText.verdicts(connections: connections, denied: denied), Formatting.bytes(bytes)].commaJoined)
     }
 
     private var bar: some View {

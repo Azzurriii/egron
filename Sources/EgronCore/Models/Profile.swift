@@ -8,14 +8,7 @@ public enum OperatingMode: String, Sendable, Codable, CaseIterable, Hashable, Id
     public var title: String {
         switch self { case .alert: "Alert"; case .silentAllow: "Silent Allow"; case .silentDeny: "Silent Deny" }
     }
-    public var longTitle: String { self == .alert ? "Alert Mode" : title }
-    public var summary: String {
-        switch self {
-        case .alert: "Ask about connections no rule covers."
-        case .silentAllow: "Allow and log connections no rule covers."
-        case .silentDeny: "Deny and log connections no rule covers."
-        }
-    }
+
     public var defaultAction: RuleAction {
         switch self { case .alert: .ask; case .silentAllow: .allow; case .silentDeny: .deny }
     }
@@ -27,7 +20,6 @@ public enum OperatingMode: String, Sendable, Codable, CaseIterable, Hashable, Id
 /// Default for incoming connections that no rule decides (profiles set this independently of the mode).
 public enum IncomingDefault: String, Sendable, Codable, CaseIterable, Hashable {
     case allow, deny
-    public var title: String { self == .allow ? "Allow" : "Deny" }
     public var action: RuleAction { self == .allow ? .allow : .deny }
 }
 
@@ -88,16 +80,6 @@ public struct Profile: Sendable, Codable, Hashable, Identifiable {
         enabledBlocklistIDs = try c.decode(Set<UUID>.self, forKey: .enabledBlocklistIDs)
         sortOrder = try c.decode(Int.self, forKey: .sortOrder)
         dnsExceptions = try c.decodeIfPresent([String].self, forKey: .dnsExceptions) ?? []
-    }
-
-    public var subtitle: String {
-        var parts: [String] = []
-        if autoSwitch, !wifiNetworks.isEmpty { parts.append("Wi-Fi " + wifiNetworks.map { "“\($0)”" }.joined(separator: ", ")) }
-        if autoSwitch, activatesOnEthernet { parts.append("Ethernet") }
-        if isFallback { parts.insert("Fallback for unknown networks", at: 0) }
-        if parts.isEmpty { parts.append("Manual only") }
-        if mode != .alert && !isFallback { parts.append(mode.title) }
-        return parts.joined(separator: ", ")
     }
 
     public func matches(_ network: NetworkContext) -> Bool {

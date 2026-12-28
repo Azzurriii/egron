@@ -28,12 +28,11 @@ final class Uninstaller: AppUninstaller {
         if NetworkExtensionBackend.extensionIsEmbedded, NetworkExtensionBackend.extensionCodeRequirement != nil {
             await Self.removeExtensionState()
             if let folder = Self.extensionFolder, FileManager.default.fileExists(atPath: folder.path) {
-                notes.append("The filter’s saved rules are still in /Library/Application Support/\(FilterIPC.extensionBundleID). "
-                             + "Only an administrator can delete that folder.")
+                notes.append(String(localized: "The filter’s saved rules are still in \(folder.path). Only an administrator can delete that folder.", comment: "The value is a folder’s path."))
             }
             do {
                 if try await SystemExtensionDeactivation().run() == .willCompleteAfterReboot {
-                    notes.append("Restart your Mac to finish removing the filter extension.")
+                    notes.append(String(localized: "Restart your Mac to finish removing the filter extension."))
                 }
             } catch {
                 await failed(error)
@@ -45,7 +44,7 @@ final class Uninstaller: AppUninstaller {
         let commands = SMAppService.agent(plistName: "EgronCLI.plist")
         if commands.status == .enabled || commands.status == .requiresApproval {
             do { try await commands.unregister() }
-            catch { notes.append("Remove the Egron command line agent in Login Items.") }
+            catch { notes.append(String(localized: "Remove the Egron command line agent in Login Items.")) }
         }
         let link = "/usr/local/bin/egron"
         let tool = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/egron").path
@@ -60,7 +59,7 @@ final class Uninstaller: AppUninstaller {
                 _ = script?.executeAndReturnError(&details)
             }
             if (try? FileManager.default.destinationOfSymbolicLink(atPath: link)) == tool {
-                notes.append("Remove the command line link at \(link).")
+                notes.append(String(localized: "Remove the command line link at \(link)."))
             }
         }
         removeUserFiles(keepingData: keepingData)
@@ -70,11 +69,11 @@ final class Uninstaller: AppUninstaller {
                 _ = try await NSWorkspace.shared.recycle([app])
             } catch {
                 log.error("moving the app to the Trash failed: \(error.localizedDescription, privacy: .public)")
-                notes.append("Drag Egron from \(app.deletingLastPathComponent().path) to the Trash.")
+                notes.append(String(localized: "Drag Egron from \(app.deletingLastPathComponent().path) to the Trash."))
             }
         }
         if !keepingData { removePreferences() }
-        if !notes.isEmpty { Self.show("Egron was uninstalled", notes.joined(separator: "\n\n")) }
+        if !notes.isEmpty { Self.show(String(localized: "Egron was uninstalled"), notes.joined(separator: "\n\n")) }
         NSApp.terminateFromTask()
     }
 
@@ -82,9 +81,9 @@ final class Uninstaller: AppUninstaller {
     private func failed(_ error: Error) async {
         log.error("deactivation failed: \(error.localizedDescription, privacy: .public)")
         let message = (error as? OSSystemExtensionError)?.code == .unsupportedParentBundleLocation
-            ? "Open Egron from the Applications folder and uninstall it from there."
-            : "Egron could not remove its filter extension (\(error.localizedDescription)). Egron is still installed."
-        Self.show("Egron was not uninstalled", message)
+            ? String(localized: "Open Egron from the Applications folder and uninstall it from there.")
+            : String(localized: "Egron could not remove its filter extension (\(error.localizedDescription)). Egron is still installed.")
+        Self.show(String(localized: "Egron was not uninstalled"), message)
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
         do {
@@ -100,7 +99,7 @@ final class Uninstaller: AppUninstaller {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = message
-        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: String(localized: "OK"))
         alert.runModal()
     }
 

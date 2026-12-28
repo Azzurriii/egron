@@ -5,16 +5,16 @@ import EgronCore
 
 struct TrafficChartCard: View {
     let data: TrafficChartData
-    let title: String
+    let title: LocalizedStringKey
     var selection: ClosedRange<Date>?
     /// Called with the span dragged across the chart, rounded out to whole bars.
     var onSelect: ((ClosedRange<Date>) -> Void)?
     @State private var hoverDate: Date?
     @State private var draft: ClosedRange<Date>?
 
-    private static let received = "Received"
-    private static let sent = "Sent"
-    private static let denied = "Denied attempts"
+    private static let received = String(localized: "Received")
+    private static let sent = String(localized: "Sent")
+    private static let denied = String(localized: "Denied attempts")
 
     private var selected: TrafficChartData.Bucket? { hoverDate.flatMap(data.bucket(at:)) }
 
@@ -106,7 +106,8 @@ struct TrafficChartCard: View {
             Text(data.title(for: b)).font(.caption.weight(.semibold))
             tooltipRow("arrow.down", Self.received, Formatting.bytes(b.sample.bytesIn), Theme.incoming)
             tooltipRow("arrow.up", Self.sent, Formatting.bytes(b.sample.bytesOut), Theme.outgoing)
-            Text("\(Formatting.count(b.sample.connections)) connections" + (b.sample.denied > 0 ? ", \(Formatting.count(b.sample.denied)) denied" : ""))
+            Text([String(localized: "\(b.sample.connections) connections"),
+                  b.sample.denied > 0 ? String(localized: "\(b.sample.denied) denied", comment: "Connections.") : nil].compactMap { $0 }.commaJoined)
                 .font(.caption2).foregroundStyle(.secondary).tabularNumbers()
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
@@ -131,18 +132,19 @@ struct TrafficChartDescriptor: AXChartDescriptorRepresentable {
     func makeChartDescriptor() -> AXChartDescriptor {
         let labels = data.buckets.map { data.accessibilityLabel(for: $0) }
         let top = max(data.buckets.map(\.total).max() ?? 0, 1)
-        let x = AXCategoricalDataAxisDescriptor(title: "Time", categoryOrder: labels)
-        let y = AXNumericDataAxisDescriptor(title: "Data transferred", range: 0 ... top, gridlinePositions: []) { Formatting.bytes(UInt64(max(0, $0))) }
+        let x = AXCategoricalDataAxisDescriptor(title: String(localized: "Time"), categoryOrder: labels)
+        let y = AXNumericDataAxisDescriptor(title: String(localized: "Data transferred"), range: 0 ... top, gridlinePositions: []) { Formatting.bytes(UInt64(max(0, $0))) }
         func series(_ name: String, _ value: (TrafficChartData.Bucket) -> Double) -> AXDataSeriesDescriptor {
             AXDataSeriesDescriptor(name: name, isContinuous: false,
                                    dataPoints: zip(labels, data.buckets).map { AXDataPoint(x: $0, y: value($1)) })
         }
         let totalIn = data.buckets.reduce(UInt64(0)) { $0 + $1.sample.bytesIn }
         let totalOut = data.buckets.reduce(UInt64(0)) { $0 + $1.sample.bytesOut }
-        return AXChartDescriptor(title: "Data over time",
-                                 summary: "\(Formatting.bytes(totalIn)) received and \(Formatting.bytes(totalOut)) sent, \(data.range.title.lowercased())",
+        return AXChartDescriptor(title: String(localized: "Data over Time"),
+                                 summary: [String(localized: "\(Formatting.bytes(totalIn)) received", comment: "The value is an amount of data."),
+                                           String(localized: "\(Formatting.bytes(totalOut)) sent", comment: "The value is an amount of data."), data.range.localizedPhrase].commaJoined,
                                  xAxis: x, yAxis: y, additionalAxes: [],
-                                 series: [series("Received", \.received), series("Sent", \.sent)])
+                                 series: [series(String(localized: "Received"), \.received), series(String(localized: "Sent"), \.sent)])
     }
 
     func updateChartDescriptor(_ descriptor: AXChartDescriptor) {}

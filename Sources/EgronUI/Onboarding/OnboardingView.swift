@@ -58,7 +58,7 @@ struct OnboardingView: View {
     }
 
     /// Every step shares this scaffold, so the icon, title and content sit at the same place on each one.
-    private func page(_ title: String, _ message: String? = nil, @ViewBuilder icon: () -> some View,
+    private func page(_ title: LocalizedStringKey, _ message: LocalizedStringKey? = nil, @ViewBuilder icon: () -> some View,
                       @ViewBuilder content: () -> some View = { EmptyView() }) -> some View {
         VStack(spacing: Theme.Spacing.l) {
             icon().frame(width: Self.iconSize, height: Self.iconSize)
@@ -86,7 +86,7 @@ struct OnboardingView: View {
         Image(systemName: name).font(.system(size: 44)).symbolRenderingMode(.hierarchical).foregroundStyle(.tint)
     }
 
-    private func row(_ symbolName: String, _ title: String, _ detail: String? = nil) -> some View {
+    private func row(_ symbolName: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey? = nil) -> some View {
         Label {
             VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
                 Text(title)
@@ -132,7 +132,7 @@ struct OnboardingView: View {
                 LabeledContent("Status") {
                     HStack(spacing: Theme.Spacing.s) {
                         LiveDot(isLive: model.status.isLive, color: model.status.isFiltering ? Theme.allowed : Theme.attention)
-                        Text(model.status.text)
+                        Text(model.status.localizedText)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -140,7 +140,7 @@ struct OnboardingView: View {
                     LabeledContent {
                         if issue == .needsApproval { Button("Open System Settings") { openLoginItemsSettings() } }
                     } label: {
-                        Text(issue.text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(issue.localizedText).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -155,8 +155,8 @@ struct OnboardingView: View {
                 Picker("Starting mode", selection: selectedMode) {
                     ForEach(OperatingMode.allCases) { mode in
                         VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                            Text(mode == .silentAllow ? "\(mode.title) (recommended)" : mode.title)
-                            Text(mode.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            Text(mode == .silentAllow ? String(localized: "\(mode.localizedTitle) (recommended)", comment: "The value is an operating mode.") : mode.localizedTitle)
+                            Text(mode.localizedSummary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(.vertical, Theme.Spacing.xs)
                         .tag(mode)
@@ -192,7 +192,7 @@ struct OnboardingView: View {
         page("Command line tool", "Check status, explain decisions and change rules from Terminal.") {
             symbol("terminal")
         } content: {
-            card { LabeledContent("/usr/local/bin/egron") { CommandLineToolInstaller() } }
+            card { LabeledContent { CommandLineToolInstaller() } label: { Text(verbatim: "/usr/local/bin/egron") } }
         }
     }
 
@@ -236,7 +236,7 @@ struct OnboardingView: View {
         .padding(Theme.Spacing.l)
     }
 
-    private typealias Action = (title: String, action: () -> Void)
+    private typealias Action = (title: LocalizedStringKey, action: () -> Void)
 
     private var primary: Action {
         switch step {

@@ -40,18 +40,6 @@ public struct Connection: Sendable, Codable, Hashable, Identifiable {
     }
 
     public var isDenied: Bool { verdict.action == .deny }
-
-    public func stateDescription(now: Date = Date()) -> String {
-        switch state {
-        case .established:
-            guard let since = establishedAt else { return "Established" }
-            let age = Formatting.relativeTime(from: since, to: now, nowLabel: "")
-            return age.isEmpty ? "Established just now" : "Established for \(age)"
-        case .closed: return "Closed"
-        case .blocked: return "Blocked before connect"
-        case .datagram: return "Datagram"
-        }
-    }
 }
 
 public enum ConnectionEvent: Sendable {

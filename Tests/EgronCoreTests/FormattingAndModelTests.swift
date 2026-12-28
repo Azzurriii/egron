@@ -3,32 +3,31 @@ import Testing
 @testable import EgronCore
 
 @Suite("Formatting") struct FormattingTests {
+    private let us = Locale(identifier: "en_US")
+
     @Test func bytes() {
-        #expect(Formatting.bytes(0) == "0 B")
-        #expect(Formatting.bytes(88_000) == "88 KB")
-        #expect(Formatting.bytes(2_400_000) == "2.4 MB")
-        #expect(Formatting.bytes(46_000_000) == "46.0 MB")
-        #expect(Formatting.bytes(128_000_000) == "128 MB")
-        #expect(Formatting.bytes(1_920_000_000) == "1.92 GB")
-        #expect(Formatting.bytes(14_200_000_000) == "14.2 GB")
-        #expect(Formatting.bytes(1_310_000_000_000) == "1.31 TB")
-        #expect(Formatting.bytes(999) == "999 B")
+        #expect(Formatting.bytes(0, locale: us) == "0 B")
+        #expect(Formatting.bytes(88_000, locale: us) == "88 KB")
+        #expect(Formatting.bytes(2_400_000, locale: us) == "2.4 MB")
+        #expect(Formatting.bytes(46_000_000, locale: us) == "46.0 MB")
+        #expect(Formatting.bytes(128_000_000, locale: us) == "128 MB")
+        #expect(Formatting.bytes(1_920_000_000, locale: us) == "1.92 GB")
+        #expect(Formatting.bytes(14_200_000_000, locale: us) == "14.2 GB")
+        #expect(Formatting.bytes(1_310_000_000_000, locale: us) == "1.31 TB")
+        #expect(Formatting.bytes(999, locale: us) == "999 B")
     }
     @Test func rates() {
-        #expect(Formatting.rate(184_000) == "184 KB/s")
-        #expect(Formatting.rate(2_400_000) == "2.4 MB/s")
-        #expect(Formatting.rateParts(2_400_000).value == "2.4" && Formatting.rateParts(2_400_000).unit == "MB/s")
+        #expect(Formatting.rate(184_000, locale: us) == "184 KB/s")
+        #expect(Formatting.rate(2_400_000, locale: us) == "2.4 MB/s")
+        #expect(Formatting.rateParts(2_400_000, locale: us).value == "2.4" && Formatting.rateParts(2_400_000, locale: us).unit == "MB/s")
     }
-    @Test func relativeTime() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        #expect(Formatting.relativeTime(from: now.addingTimeInterval(-5), to: now) == "now")
-        #expect(Formatting.relativeTime(from: now.addingTimeInterval(-120), to: now) == "2 min")
-        #expect(Formatting.relativeTime(from: now.addingTimeInterval(-7300), to: now) == "2 h")
-        #expect(Formatting.relativeTime(from: now.addingTimeInterval(-94 * 86_400), to: now) == "94 d")
-        #expect(Formatting.relativeTime(from: nil, to: now) == "Never")
+    @Test func digitsFollowTheRegion() {
+        let germany = Locale(identifier: "de_DE")
+        #expect(Formatting.bytes(2_400_000, locale: germany) == "2,4 MB" && Formatting.count(48_112, locale: germany) == "48.112")
+        #expect(Formatting.rateParts(2_400_000, locale: germany).value == "2,4")
     }
     @Test func countsAndPorts() {
-        #expect(Formatting.count(1204) == "1,204" && Formatting.count(48_112) == "48,112" && Formatting.count(7) == "7")
+        #expect(Formatting.count(1204, locale: us) == "1,204" && Formatting.count(48_112, locale: us) == "48,112" && Formatting.count(7, locale: us) == "7")
         #expect(PortServices.name(for: 443) == "https" && PortServices.display(53) == "53 (dns)" && PortServices.display(8801) == "8801")
     }
 }
@@ -64,8 +63,6 @@ import Testing
         #expect(r.condition.server == .domain("slack.com") && r.condition.port == .single(443) && r.lifetime == .forever)
         let q = try #require(AlertDecision(action: .deny, serverScope: .any, portScope: .any, remember: .untilQuit).makeRule(for: alert, groupID: Fx.group.id))
         #expect(q.condition.server == .any && q.condition.port == .any && q.lifetime == .untilQuit && q.action == .deny)
-        #expect(AlertDecision.quick(.allow).summary(for: alert) == "Your choice applies to Slack → any server in slack.com, on port 443, from now on.")
-        #expect(alert.detailLine == "Outgoing, TCP port 443 (https)")
         #expect(alert.dedupeKey == "com.tinyspeck.slackmacgap|wss-primary.slack.com|443|outgoing|tcp")
         #expect(Fx.engine([r], mode: .silentDeny).evaluate(alert.request).action == .allow)
     }
@@ -147,13 +144,12 @@ import Testing
         #expect(byRule[broad.id] == nil && byRule[exception.id] == nil)
     }
 
-    @Test func explanationMentionsConflictsAndState() {
+    @Test func factsNameConflictsAndState() {
         let allow = Fx.rule(.allow, server: .domain("slack.com"))
         let deny = Fx.rule(.deny, server: .domain("slack.com"))
-        let text = RuleAnalyzer.explanation(for: deny, in: [allow, deny], groups: [Fx.group])
-        #expect(text.contains("deny wins a tie"))
+        #expect(RuleAnalyzer.facts(about: deny, in: [allow, deny], groups: [Fx.group]).contains(.winsTie(with: allow)))
         var off = allow; off.isEnabled = false
-        #expect(RuleAnalyzer.explanation(for: off, in: [off], groups: [Fx.group]).contains("turned off"))
+        #expect(RuleAnalyzer.facts(about: off, in: [off], groups: [Fx.group]).first == .ruleOff)
     }
 
     @Test func evaluatorAdapterMatchesEngine() {

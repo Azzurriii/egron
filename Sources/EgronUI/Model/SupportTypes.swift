@@ -4,7 +4,13 @@ import EgronCore
 public enum ConnectionGrouping: String, CaseIterable, Sendable, Hashable, Identifiable {
     case apps, domains, countries
     public var id: String { rawValue }
-    public var title: String { rawValue.capitalized }
+    public var title: String {
+        switch self {
+        case .apps: String(localized: "Apps")
+        case .domains: String(localized: "Domains")
+        case .countries: String(localized: "Countries")
+        }
+    }
 }
 
 public struct ConnectionGroup: Identifiable, Hashable, Sendable {
@@ -68,9 +74,10 @@ public struct MapPin: Identifiable, Hashable, Sendable {
     public var denied: Int
     public var allDenied: Bool { connections > 0 && denied >= connections }
     public var hasCity: Bool { !city.isEmpty }
+    var localizedCountry: String { CountryNames.byCode[countryCode] ?? country }
     /// "Springfield, Illinois" or "Paris"; the country name when no city is known.
     public var placeName: String {
-        guard hasCity else { return country }
+        guard hasCity else { return localizedCountry }
         if let region, region != city { return "\(city), \(region)" }
         return city
     }
@@ -93,6 +100,13 @@ public struct RulesImportSummary: Hashable, Sendable {
     public var addedRules: Int
     public var skippedRules: Int
     public var addedGroups: Int
+
+    var localizedText: String {
+        var lines = [String(localized: "\(addedRules) rules added.")]
+        if addedGroups > 0 { lines.append(String(localized: "\(addedGroups) groups added.")) }
+        if skippedRules > 0 { lines.append(String(localized: "\(skippedRules) rules skipped because you already have them.")) }
+        return lines.sentenceJoined
+    }
 }
 
 public enum RulesImportMode: Sendable { case merge, replace }
@@ -105,20 +119,32 @@ public struct RuleEditorRequest: Identifiable, Hashable, Sendable {
     public var context: String?
     /// Committing answers it and its folded duplicates with the rule's action; cancelling leaves it pending.
     public var alert: PendingAlert?
-    public var title: String { isNew ? "New Rule" : "Edit Rule" }
+    public var title: String { isNew ? String(localized: "New Rule") : String(localized: "Edit Rule") }
 }
 
 public enum MonitorDecision: String, CaseIterable, Sendable, Hashable, Identifiable {
     case all, allowed, denied
     public var id: String { rawValue }
-    public var title: String { switch self { case .all: "All Rules"; case .allowed: "Allowed"; case .denied: "Denied" } }
+    public var title: String { 
+        switch self {
+        case .all: String(localized: "All Rules")
+        case .allowed: String(localized: "Allowed")
+        case .denied: String(localized: "Denied")
+        }
+    }
 }
 
 public nonisolated struct MonitorFilter: Equatable, Sendable {
     public enum Direction: String, CaseIterable, Sendable, Hashable, Identifiable {
         case all, outgoing, incoming
         public var id: String { rawValue }
-        public var title: String { switch self { case .all: "Both Directions"; case .outgoing: "Outgoing"; case .incoming: "Incoming" } }
+        public var title: String {
+            switch self {
+            case .all: String(localized: "Both Directions")
+            case .outgoing: TrafficDirection.outgoing.localizedTitle
+            case .incoming: TrafficDirection.incoming.localizedTitle
+            }
+        }
     }
 
     public var decision: MonitorDecision = .all
@@ -197,14 +223,13 @@ nonisolated struct GroupLocation {
 
     var text: String {
         if groupedByCountry {
-            var text = "\(count) \(count == 1 ? "server" : "servers")"
-            if cities.count > 1 { text += ", \(cities.count) cities" }
-            return text
+            var parts = [String(localized: "\(count) servers")]
+            if cities.count > 1 { parts.append(String(localized: "\(cities.count) cities")) }
+            return parts.commaJoined
         }
-        guard let first else { return "Unknown" }
-        if !countries.isEmpty { return "\(countries.count + 1) countries" }
-        if first.isLocal { return "Local network" }
-        return sameCity && first.hasCity ? first.shortName : first.country
+        guard let first else { return CommonText.unknown }
+        if !countries.isEmpty { return String(localized: "\(countries.count + 1) countries") }
+        return sameCity ? first.localizedShortName : first.localizedCountry
     }
 
     static func text(for connections: [Connection], groupedByCountry: Bool) -> String {

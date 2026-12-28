@@ -33,20 +33,8 @@ import Testing
         #expect(Fx.engine([rule], mode: .silentDeny).evaluate(alert.request, now: now.addingTimeInterval(300)).action == .deny)
     }
 
-    @Test func titlesAndSummaries() {
-        #expect(AlertDecision.Remember.fiveMinutes.title == "For 5 Minutes")
-        #expect(AlertDecision.Remember.oneHour.title == "For 1 Hour")
-        #expect(AlertDecision.Remember.oneDay.title == "For 1 Day")
-        #expect(AlertDecision.Remember.oneWeek.title == "For 1 Week")
-        #expect(AlertDecision.Remember.untilLogout.title == "Until Logout")
-        #expect(AlertDecision(action: .allow, remember: .thirtyMinutes).summary(for: alert).hasSuffix("on port 443, for 30 minutes."))
-        #expect(AlertDecision(action: .allow, remember: .untilLogout).summary(for: alert).hasSuffix("until you log out."))
+    @Test func theMenuOffersEveryChoice() {
         #expect(Set(AlertDecision.Remember.menuGroups.flatMap { $0 }) == Set(AlertDecision.Remember.allCases))
-        #expect(RuleLifetime.presetDurations.map(RuleLifetime.durationTitle)
-                == ["5 Minutes", "15 Minutes", "30 Minutes", "1 Hour", "1 Day", "1 Week"])
-        for remember in AlertDecision.Remember.allCases {
-            #expect(!remember.title.contains { "\u{2014}\u{2013}\u{00B7}\u{2022}".contains($0) })
-        }
     }
 
     @Test func untilLogoutRoundTrips() throws {

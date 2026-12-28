@@ -109,7 +109,7 @@ extension AppModel {
                 await flushPersistence()
                 try await location.relaunch(at: url)
             } catch {
-                fail("Couldn’t move Egron to Applications", error.localizedDescription)
+                fail(String(localized: "Couldn’t move Egron to Applications"), error.localizedText)
             }
         }
     }

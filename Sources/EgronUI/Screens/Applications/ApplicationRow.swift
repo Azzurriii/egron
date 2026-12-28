@@ -25,10 +25,10 @@ enum ApplicationFilter: String, CaseIterable, Hashable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .all: "All"
-        case .withRules: "With Rules"
-        case .denied: "Denied Activity"
-        case .unsigned: "Unsigned"
+        case .all: String(localized: "All", comment: "A filter: every application.")
+        case .withRules: String(localized: "With Rules")
+        case .denied: String(localized: "Denied Activity")
+        case .unsigned: String(localized: "Unsigned")
         }
     }
 
@@ -63,8 +63,8 @@ extension CodeSigning {
         switch kind {
         case .developerID: signerName ?? "Developer ID"
         case .appleSystem: "Apple"
-        case .adHoc: "Ad-hoc"
-        case .unsigned: "Unsigned"
+        case .adHoc: String(localized: "Ad-hoc")
+        case .unsigned: String(localized: "Unsigned")
         }
     }
     var rank: Int {
@@ -80,8 +80,8 @@ struct SigningLabel: View {
         } icon: {
             Image(systemName: signing.shieldSymbol).foregroundStyle(signing.shieldColor)
         }
-        .help(signing.summary)
-        .accessibilityLabel(signing.summary)
+        .help(signing.localizedSummary)
+        .accessibilityLabel(signing.localizedSummary)
     }
 }
 

@@ -2,16 +2,6 @@ import Foundation
 
 public enum TrackerCategory: String, Sendable, Codable, Hashable {
     case analytics, advertising, crashReporting, location, messaging
-
-    public var title: String {
-        switch self {
-        case .analytics: "Analytics"
-        case .advertising: "Advertising"
-        case .crashReporting: "Crash reporting"
-        case .location: "Location"
-        case .messaging: "Messaging"
-        }
-    }
 }
 
 /// The known trackers bundled with Egron (`Resources/Trackers/trackers.json`, derived from the Exodus Privacy tracker

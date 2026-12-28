@@ -11,14 +11,14 @@ struct EncryptedDNSSection: View {
             Toggle("Encrypt DNS lookups", isOn: model.setting(\.encryptedDNS.enabled))
             Group {
                 Picker("Server", selection: providerBinding) {
-                    ForEach(EncryptedDNSProvider.allCases) { Text($0.title).tag($0) }
+                    ForEach(EncryptedDNSProvider.allCases) { Text($0.localizedTitle).tag($0) }
                 }
                 Picker("Protocol", selection: model.setting(\.encryptedDNS.transport)) {
                     ForEach(dns.provider.transports) { Text($0.title).tag($0) }
                 }
                 serverFields(dns)
                 Picker("When the server can’t be reached", selection: model.setting(\.encryptedDNS.fallback)) {
-                    ForEach(EncryptedDNSFallback.allCases) { Text($0.title).tag($0) }
+                    ForEach(EncryptedDNSFallback.allCases) { Text($0.localizedTitle).tag($0) }
                 }
             }
             .disabled(!dns.enabled)
@@ -76,7 +76,7 @@ struct EncryptedDNSSection: View {
         case .failing, .unavailable: Theme.denied
         default: .secondary
         }
-        return Text(status.text).foregroundStyle(color).lineLimit(2).multilineTextAlignment(.trailing)
+        return Text(status.localizedText).foregroundStyle(color).lineLimit(2).multilineTextAlignment(.trailing)
     }
 
     @ViewBuilder private var networkDNSRow: some View {

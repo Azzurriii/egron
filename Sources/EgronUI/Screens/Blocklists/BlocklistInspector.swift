@@ -28,17 +28,17 @@ struct BlocklistInspector: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(list.name).font(.title3.weight(.semibold)).textSelection(.enabled)
                         Spacer(minLength: Theme.Spacing.s)
-                        TagLabel(list.statusTitle, tone: list.statusTone)
+                        TagLabel(verbatim: list.statusTitle, tone: list.statusTone)
                     }
                     if !list.summary.isEmpty {
-                        Text(list.summary).font(.callout).foregroundStyle(.secondary)
+                        Text(list.localizedSummary).font(.callout).foregroundStyle(.secondary)
                     }
                 }
                 Toggle("Enabled", isOn: model.blocklistEnabledBinding(list.id))
             }
 
             Section("Details") {
-                LabeledContent("Source") { Label(list.sourceDescription, systemImage: list.sourceSymbol).labelStyle(.titleAndIcon) }
+                LabeledContent("Source") { Label(list.localizedSource, systemImage: list.sourceSymbol).labelStyle(.titleAndIcon) }
                 LabeledContent("Location") { Text(list.location).font(.egMonoSmall).textSelection(.enabled).lineLimit(3).truncationMode(.middle) }
                 LabeledContent("Contains", value: BlocklistKindsCache.kinds(for: list))
                 LabeledContent("Entries", value: Formatting.count(list.entryCount)).tabularNumbers()
@@ -48,7 +48,7 @@ struct BlocklistInspector: View {
                 }
                 if list.remoteURL != nil {
                     LabeledContent("Last downloaded") {
-                        Text(list.checkedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Never").tabularNumbers()
+                        Text(list.checkedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? String(localized: "Never")).tabularNumbers()
                     }
                 }
                 if let skipped = list.skippedLines, skipped > 0 {
@@ -99,7 +99,7 @@ struct BlocklistInspector: View {
                     HStack {
                         Text(entry.value).font(.egMonoSmall).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                         Spacer(minLength: Theme.Spacing.s)
-                        TagLabel(entry.kind.title)
+                        TagLabel(verbatim: entry.kind.localizedTitle)
                     }
                 }
                 if list.entries.count > Self.previewCount {
@@ -111,7 +111,7 @@ struct BlocklistInspector: View {
                 Text("Entries")
                 Spacer()
                 if !list.entries.isEmpty {
-                    Text("showing \(Formatting.count(min(Self.previewCount, list.entries.count))) of \(Formatting.count(list.entries.count))")
+                    Text("\(min(Self.previewCount, list.entries.count)) of \(list.entries.count) shown", comment: "How many rows a filtered table shows.")
                         .font(.caption).tabularNumbers()
                 }
             }
@@ -161,10 +161,10 @@ struct BlocklistEntriesSheet: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(list?.name ?? "Entries").font(.headline)
-                    Text(needle.isEmpty
-                         ? "Showing \(Formatting.count(shown.count)) of \(Formatting.count(entries.count)) entries"
-                         : "Showing \(Formatting.count(shown.count)) matching entries" + (shown.count == Self.limit ? " (first \(Self.limit))" : ""))
+                    Text(list?.name ?? String(localized: "Entries")).font(.headline)
+                    Text(needle.isEmpty ? String(localized: "\(shown.count) of \(entries.count) shown", comment: "How many rows a filtered table shows.")
+                         : shown.count == Self.limit ? String(localized: "First \(shown.count) matching entries")
+                         : String(localized: "\(shown.count) matching entries"))
                         .font(.caption).foregroundStyle(.secondary).tabularNumbers()
                 }
                 Spacer()
@@ -178,7 +178,7 @@ struct BlocklistEntriesSheet: View {
                 HStack {
                     Text(entry.value).font(.egMonoSmall).textSelection(.enabled)
                     Spacer()
-                    TagLabel(entry.kind.title)
+                    TagLabel(verbatim: entry.kind.localizedTitle)
                 }
             }
             .overlay { if shown.isEmpty { ContentUnavailableView.search(text: filter) } }

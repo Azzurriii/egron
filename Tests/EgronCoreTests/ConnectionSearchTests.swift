@@ -50,6 +50,28 @@ import Testing
         #expect(apostrophe.terms[0].value == "McDonald's")
     }
 
+    @Test func countriesMatchTheNameTheAppShows() {
+        let context = ConnectionQuery.Context(countryNames: ["DE": "德国", "SE": "瑞典"])
+        for query in ["country:德国", "德国", "country:germany"] {
+            #expect(ConnectionQuery.parse(query).matches(connection(), in: context), "\(query)")
+        }
+        #expect(!ConnectionQuery.parse("country:瑞典").matches(connection(), in: context))
+    }
+
+    @Test func localizedNetworkSearchRespectsVisibility() {
+        var c = connection()
+        c.endpoint.geo = .local
+        var context = ConnectionQuery.Context(searchesInterface: true, countryNames: ["LAN": "Mạng cục bộ"])
+        context.interfaceNames = [.wifi: "WLAN"]
+        for query in ["WLAN", "\"WLAN (en0)\"", "Wi-Fi", "en0", "Mạng cục bộ", "country:\"Mạng cục bộ\""] {
+            #expect(ConnectionQuery.parse(query).matches(c, in: context), "\(query)")
+        }
+        context.searchesInterface = false
+        context.showLocations = false
+        #expect(!ConnectionQuery.parse("WLAN").matches(c, in: context))
+        #expect(!ConnectionQuery.parse("Mạng cục bộ").matches(c, in: context))
+    }
+
     @Test func matchesEveryStructuredField() {
         let c = connection()
 

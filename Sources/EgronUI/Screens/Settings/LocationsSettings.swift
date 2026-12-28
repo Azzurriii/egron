@@ -34,10 +34,10 @@ struct LocationsSettings: View {
             }
             Section {
                 LabeledContent("Location database") {
-                    Text(model.geoDatabaseDescription ?? "None loaded").foregroundStyle(.secondary)
+                    Text(model.geoDatabaseDescription ?? String(localized: "None loaded")).foregroundStyle(.secondary)
                 }
                 LabeledContent {
-                    Text(model.networkDatabaseDate.map { "\($0.formatted(.dateTime.month(.wide).year())) release" } ?? "None loaded")
+                    Text(model.networkDatabaseDate.map { String(localized: "\($0.formatted(.dateTime.month(.wide).year())) release", comment: "The edition of a database. The value is a month and year.") } ?? String(localized: "None loaded"))
                         .foregroundStyle(.secondary)
                 } label: {
                     Text("Network database")
@@ -79,14 +79,14 @@ struct LocationsSettings: View {
     private var homeLocationStatus: String? {
         switch model.settings.homeLocationSource {
         case .region:
-            return model.regionHomeLocationName ?? "No country set in Language & Region"
+            return model.regionHomeLocationName ?? String(localized: "No country set in Language & Region")
         case .pinned:
-            return model.settings.pinnedHomeLocation.map(Self.coordinates) ?? "Right-click the map to set your location"
+            return model.settings.pinnedHomeLocation.map(Self.coordinates) ?? String(localized: "Right-click the map to set your location")
         case .locationServices:
             switch model.homeLocationState {
-            case .located?: return "Located"
-            case .locating?, nil: return "Locating…"
-            case .notDetermined?: return "Waiting for permission"
+            case .located?: return String(localized: "Located")
+            case .locating?, nil: return String(localized: "Locating…")
+            case .notDetermined?: return String(localized: "Waiting for permission")
             case .denied?, .failed?: return nil
             }
         }
@@ -94,17 +94,20 @@ struct LocationsSettings: View {
 
     /// Always with a decimal point: a decimal comma would blur into the comma between latitude and longitude.
     private static func coordinates(_ p: GeoPoint) -> String {
-        let lat = String(format: "%.2f° %@", abs(p.latitude), p.latitude >= 0 ? "N" : "S")
-        let lon = String(format: "%.2f° %@", abs(p.longitude), p.longitude >= 0 ? "E" : "W")
-        return "\(lat), \(lon)"
+        func degrees(_ value: Double) -> String { abs(value).formatted(.number.precision(.fractionLength(2))) }
+        let latitude = p.latitude >= 0 ? String(localized: "\(degrees(p.latitude))° N", comment: "A latitude north of the equator.")
+            : String(localized: "\(degrees(p.latitude))° S", comment: "A latitude south of the equator.")
+        let longitude = p.longitude >= 0 ? String(localized: "\(degrees(p.longitude))° E", comment: "A longitude east of Greenwich.")
+            : String(localized: "\(degrees(p.longitude))° W", comment: "A longitude west of Greenwich.")
+        return [latitude, longitude].commaJoined
     }
 
     private var cityDatabaseStatus: String {
         if case .failed(let reason) = model.cityDatabaseActivity { return reason }
-        if let reason = model.cityDatabaseUpdateError, model.settings.updateCityDatabaseMonthly { return "Monthly update failed: \(reason)" }
+        if let reason = model.cityDatabaseUpdateError, model.settings.updateCityDatabaseMonthly { return String(localized: "Monthly update failed: \(reason)") }
         guard let db = model.geoDatabase, db.isDownloaded else {
-            return model.geoDatabase?.isCityLevel == true ? "Using your own city database" : "Not downloaded, locations are by country"
+            return model.geoDatabase?.isCityLevel == true ? String(localized: "Using your own city database") : String(localized: "Not downloaded, locations are by country")
         }
-        return "Downloaded, \(db.buildDate.formatted(.dateTime.month(.wide).year())) release"
+        return [String(localized: "Database.Downloaded", defaultValue: "Downloaded", comment: "The state of the city database."), String(localized: "\(db.buildDate.formatted(.dateTime.month(.wide).year())) release", comment: "The edition of a database. The value is a month and year.")].commaJoined
     }
 }

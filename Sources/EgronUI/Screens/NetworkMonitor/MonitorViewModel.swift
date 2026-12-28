@@ -48,9 +48,9 @@ final class MonitorViewModel {
 
     var firstColumnTitle: String {
         switch model?.monitorGrouping ?? .apps {
-        case .apps: "Application / Server"
-        case .domains: "Domain / Server"
-        case .countries: "Country / Server"
+        case .apps: String(localized: "Application / Server")
+        case .domains: String(localized: "Domain / Server")
+        case .countries: String(localized: "Country / Server")
         }
     }
 
@@ -300,12 +300,12 @@ final class MonitorViewModel {
             switch grouping {
             case .apps: title = first.app.name
             case .domains: title = k
-            case .countries: title = first.endpoint.geo?.country ?? "Unknown Location"
+            case .countries: title = first.endpoint.geo?.localizedCountry ?? String(localized: "Unknown Location")
             }
             // Fold summaries into the same pass that builds the changed group's server rows.
             var location = GroupLocation(groupedByCountry: grouping == .countries)
-            var interface = first.interface.displayName
-            var network = first.endpoint.networkLabel
+            var interface = first.interface.localizedName
+            var network = first.endpoint.localizedNetwork
             var live = false
             var denied = 0, sent: UInt64 = 0, received: UInt64 = 0
             let servers = indices.map { i -> MonitorRow in
@@ -316,8 +316,8 @@ final class MonitorViewModel {
                 live = live || c.isLive
                 location.include(c.endpoint.geo)
                 let server = serverRow(c, grouping: grouping)
-                if interface != server.interface { interface = "Multiple" }
-                if network != server.network { network = "Multiple" }
+                if interface != server.interface { interface = CommonText.multiple }
+                if network != server.network { network = CommonText.multiple }
                 return server
             }
             return MonitorRow(
@@ -338,8 +338,8 @@ final class MonitorViewModel {
             id: c.id, kind: .server, grouping: grouping, title: c.endpoint.displayHost,
             subtitle: grouping == .apps ? nil : c.app.name, app: c.app, countryCode: geo?.countryCode,
             verdict: c.isDenied ? .denied : .allowed,
-            location: geo.map { $0.isLocal ? "Local network" : $0.shortName } ?? "Unknown",
-            network: c.endpoint.networkLabel, interface: c.interface.displayName,
+            location: geo?.localizedShortName ?? CommonText.unknown,
+            network: c.endpoint.localizedNetwork, interface: c.interface.localizedName,
             port: Int(c.endpoint.port), portText: c.endpoint.portAndProtocol, sent: c.bytesSent, received: c.bytesReceived,
             lastSeen: c.lastSeen, isLive: c.isLive, isIncoming: c.direction == .incoming, childCount: 0, connection: c)
     }

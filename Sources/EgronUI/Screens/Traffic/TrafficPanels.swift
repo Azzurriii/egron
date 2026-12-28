@@ -66,7 +66,8 @@ private struct AppTrafficRow: View {
         .padding(.vertical, 5)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(traffic.app.name), \(Formatting.bytes(traffic.total)) total, \(Formatting.bytes(traffic.bytesIn)) received, \(Formatting.bytes(traffic.bytesOut)) sent")
+        .accessibilityLabel([traffic.app.name, String(localized: "\(Formatting.bytes(traffic.bytesIn)) received", comment: "The value is an amount of data."),
+                             String(localized: "\(Formatting.bytes(traffic.bytesOut)) sent", comment: "The value is an amount of data.")].commaJoined)
     }
 }
 
@@ -98,7 +99,8 @@ struct TopDestinationsCard: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(d.host), \(Formatting.count(d.connections)) connections, \(d.denied ? "some denied" : "allowed")" + (d.countryCode == "??" ? "" : ", country \(d.countryCode)"))
+                        .accessibilityLabel([d.host, String(localized: "\(d.connections) connections"), d.denied ? String(localized: "some denied", comment: "Connections.") : nil,
+                                             d.countryCode == "??" ? nil : CountryNames.name(d.countryCode)].compactMap { $0 }.commaJoined)
                         .accessibilityHint("Shows this destination in the Network Monitor")
                     }
                 }
@@ -114,7 +116,7 @@ struct CountriesCard: View {
 
     var body: some View {
         SectionCard("Where You Connect") {
-            Text(countries.count == 1 ? "1 country" : "\(countries.count) countries").font(.caption).foregroundStyle(.secondary).tabularNumbers()
+            Text("\(countries.count) countries").font(.caption).foregroundStyle(.secondary).tabularNumbers()
         } content: {
             if countries.isEmpty {
                 PanelEmpty("No connections to other countries in this range")
@@ -126,10 +128,10 @@ struct CountriesCard: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: Theme.Spacing.s) {
                                     CountryTag(c.countryCode)
-                                    Text(c.country).font(.callout).lineLimit(1)
+                                    Text(c.localizedCountry).font(.callout).lineLimit(1)
                                     Spacer(minLength: Theme.Spacing.s)
                                     if c.denied > 0 {
-                                        Text("\(Formatting.count(c.denied)) denied").font(.caption).foregroundStyle(Theme.denied).tabularNumbers()
+                                        Text("\(c.denied) denied", comment: "Connections.").font(.caption).foregroundStyle(Theme.denied).tabularNumbers()
                                     }
                                     Text(Formatting.count(c.connections)).font(.callout).foregroundStyle(.secondary).tabularNumbers()
                                         .frame(minWidth: 44, alignment: .trailing)
@@ -142,7 +144,7 @@ struct CountriesCard: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(c.country), \(Formatting.count(c.connections)) connections" + (c.denied > 0 ? ", \(Formatting.count(c.denied)) denied" : "") + ", \(Formatting.bytes(c.bytes))")
+                        .accessibilityLabel([c.localizedCountry, MapText.verdicts(connections: c.connections, denied: c.denied), Formatting.bytes(c.bytes)].commaJoined)
                         .accessibilityHint("Shows this country in the Network Monitor")
                     }
                     if countries.count > limit {
@@ -155,8 +157,8 @@ struct CountriesCard: View {
 }
 
 private struct PanelEmpty: View {
-    let text: String
-    init(_ text: String) { self.text = text }
+    let text: LocalizedStringKey
+    init(_ text: LocalizedStringKey) { self.text = text }
     var body: some View {
         Text(text).font(.callout).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, minHeight: 80, alignment: .center)

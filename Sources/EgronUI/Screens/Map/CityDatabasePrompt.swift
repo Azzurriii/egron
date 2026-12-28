@@ -28,17 +28,17 @@ struct CityDatabasePrompt: View {
 
     private var title: String {
         switch model.cityDatabaseActivity {
-        case .downloading: "Downloading the city database"
-        case .failed: "The city database could not be downloaded"
-        case .idle: "See cities, not just countries"
+        case .downloading: String(localized: "Downloading the city database")
+        case .failed: String(localized: "The city database could not be downloaded")
+        case .idle: String(localized: "See cities, not just countries")
         }
     }
 
     private var message: String {
         switch model.cityDatabaseActivity {
-        case .downloading: "Pins move to cities as soon as it is ready. You can keep using Egron."
+        case .downloading: String(localized: "Pins move to cities as soon as it is ready. You can keep using Egron.")
         case .failed(let reason): reason
-        case .idle: "Download the free DB-IP City Lite database (about 60 MB). Egron contacts \(DBIPDatabase.host) only for this, and lookups stay on this Mac."
+        case .idle: String(localized: "Download the free DB-IP City Lite database (about 60 MB). Egron contacts \(DBIPDatabase.host) only for this, and lookups stay on this Mac.")
         }
     }
 }

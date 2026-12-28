@@ -28,7 +28,7 @@ struct DataSettings: View {
                 Toggle("Look up host names for addresses", isOn: model.setting(\.resolveHostNames))
             }
             Section {
-                LabeledContent("\(model.rules.count) \(model.rules.count == 1 ? "rule" : "rules") in \(model.groups.count) \(model.groups.count == 1 ? "group" : "groups")") {
+                LabeledContent([String(localized: "\(model.rules.count) rules"), String(localized: "\(model.groups.count) groups")].commaJoined) {
                     HStack {
                         ProBadge()
                         Button("Export…") { if allowed(.rulesTransfer) { exportRules() } }
@@ -48,7 +48,7 @@ struct DataSettings: View {
         } message: {
             Text("This deletes the recorded connections and traffic statistics, and resets the match counts of your rules. Rules, profiles and blocklists are kept. This can’t be undone.")
         }
-        .confirmationDialog("Import rules", isPresented: Binding(get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } }), titleVisibility: .visible) {
+        .confirmationDialog("Import Rules", isPresented: Binding(get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } }), titleVisibility: .visible) {
             Button("Merge with My Rules") { runImport(.merge) }
             Button("Replace All Rules", role: .destructive) { runImport(.replace) }
             Button("Cancel", role: .cancel) { pendingImport = nil }
@@ -73,9 +73,9 @@ struct DataSettings: View {
 
     private static func retentionTitle(_ days: Int) -> String {
         switch days {
-        case 365: "1 year"
-        case 180: "6 months"
-        default: "\(days) \(days == 1 ? "day" : "days")"
+        case 365: String(localized: "1 year")
+        case 180: String(localized: "6 months")
+        default: String(localized: "\(days) days")
         }
     }
 
@@ -87,7 +87,7 @@ struct DataSettings: View {
         } else if FileManager.default.fileExists(atPath: folder.path) {
             NSWorkspace.shared.open(folder)
         } else {
-            notice = SettingsNotice(title: "Nothing to reveal yet", message: "Egron has not saved any data on this Mac yet.")
+            notice = SettingsNotice(title: String(localized: "Nothing to reveal yet"), message: String(localized: "Egron has not saved any data on this Mac yet."))
         }
     }
 
@@ -95,7 +95,7 @@ struct DataSettings: View {
 
     private func exportRules() {
         let panel = NSSavePanel()
-        panel.title = "Export Rules"
+        panel.title = String(localized: "Export Rules")
         panel.nameFieldStringValue = "Egron Rules.json"
         panel.allowedContentTypes = [.json]
         panel.canCreateDirectories = true
@@ -103,19 +103,19 @@ struct DataSettings: View {
         do {
             try model.exportRulesJSON().write(to: url, options: .atomic)
         } catch {
-            notice = SettingsNotice(title: "Couldn’t export the rules", message: error.localizedDescription)
+            notice = SettingsNotice(title: String(localized: "Couldn’t export the rules"), message: error.localizedText)
         }
     }
 
     private func chooseImportFile() {
         let panel = NSOpenPanel()
-        panel.title = "Import Rules"
+        panel.title = String(localized: "Import Rules")
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { pendingImport = try Data(contentsOf: url) }
-        catch { notice = SettingsNotice(title: "Couldn’t read the file", message: error.localizedDescription) }
+        catch { notice = SettingsNotice(title: String(localized: "Couldn’t read the file"), message: error.localizedText) }
     }
 
     private func runImport(_ mode: RulesImportMode) {
@@ -123,13 +123,9 @@ struct DataSettings: View {
         pendingImport = nil
         do {
             let s = try model.importRules(from: data, mode: mode)
-            var text = "Added \(s.addedRules) \(s.addedRules == 1 ? "rule" : "rules")"
-            if s.addedGroups > 0 { text += " and \(s.addedGroups) \(s.addedGroups == 1 ? "group" : "groups")" }
-            text += "."
-            if s.skippedRules > 0 { text += " Skipped \(s.skippedRules) that you already have." }
-            notice = SettingsNotice(title: "Import finished", message: text)
+            notice = SettingsNotice(title: String(localized: "Import Finished"), message: s.localizedText)
         } catch {
-            notice = SettingsNotice(title: "Couldn’t import the rules", message: "Nothing was changed. \(error.localizedDescription)")
+            notice = SettingsNotice(title: String(localized: "Couldn’t import the rules"), message: [String(localized: "Nothing was changed."), error.localizedText].sentenceJoined)
         }
     }
 }

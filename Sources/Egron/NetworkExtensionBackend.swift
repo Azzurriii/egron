@@ -90,14 +90,14 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
             guard !self.started else { return }
             self.started = true
             guard Self.extensionIsEmbedded else {
-                self.status.yield(.unavailable(reason: "The filter extension is not part of this build"))
+                self.status.yield(.unavailable(reason: String(localized: "The filter extension is not part of this build")))
                 return
             }
             guard Self.teamID != nil else {
-                self.status.yield(.unavailable(reason: "This build is not signed by a developer team"))
+                self.status.yield(.unavailable(reason: String(localized: "This build is not signed by a developer team")))
                 return
             }
-            self.status.yield(.unavailable(reason: "The filter extension has not been set up yet"))
+            self.status.yield(.unavailable(reason: String(localized: "The filter extension has not been set up yet")))
         }
     }
 
@@ -111,7 +111,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
                 if !(self.filterEnabledInSystem && self.connection != nil) { self.setFilterConfiguration(enabled: self.wantsEnabled) }
                 return
             }
-            self.status.yield(.unavailable(reason: "Installing the filter extension…"))
+            self.status.yield(.unavailable(reason: String(localized: "Installing the filter extension…")))
             let request = OSSystemExtensionRequest.activationRequest(forExtensionWithIdentifier: FilterIPC.extensionBundleID, queue: self.queue)
             request.delegate = self
             OSSystemExtensionManager.shared.submitRequest(request)
@@ -179,13 +179,13 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
             self.dnsWantKnown = true
             if encryptedDNS != nil {
                 guard Self.extensionIsEmbedded, Self.teamID != nil else {
-                    self.dnsStatus.yield(.unavailable("Needs the filter extension, which this build does not have"))
+                    self.dnsStatus.yield(.unavailable(String(localized: "Needs the filter extension, which this build does not have")))
                     return
                 }
             }
             // Before activation finishes, the value is applied by `didFinishWithResult`.
             guard self.activated else {
-                if encryptedDNS != nil { self.dnsStatus.yield(.unavailable("Waiting for the filter extension to be allowed")) }
+                if encryptedDNS != nil { self.dnsStatus.yield(.unavailable(String(localized: "Waiting for the filter extension to be allowed"))) }
                 return
             }
             self.setDNSProxy()
@@ -201,12 +201,12 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
 
     func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
         issues.yield(.needsApproval)
-        status.yield(.unavailable(reason: "Allow “Egron” in System Settings › General › Login Items & Extensions › Network Extensions"))
+        status.yield(.unavailable(reason: String(localized: "Allow “Egron” in System Settings › General › Login Items & Extensions › Network Extensions")))
     }
 
     func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {
         guard result == .completed else {
-            status.yield(.unavailable(reason: "Restart your Mac to finish installing the filter extension"))
+            status.yield(.unavailable(reason: String(localized: "Restart your Mac to finish installing the filter extension")))
             return
         }
         activated = true
@@ -218,7 +218,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
         log.error("activation failed: \(error.localizedDescription, privacy: .public)")
         if (error as? OSSystemExtensionError)?.code == .unsupportedParentBundleLocation { issues.yield(.notInApplications) }
-        status.yield(.unavailable(reason: "The filter extension could not be installed (\(error.localizedDescription))"))
+        status.yield(.unavailable(reason: String(localized: "The filter extension could not be installed (\(error.localizedDescription))")))
     }
 
     // MARK: - Filter configuration
@@ -267,9 +267,9 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         }
     }
 
-    private func fail(_ message: String, _ error: Error) {
-        log.error("\(message, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        status.yield(.unavailable(reason: "\(message) (\(error.localizedDescription))"))
+    private func fail(_ message: LocalizedStringResource, _ error: Error) {
+        log.error("\(message.key, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        status.yield(.unavailable(reason: Self.reason(message, error)))
     }
 
     // MARK: - XPC
@@ -277,7 +277,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     private func connect() {
         guard started, let requirement = Self.extensionCodeRequirement else { return }
         guard let name = Self.machServiceName else {
-            status.yield(.unavailable(reason: "The filter extension in this build has no service name"))
+            status.yield(.unavailable(reason: String(localized: "The filter extension in this build has no service name")))
             return
         }
         connection?.invalidate()
@@ -307,7 +307,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         connection = nil
         guard started, wantsEnabled || (wantedDNS != nil && dnsProxyOn) else { return }
         // With the filter off the connection only serves the DNS proxy: the filter's status stays off.
-        if wantsEnabled { status.yield(.unavailable(reason: "Lost contact with the filter extension; reconnecting")) }
+        if wantsEnabled { status.yield(.unavailable(reason: String(localized: "Lost contact with the filter extension; reconnecting"))) }
         let delay = reconnectDelay
         reconnectDelay = min(delay * 2, 30)
         queue.asyncAfter(deadline: .now() + delay) { [weak self] in
@@ -345,7 +345,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
                     self.filterEnabledInSystem = enabled
                     if !enabled {
                         self.issues.yield(.filterNotAllowed)
-                        self.status.yield(.unavailable(reason: "The filter was turned off in System Settings"))
+                        self.status.yield(.unavailable(reason: String(localized: "The filter was turned off in System Settings")))
                     } else if self.connection != nil {
                         self.issues.yield(nil)
                         self.status.yield(.active)
@@ -430,16 +430,20 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
                         self.dnsProxyStarted()
                     } else {
                         self.dnsProxyOn = false
-                        self.dnsStatus.yield(.unavailable("The DNS proxy was turned off in System Settings or by another app"))
+                        self.dnsStatus.yield(.unavailable(String(localized: "The DNS proxy was turned off in System Settings or by another app")))
                     }
                 }
             }
         }
     }
 
-    private func dnsFailed(_ message: String, _ error: Error) {
-        log.error("\(message, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        dnsStatus.yield(.unavailable("\(message) (\(error.localizedDescription))"))
+    private func dnsFailed(_ message: LocalizedStringResource, _ error: Error) {
+        log.error("\(message.key, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        dnsStatus.yield(.unavailable(Self.reason(message, error)))
+    }
+
+    private static func reason(_ message: LocalizedStringResource, _ error: Error) -> String {
+        String(localized: "\(String(localized: message)) (\(error.localizedDescription))", comment: "What went wrong, then the reason macOS gives.")
     }
 
     private func proxy() -> FilterProviderXPC? {

@@ -22,12 +22,6 @@ public struct PendingAlert: Sendable, Codable, Hashable, Identifiable {
         "\(app.id)|\(endpoint.displayHost)|\(endpoint.port)|\(direction.rawValue)|\(endpoint.transport.wireProtocol.rawValue)"
     }
 
-    public var detailLine: String {
-        var s = "\(direction.title), \(endpoint.transport.title) port \(PortServices.display(endpoint.port))"
-        if let helper = app.helperName { s += ", via \(helper)" }
-        return s
-    }
-
     public var request: ConnectionRequest { ConnectionRequest(app: app, endpoint: endpoint, direction: direction, interface: interface) }
 }
 
@@ -64,17 +58,6 @@ public struct AlertDecision: Sendable, Codable, Hashable {
             case .untilLogout: .untilLogout
             case .untilRestart: .untilRestart
             case .forever: .forever
-            }
-        }
-
-        public var title: String {
-            switch self {
-            case .once: "Once"
-            case .fiveMinutes, .fifteenMinutes, .thirtyMinutes, .oneHour, .oneDay, .oneWeek: "For " + RuleLifetime.durationTitle(duration ?? 0)
-            case .untilQuit: "Until Quit"
-            case .untilLogout: "Until Logout"
-            case .untilRestart: "Until Restart"
-            case .forever: "Forever"
             }
         }
 
@@ -123,26 +106,5 @@ public struct AlertDecision: Sendable, Codable, Hashable {
         let cond = RuleCondition(app: .app(alert.app.ref()), server: server, port: port, transport: .any,
                                  direction: alert.direction == .incoming ? .incoming : .outgoing)
         return Rule(action: action, condition: cond, createdAt: now, lifetime: lifetime, groupID: groupID)
-    }
-
-    public func summary(for alert: PendingAlert) -> String {
-        let server: String
-        switch serverScope {
-        case .host: server = alert.endpoint.displayHost
-        case .domain: server = alert.endpoint.host.map { "any server in \(DomainName.baseDomain(of: $0))" } ?? alert.endpoint.ip
-        case .any: server = "any server"
-        }
-        let port = portScope == .one ? "on port \(alert.endpoint.port)" : "on any port"
-        let dur: String
-        switch remember {
-        case .once: dur = "for this connection only"
-        case .untilQuit: dur = "until \(alert.app.name) quits"
-        case .untilLogout: dur = "until you log out"
-        case .untilRestart: dur = "until the next restart"
-        case .forever: dur = "from now on"
-        case .fiveMinutes, .fifteenMinutes, .thirtyMinutes, .oneHour, .oneDay, .oneWeek:
-            dur = "for " + RuleLifetime.durationTitle(remember.duration ?? 0).lowercased()
-        }
-        return "Your choice applies to \(alert.app.name) → \(server), \(port), \(dur)."
     }
 }

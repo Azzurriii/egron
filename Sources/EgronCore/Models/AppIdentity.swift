@@ -22,14 +22,6 @@ public struct CodeSigning: Sendable, Codable, Hashable {
         CodeSigning(kind: .developerID, signerName: name, teamID: team)
     }
 
-    public var summary: String {
-        switch kind {
-        case .developerID: "Developer ID: \(signerName ?? "unknown developer"), verified"
-        case .appleSystem: "Apple system software, verified"
-        case .adHoc: "Ad-hoc signature (unsigned developer tool)"
-        case .unsigned: "Not signed"
-        }
-    }
     public var isVerified: Bool { kind == .developerID || kind == .appleSystem }
 }
 
@@ -78,8 +70,6 @@ public enum IdentifyBy: String, Sendable, Codable, Hashable, CaseIterable {
     /// Bundle / code-signing identifier (+ team when known). Survives updates and moves.
     case signature
     case path
-
-    public var title: String { self == .signature ? "Code signature" : "Executable path" }
 }
 
 /// An application as referenced from a rule (what the rule editor's "App" picker produces).

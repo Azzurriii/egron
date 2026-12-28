@@ -79,7 +79,7 @@ public struct MenuBarIcon: View {
             Image(nsImage: image).accessibilityLabel(image.accessibilityDescription ?? "Egron")
         } else {
             Image(nsImage: Self.image(paused: isPaused))
-                .accessibilityLabel(isPaused ? "Egron, protection paused" : "Egron")
+                .accessibilityLabel(isPaused ? String(localized: "Egron, protection paused") : "Egron")
         }
     }
 
@@ -97,7 +97,7 @@ public struct MenuBarIcon: View {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "Egron, protection paused"
+        image.accessibilityDescription = String(localized: "Egron, protection paused")
         return image
     }
 }

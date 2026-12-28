@@ -12,7 +12,7 @@ struct GeneralSettings: View {
                 } label: {
                     HStack(spacing: Theme.Spacing.s) {
                         LiveDot(isLive: model.status.isLive, color: model.status.isFiltering ? Theme.allowed : Theme.attention)
-                        Text(model.status.text)
+                        Text(model.status.localizedText)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -72,7 +72,7 @@ struct GeneralSettings: View {
                 Button("Check Now") { updater.checkForUpdates() }.disabled(!updater.canCheckForUpdates)
             } label: {
                 Text("Software update")
-                Text(updater.lastUpdateCheckDate.map { "Last checked \($0.formatted(.relative(presentation: .named)))" } ?? "Never checked")
+                Text(updater.lastUpdateCheckDate.map { String(localized: "Last checked \($0.formatted(.relative(presentation: .named)))", comment: "The value is a relative time: “Last checked 2 hours ago”.") } ?? String(localized: "Never checked"))
             }
         } header: {
             Text("Updates")
@@ -84,7 +84,7 @@ struct GeneralSettings: View {
             HStack(spacing: Theme.Spacing.l) {
                 EgronAppIcon(size: 56)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Egron").font(.title3.weight(.semibold))
+                    Text(verbatim: "Egron").font(.title3.weight(.semibold))
                     Text("Egress controller for macOS").foregroundStyle(.secondary)
                     Text(versionText).font(.caption).foregroundStyle(.secondary).tabularNumbers()
                 }
@@ -103,10 +103,10 @@ struct GeneralSettings: View {
         let version = info?["CFBundleShortVersionString"] as? String
         let build = info?["CFBundleVersion"] as? String
         switch (version, build) {
-        case let (v?, b?) where v != b: return "Version \(v) (\(b))"
-        case let (v?, _): return "Version \(v)"
-        case let (_, b?): return "Build \(b)"
-        default: return "Development build"
+        case let (v?, b?) where v != b: return String(localized: "Version \(v) (\(b))")
+        case let (v?, _): return String(localized: "Version \(v)")
+        case let (_, b?): return String(localized: "Build \(b)")
+        default: return String(localized: "Development build")
         }
     }
 }

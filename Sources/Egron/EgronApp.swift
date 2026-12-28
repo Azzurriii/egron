@@ -11,7 +11,7 @@ struct EgronApp: App {
 
     var body: some Scene {
         // Identified so the menu bar and alerts can reopen it.
-        WindowGroup("Egron", id: AppModel.mainWindowID) {
+        WindowGroup(Text(verbatim: "Egron"), id: AppModel.mainWindowID) {
             RootView()
                 .environment(model)
                 .onAppear { model.installWindowOpener(openWindow) }

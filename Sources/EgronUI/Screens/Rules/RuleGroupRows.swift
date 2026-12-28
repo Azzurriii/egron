@@ -22,7 +22,7 @@ struct RuleGroupRows: View {
         }
         .badge(count)
         .opacity(group.isEnabled ? 1 : 0.5)
-        .accessibilityValue(group.isEnabled ? "" : "Turned off")
+        .accessibilityValue(group.isEnabled ? "" : String(localized: "Group.TurnedOff", defaultValue: "Turned off", comment: "The state of one rule group."))
         .listRowBackground(dropTarget == group.id ? Theme.accent.opacity(0.25) : nil)
         .dropDestination(for: String.self) { payloads, _ in
             let ids = RuleDrag.ids(from: payloads)
@@ -40,7 +40,7 @@ struct RuleGroupRows: View {
     private func menu(for group: RuleGroup) -> some View {
         if let source = group.subscription {
             Text(source.url.absoluteString)
-            Text("Last updated: \(source.updatedAt.formatted())")
+            Text("Last updated: \(source.updatedAt.formatted(date: .abbreviated, time: .shortened))")
             if let error = source.lastError { Text("Last error: \(error)") }
             Button("Refresh Now", systemImage: "arrow.clockwise") { Task { await model.refreshRuleGroup(group.id) } }
                 .disabled(model.refreshingRuleGroups.contains(group.id))
@@ -71,7 +71,7 @@ struct RuleGroupRows: View {
 
     @ViewBuilder private func specialActions(_ group: RuleGroup) -> some View {
         if group.id == AppleServices.groupID, let rule = model.rule(id: AppleServices.ruleID), model.canLimitToAppleDomains(rule) {
-            Toggle("Only Apple Domains", isOn: Binding(get: { rule.condition.server == .appleDomains },
+            Toggle("Only Apple domains", isOn: Binding(get: { rule.condition.server == .appleDomains },
                                                        set: { model.setOnlyAppleDomains(rule.id, $0) }))
         }
         Divider()
@@ -105,9 +105,11 @@ struct RuleGroupPrompts: ViewModifier {
             } message: { group in
                 let n = model.rules.filter { $0.groupID == group.id }.count
                 if let list = model.blocklists.first(where: { $0.ruleGroupID == group.id }) {
-                    Text("This also deletes \(n) rules and the group’s blocklist with \(list.entryCount) entries. This can’t be undone.")
+                    Text([String(localized: "This also deletes \(n) rules."), String(localized: "This also deletes the group’s blocklist with \(list.entryCount) entries."),
+                          String(localized: "This can’t be undone.")].sentenceJoined)
                 } else {
-                    Text(n == 0 ? "The group is empty. This can’t be undone." : "This also deletes its \(n) \(n == 1 ? "rule" : "rules"). This can’t be undone.")
+                    Text([n == 0 ? String(localized: "The group is empty.") : String(localized: "This also deletes \(n) rules."),
+                          String(localized: "This can’t be undone.")].sentenceJoined)
                 }
             }
     }

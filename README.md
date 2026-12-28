@@ -62,6 +62,8 @@ The entire project, including Pro features, is open source, so you can always bu
 
 See the [user guide](https://docs.getegron.com) for the full feature breakdown.
 
+Egron follows your Mac's language and is available in English, Simplified and Traditional Chinese, Japanese, German, French, Spanish, Korean, Brazilian Portuguese, Italian, Russian and Vietnamese.
+
 ## Install
 
 Requires macOS 15 or later.

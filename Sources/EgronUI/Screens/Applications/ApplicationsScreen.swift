@@ -21,7 +21,7 @@ struct ApplicationsScreen: View {
         Group {
             if all.isEmpty {
                 EmptyState("No Applications Yet", systemImage: "square.grid.2x2",
-                           message: "Applications appear here the first time they use the network.")
+                           message: String(localized: "Applications appear here the first time they use the network."))
             } else {
                 table(rows, apps: appsByID)
                     .alternatingRowBackgrounds(rows.isEmpty ? .disabled : .enabled)
@@ -111,7 +111,7 @@ struct ApplicationsScreen: View {
             .alignment(.numeric)
 
             TableColumn("Last Activity", value: \.lastActivity) { row in
-                Text(row.hasActivity ? Formatting.relativeTime(from: row.lastActivity) : "Never").tabularNumbers().foregroundStyle(.secondary)
+                Text(TimeText.since(row.hasActivity ? row.lastActivity : nil)).tabularNumbers().foregroundStyle(.secondary)
             }
             .width(min: 92, ideal: 100)
             .alignment(.numeric)
@@ -143,8 +143,7 @@ struct ApplicationsScreen: View {
     }
 
     private func subtitle(total: Int, shown: Int) -> String {
-        let noun = total == 1 ? "application" : "applications"
-        return shown == total ? "\(total) \(noun)" : "\(shown) of \(total) \(noun)"
+        shown == total ? String(localized: "\(total) applications") : String(localized: "\(shown) of \(total) shown", comment: "How many rows a filtered table shows.")
     }
 
     private var decisionPresented: Binding<Bool> {
@@ -164,22 +163,22 @@ struct AppDecisionRequest: Identifiable, Hashable {
 
 enum DecisionText {
     static func title(_ r: AppDecisionRequest) -> String {
-        r.action == .deny ? "Deny all connections from \(r.app.name)?" : "Allow all connections from \(r.app.name)?"
+        r.action == .deny ? String(localized: "Deny all connections from \(r.app.name)?") : String(localized: "Allow all connections from \(r.app.name)?")
     }
-    static func button(_ r: AppDecisionRequest) -> String { r.action == .deny ? "Deny \(r.app.name)" : "Allow \(r.app.name)" }
+    static func button(_ r: AppDecisionRequest) -> String { r.action == .deny ? String(localized: "Deny \(r.app.name)") : String(localized: "Allow \(r.app.name)") }
 
     @MainActor static func message(_ r: AppDecisionRequest, model: AppModel) -> String {
         let cond = model.appWideCondition(for: r.app, action: r.action)
         let preview = Rule(action: r.action, condition: cond, groupID: model.defaultGroup?.id ?? UUID())
         let existing = model.appWideRule(for: r.app, action: r.action)
-        let what = r.action == .deny
-            ? "outgoing and incoming connections"
-            : "outgoing connections (incoming connections still follow your profile)"
-        var text = existing == nil
-            ? "This adds the rule “\(preview.title())” for \(what). "
-            : "This updates your existing rule for \(r.app.name) to “\(preview.title())” and turns it on. "
-        text += "Rules that name a specific server or port still take precedence over it."
-        return text
+        let title = preview.localizedTitle(appGroups: [])
+        return [existing == nil
+                    ? String(localized: "This adds the rule “\(title)”.")
+                    : String(localized: "This updates your existing rule for \(r.app.name) to “\(title)” and turns it on."),
+                r.action == .deny
+                    ? String(localized: "It covers outgoing and incoming connections.")
+                    : String(localized: "It covers outgoing connections. Incoming connections still follow your profile."),
+                String(localized: "Rules that name a specific server or port still take precedence over it.")].sentenceJoined
     }
 }
 
