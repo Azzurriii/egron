@@ -1,6 +1,8 @@
 # Localization
 
-Egron follows the language chosen in System Settings. All text of the app is in one string catalog,
+The Language picker in Settings > General lists the app bundle's localizations. It sets the app's
+`AppleLanguages` preference, which takes effect on the next launch. System Default removes the override
+so Egron follows the Mac's preferred languages. All text of the app is in one string catalog,
 `Resources/Localizable.xcstrings`, with the English text as the key. `Resources/InfoPlist.xcstrings` holds the
 location permission text that macOS shows.
 
