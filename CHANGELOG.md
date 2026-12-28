@@ -8,6 +8,8 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 - Egron in Simplified Chinese. Thanks to [@Xuecheng377](https://github.com/Xuecheng377) for the translation
   ([#131](https://github.com/Azzurriii/egron/issues/131)).
+- Egron in Traditional Chinese, Japanese, German, French, Spanish, Korean, Brazilian Portuguese, Italian, Russian and
+  Vietnamese. The app follows the language set in System Settings.
 
 ### Changed
 

@@ -4,16 +4,76 @@
     "NSLocationUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron liest den Namen Ihres aktuellen WLAN, um Profile automatisch zu wechseln. macOS stellt ihn nur Apps mit Standortzugriff bereit. Ihren Standort liest Egron nur, wenn Sie in den Einstellungen für die Karte „Ortungsdienste“ auswählen, rundet ihn auf etwa einen Kilometer und speichert ihn nie."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Egron reads the name of the Wi-Fi network you are on to switch profiles automatically, which macOS only provides to apps with Location access. Egron reads your location only if you choose Location Services for the map in Settings, rounds it to about a kilometer and never stores it."
           }
         },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron lee el nombre de la red Wi-Fi que usas para cambiar de perfil automáticamente; macOS solo da ese nombre a las apps con acceso a la ubicación. Egron solo lee tu ubicación si eliges Localización para el mapa en Ajustes, la redondea a un kilómetro aproximadamente y nunca la guarda."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron lit le nom du réseau Wi-Fi que vous utilisez pour changer de profil automatiquement ; macOS le communique uniquement aux apps qui ont accès à votre position. Egron lit votre position uniquement si vous choisissez Service de localisation pour la carte dans les réglages, l’arrondit à environ un kilomètre et ne l’enregistre jamais."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron legge il nome della rete Wi-Fi in uso per cambiare profilo automaticamente; macOS lo comunica solo alle app con accesso alla posizione. Egron legge la tua posizione solo se nelle impostazioni scegli Localizzazione per la mappa, la arrotonda a circa un chilometro e non la salva mai."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egronは、プロファイルを自動的に切り替えるために、接続中のWi-Fiネットワークの名前を読み取ります。macOSは、位置情報へのアクセスが許可されたアプリにのみこの名前を提供します。Egronが位置情報を読み取るのは、設定でマップに「位置情報サービス」を選択した場合だけです。位置情報は約1キロメートル単位に丸められ、保存されることはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron은 프로필을 자동으로 전환하기 위해 현재 연결된 Wi-Fi 네트워크의 이름을 읽으며, macOS는 위치 접근이 허용된 앱에만 이 이름을 제공합니다. Egron은 설정에서 지도에 위치 서비스를 사용하도록 선택한 경우에만 사용자의 위치를 읽고, 약 1킬로미터 단위로 반올림하며, 절대 저장하지 않습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Egron lê o nome da rede Wi-Fi em que você está para trocar de perfil automaticamente, e o macOS só fornece esse nome a apps com acesso à Localização. O Egron só lê sua localização se você escolher Serviços de Localização para o mapa nos Ajustes, arredonda a posição para cerca de um quilômetro e nunca a armazena."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron определяет имя вашей сети Wi-Fi, чтобы автоматически переключать профили, а macOS сообщает его только приложениям с доступом к геопозиции. Вашу геопозицию Egron использует, только если вы выберете в настройках Службы геолокации для карты. Она округляется примерно до километра и никогда не сохраняется."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron đọc tên mạng Wi-Fi bạn đang dùng để tự động chuyển hồ sơ. macOS chỉ cung cấp tên này cho ứng dụng có quyền truy cập vị trí. Egron chỉ đọc vị trí của bạn nếu bạn chọn Dịch vụ định vị cho bản đồ trong Cài đặt, làm tròn vị trí đến khoảng một kilômét và không bao giờ lưu lại."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Egron 会读取当前 Wi-Fi 网络的名称以自动切换配置方案，macOS 仅向拥有位置访问权限的应用提供此名称。只有当你在设置中为地图选择“定位服务”时，Egron 才会读取你的位置，并将其精确度降低到约一公里，且从不储存。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron會讀取您所在Wi-Fi網路的名稱來自動切換設定檔，而macOS只向具有位置取用權限的App提供此名稱。只有在您於「設定」中為地圖選擇「定位服務」時，Egron才會讀取您的位置，並將精確度降至約一公里，且絕不儲存。"
           }
         }
       }
@@ -21,16 +81,76 @@
     "NSLocationWhenInUseUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron liest den Namen Ihres aktuellen WLAN, um Profile automatisch zu wechseln. macOS stellt ihn nur Apps mit Standortzugriff bereit. Ihren Standort liest Egron nur, wenn Sie in den Einstellungen für die Karte „Ortungsdienste“ auswählen, rundet ihn auf etwa einen Kilometer und speichert ihn nie."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Egron reads the name of the Wi-Fi network you are on to switch profiles automatically, which macOS only provides to apps with Location access. Egron reads your location only if you choose Location Services for the map in Settings, rounds it to about a kilometer and never stores it."
           }
         },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron lee el nombre de la red Wi-Fi que usas para cambiar de perfil automáticamente; macOS solo da ese nombre a las apps con acceso a la ubicación. Egron solo lee tu ubicación si eliges Localización para el mapa en Ajustes, la redondea a un kilómetro aproximadamente y nunca la guarda."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron lit le nom du réseau Wi-Fi que vous utilisez pour changer de profil automatiquement ; macOS le communique uniquement aux apps qui ont accès à votre position. Egron lit votre position uniquement si vous choisissez Service de localisation pour la carte dans les réglages, l’arrondit à environ un kilomètre et ne l’enregistre jamais."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron legge il nome della rete Wi-Fi in uso per cambiare profilo automaticamente; macOS lo comunica solo alle app con accesso alla posizione. Egron legge la tua posizione solo se nelle impostazioni scegli Localizzazione per la mappa, la arrotonda a circa un chilometro e non la salva mai."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egronは、プロファイルを自動的に切り替えるために、接続中のWi-Fiネットワークの名前を読み取ります。macOSは、位置情報へのアクセスが許可されたアプリにのみこの名前を提供します。Egronが位置情報を読み取るのは、設定でマップに「位置情報サービス」を選択した場合だけです。位置情報は約1キロメートル単位に丸められ、保存されることはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron은 프로필을 자동으로 전환하기 위해 현재 연결된 Wi-Fi 네트워크의 이름을 읽으며, macOS는 위치 접근이 허용된 앱에만 이 이름을 제공합니다. Egron은 설정에서 지도에 위치 서비스를 사용하도록 선택한 경우에만 사용자의 위치를 읽고, 약 1킬로미터 단위로 반올림하며, 절대 저장하지 않습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Egron lê o nome da rede Wi-Fi em que você está para trocar de perfil automaticamente, e o macOS só fornece esse nome a apps com acesso à Localização. O Egron só lê sua localização se você escolher Serviços de Localização para o mapa nos Ajustes, arredonda a posição para cerca de um quilômetro e nunca a armazena."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron определяет имя вашей сети Wi-Fi, чтобы автоматически переключать профили, а macOS сообщает его только приложениям с доступом к геопозиции. Вашу геопозицию Egron использует, только если вы выберете в настройках Службы геолокации для карты. Она округляется примерно до километра и никогда не сохраняется."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron đọc tên mạng Wi-Fi bạn đang dùng để tự động chuyển hồ sơ. macOS chỉ cung cấp tên này cho ứng dụng có quyền truy cập vị trí. Egron chỉ đọc vị trí của bạn nếu bạn chọn Dịch vụ định vị cho bản đồ trong Cài đặt, làm tròn vị trí đến khoảng một kilômét và không bao giờ lưu lại."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Egron 会读取当前 Wi-Fi 网络的名称以自动切换配置方案，macOS 仅向拥有位置访问权限的应用提供此名称。只有当你在设置中为地图选择“定位服务”时，Egron 才会读取你的位置，并将其精确度降低到约一公里，且从不储存。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron會讀取您所在Wi-Fi網路的名稱來自動切換設定檔，而macOS只向具有位置取用權限的App提供此名稱。只有在您於「設定」中為地圖選擇「定位服務」時，Egron才會讀取您的位置，並將精確度降至約一公里，且絕不儲存。"
           }
         }
       }
