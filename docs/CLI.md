@@ -1,12 +1,15 @@
 # Egron from Terminal
 
+The Homebrew cask (`brew install --cask egron`) already links `egron`, its manual and zsh completion. That is
+enough to read saved data. To make changes, also follow the step below, which registers the Egron background item.
+
 Open `/Applications/Egron.app` and choose **Settings › General › Install Command Line Tool**. This links
 `/usr/local/bin/egron` to the signed executable at `Egron.app/Contents/MacOS/egron`. It leaves an existing
 unrelated file alone. If macOS asks, approve the link and allow the Egron background item in Login Items.
 Without that item you can still read saved data.
 
 Run `egron --help` for the full syntax. Read the bundled manual with
-`man /Applications/Egron.app/Contents/Resources/egron.1`. For zsh completion, put the following in
+`man /Applications/Egron.app/Contents/Resources/egron.1`. For zsh completion without Homebrew, put the following in
 `~/.zshrc` before your existing `compinit`, or include both lines if you do not use it yet.
 
 ```zsh

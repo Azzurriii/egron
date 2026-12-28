@@ -56,6 +56,12 @@ SPARKLE_BIN=$(dirname "$(find ~/Library/Developer/Xcode/DerivedData build/Derive
    curl -sL https://github.com/Azzurriii/egron/releases/latest/download/appcast.xml | grep -E "sparkle:(shortVersionString|version)"
    ```
 
+## Homebrew
+
+The [cask](https://formulae.brew.sh/cask/egron) needs no step here. Homebrew checks this repository's tags every
+3 hours and updates the cask by itself. The cask pins the SHA-256 of the DMG on the GitHub Release, so never replace a
+published DMG with a different build: `brew install` would fail with a checksum mismatch. Release a new version instead.
+
 ## Filter extension
 
 The updated app replaces the running filter extension on its next launch (`NetworkExtensionBackend` answers

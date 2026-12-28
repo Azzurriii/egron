@@ -14,9 +14,17 @@ If the filter extension cannot be removed (for example because you cancelled the
 
 Egron leaves macOS's crash and diagnostic reports (in `~/Library/Logs/DiagnosticReports` and `~/Library/Application Support/CrashReporter`) alone, since you may want them.
 
+## Homebrew
+
+If you installed Egron with Homebrew, uninstall it in the app first, because Homebrew does not remove the filter extension. Then remove Homebrew's links and its record of the app:
+
+```bash
+brew uninstall --cask egron
+```
+
 ## Command line tool
 
-If you used **Install Command Line Tool**, remove the link separately. In Finder, choose **Go › Go to Folder…**, enter `/usr/local/bin`, and move only the `egron` link to the Trash. Check its destination first with `readlink /usr/local/bin/egron` in Terminal. It should point to `/Applications/Egron.app/Contents/MacOS/egron`. Leave any other file or link alone.
+If you used **Install Command Line Tool**, Egron also removes its link. If `/usr/local/bin/egron` is still there, remove it yourself. In Finder, choose **Go › Go to Folder…**, enter `/usr/local/bin`, and move only the `egron` link to the Trash. Check its destination first with `readlink /usr/local/bin/egron` in Terminal. It should point to `/Applications/Egron.app/Contents/MacOS/egron`. Leave any other file or link alone.
 
 If uninstalling by hand, disable Egron under **System Settings › General › Login Items & Extensions › Allow in the Background** before removing the app. The launch agent lives inside the app. Each user who installed the tool should check their own login items.
 
@@ -38,6 +46,8 @@ If you turned on encrypted DNS, first turn it off in **Egron › Settings › Pr
 2. macOS says Egron has a system extension and asks for your password to remove it. Confirm.
 
 The filter extension is now removed, and Egron no longer filters or monitors anything.
+
+If you installed Egron with Homebrew, now run `brew uninstall --cask egron`.
 
 ### 4. Remove the network filter, DNS proxy and login item
 
@@ -75,4 +85,4 @@ To remove the Pro license as well, open **Keychain Access**, search for `Egron P
 
 ### 6. Restart
 
-Restart your Mac to make sure the old extension is no longer running. You can now install Egron again from the [latest release](https://github.com/Azzurriii/egron/releases/latest).
+Restart your Mac to make sure the old extension is no longer running. You can now install Egron again with Homebrew or from the [latest release](https://github.com/Azzurriii/egron/releases/latest).
