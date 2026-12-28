@@ -54,6 +54,7 @@ public struct ConnectionQuery: Sendable, Equatable {
         public var showLocations: Bool
         /// Bare words also match the interface while its column is shown.
         public var searchesInterface: Bool
+        public var interfaceNames: [NetworkInterface.Kind: String] = [:]
         /// Names of the rules and blocklists that decided connections, for `rule:` and `list:`.
         public var ruleNames: [UUID: String]
         public var listNames: [UUID: String]
@@ -263,7 +264,11 @@ public struct ConnectionQuery: Sendable, Equatable {
         if context.showLocations, let geo = endpoint.geo,
            contains(geo.city) || contains(geo.country) || contains(geo.countryCode)
             || contains(context.countryNames[geo.countryCode] ?? "") { return true }
-        return context.searchesInterface && (contains(connection.interface.name) || contains(connection.interface.displayName))
+        guard context.searchesInterface else { return false }
+        let interface = connection.interface
+        if contains(interface.name) || contains(interface.displayName) { return true }
+        guard interface.kind != .other, let title = context.interfaceNames[interface.kind] else { return false }
+        return contains("\(title) (\(interface.name))")
     }
 
     // MARK: - Parsing

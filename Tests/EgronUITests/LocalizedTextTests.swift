@@ -73,6 +73,26 @@ import EgronCore
         #expect(m.reasonText(Verdict(action: .deny, source: .rule(UUID()), reason: "Deny Slack → any server")) == "Deny Slack → any server")
     }
 
+    @Test func ruleReasonPreservesTheRecordedDecision() {
+        let model = AppModel.preview
+        var deny = rule(.deny, .host("chat.example"), group: RuleGroup(name: "My Rules"))
+        let verdict = Verdict(action: .deny, source: .rule(deny.id), reason: deny.title())
+        deny.name = "Chat"
+        model.rules = [deny]
+        #expect(model.reasonText(verdict) == "Deny all → chat.example")
+        model.rules[0].action = .allow
+        #expect(model.reasonText(verdict) == verdict.reason)
+        model.rules[0].action = .deny
+        model.rules[0].condition.server = .any
+        #expect(model.reasonText(verdict) == verdict.reason)
+    }
+
+    @Test func searchUsesDisplayedNetworkNames() {
+        let context = AppModel.preview.searchContext(for: .parse(""))
+        #expect(context.countryNames[GeoLocation.local.countryCode] == GeoLocation.local.localizedCountry)
+        #expect(context.interfaceNames[.wifi] == NetworkInterface.Kind.wifi.localizedTitle)
+    }
+
     @Test func aRenamedBlocklistIsNamedAsItIsNow() throws {
         let m = AppModel.preview
         let list = Blocklist(name: "Ads", source: .imported(path: "/tmp/ads.txt"))

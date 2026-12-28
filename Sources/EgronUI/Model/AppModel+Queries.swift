@@ -33,6 +33,7 @@ extension AppModel {
         var context = ConnectionQuery.Context(showLocations: settings.showLocations,
                                               searchesInterface: monitorColumns[visibility: "interface"] == .visible,
                                               countryNames: CountryNames.byCode)
+        context.interfaceNames = NetworkInterface.Kind.titles
         if query.needsNames {
             context.ruleNames = Dictionary(rules.map { ($0.id, ruleTitle($0)) }, uniquingKeysWith: { a, _ in a })
             context.listNames = Dictionary(blocklists.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })

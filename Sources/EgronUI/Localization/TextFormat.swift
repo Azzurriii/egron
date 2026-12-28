@@ -20,9 +20,13 @@ nonisolated extension Sequence where Element == String {
 
 /// Country names in the app's language, looked up once: tables ask for one per connection.
 nonisolated enum CountryNames {
-    static let byCode: [String: String] = Dictionary(uniqueKeysWithValues: Locale.Region.isoRegions.compactMap { region in
-        Locale.current.localizedString(forRegionCode: region.identifier).map { (region.identifier, $0) }
-    })
+    static let byCode: [String: String] = {
+        var names = [GeoLocation.local.countryCode: CommonText.localNetwork]
+        for region in Locale.Region.isoRegions {
+            names[region.identifier] = Locale.current.localizedString(forRegionCode: region.identifier)
+        }
+        return names
+    }()
 
     static func name(_ code: String) -> String { byCode[code] ?? code }
 

@@ -6,7 +6,10 @@ extension AppModel {
     /// decided it; a reason this version does not know is shown as stored.
     func reasonText(_ verdict: Verdict) -> String {
         switch verdict.source {
-        case .rule(let id): return rule(id: id).map(ruleTitle) ?? verdict.reason
+        case .rule(let id):
+            // A rule can change while Lockdown keeps the recorded verdict in place.
+            guard let rule = rule(id: id), rule.title(appGroups: appGroups) == verdict.reason else { return verdict.reason }
+            return rule.localizedTitle(appGroups: appGroups)
         case .blocklist(let id, let entry):
             guard let list = blocklists.first(where: { $0.id == id }) else { return verdict.reason }
             return String(localized: "Blocked by blocklist “\(list.name)” (matches \(entry))", comment: "The second value is the entry of the list that matched, such as a domain.")

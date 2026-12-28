@@ -72,7 +72,7 @@ nonisolated extension DirectionMatcher {
 }
 
 nonisolated extension NetworkInterface.Kind {
-    private static let titles: [Self: String] = [
+    static let titles: [Self: String] = [
         .wifi: String(localized: "Wi-Fi"), .ethernet: String(localized: "Ethernet"), .vpn: String(localized: "VPN"),
         .loopback: String(localized: "Loopback"), .other: String(localized: "Other"),
     ]
@@ -310,7 +310,7 @@ nonisolated extension Connection {
 }
 
 nonisolated extension GeoLocation {
-    var localizedCountry: String { isLocal ? CommonText.localNetwork : (CountryNames.byCode[countryCode] ?? country) }
+    var localizedCountry: String { CountryNames.byCode[countryCode] ?? country }
 
     /// "Paris, FR"
     var localizedShortName: String { hasCity ? "\(city), \(countryCode)" : localizedCountry }
