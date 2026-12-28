@@ -18,6 +18,7 @@ struct GeneralSettings: View {
                 .accessibilityElement(children: .combine)
             }
             Section("App") {
+                LanguagePicker()
                 Toggle("Open Egron at login", isOn: model.setting(\.launchAtLogin))
                 if model.loginItemStatus == .requiresApproval {
                     LabeledContent("Approval needed") {
@@ -108,5 +109,47 @@ struct GeneralSettings: View {
         case let (_, b?): return String(localized: "Build \(b)")
         default: return String(localized: "Development build")
         }
+    }
+}
+
+private struct LanguagePicker: View {
+    @State private var selection: String?
+    @State private var showRestartNotice = false
+
+    private static let languages = Bundle.main.localizations.filter { $0 != "Base" }.sorted()
+
+    var body: some View {
+        if Self.languages.count > 1 {
+            Picker("Language", selection: Binding(get: { selection }, set: select)) {
+                Text("System Default").tag(nil as String?)
+                ForEach(Self.languages, id: \.self) { code in
+                    let locale = Locale(identifier: code)
+                    Text(verbatim: locale.localizedString(forIdentifier: code) ?? code).tag(code as String?)
+                }
+            }
+            .onAppear {
+                // Read only the app override. The merged defaults also include the Mac's preferred languages.
+                guard let id = Bundle.main.bundleIdentifier else { return }
+                let domain = UserDefaults.standard.persistentDomain(forName: id)
+                let preferred = domain?["AppleLanguages"] as? [String]
+                selection = preferred?.first.flatMap { language in
+                    Bundle.preferredLocalizations(from: Self.languages, forPreferences: [language]).first
+                }
+            }
+            .alert("Quit and reopen Egron to apply the new language.", isPresented: $showRestartNotice) {
+                Button("OK", role: .cancel) {}
+            }
+        }
+    }
+
+    private func select(_ language: String?) {
+        guard language != selection else { return }
+        selection = language
+        if let language {
+            UserDefaults.standard.set([language], forKey: "AppleLanguages")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        showRestartNotice = true
     }
 }
