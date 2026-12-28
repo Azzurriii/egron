@@ -50,6 +50,14 @@ import Testing
         #expect(apostrophe.terms[0].value == "McDonald's")
     }
 
+    @Test func countriesMatchTheNameTheAppShows() {
+        let context = ConnectionQuery.Context(countryNames: ["DE": "德国", "SE": "瑞典"])
+        for query in ["country:德国", "德国", "country:germany"] {
+            #expect(ConnectionQuery.parse(query).matches(connection(), in: context), "\(query)")
+        }
+        #expect(!ConnectionQuery.parse("country:瑞典").matches(connection(), in: context))
+    }
+
     @Test func matchesEveryStructuredField() {
         let c = connection()
 

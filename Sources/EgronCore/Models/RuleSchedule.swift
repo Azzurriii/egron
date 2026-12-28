@@ -23,13 +23,11 @@ public struct RuleSchedule: Sendable, Hashable, Codable {
     }
 
     /// Problems that make a schedule unusable. Empty means valid.
-    public var issues: [String] {
-        var out: [String] = []
-        if weekdays.isEmpty { out.append("the schedule has no days") }
-        if !weekdays.isSubset(of: Set(Self.weekdayNumbers)) { out.append("the schedule names a day that does not exist") }
-        if !(0..<Self.minutesPerDay).contains(start) || !(0..<Self.minutesPerDay).contains(end) {
-            out.append("the schedule has a time outside the day")
-        }
+    public var issues: [RuleIssue] {
+        var out: [RuleIssue] = []
+        if weekdays.isEmpty { out.append(.noDays) }
+        if !weekdays.isSubset(of: Set(Self.weekdayNumbers)) { out.append(.unknownDay) }
+        if !(0..<Self.minutesPerDay).contains(start) || !(0..<Self.minutesPerDay).contains(end) { out.append(.invalidTime) }
         return out
     }
 
@@ -57,7 +55,7 @@ public struct RuleSchedule: Sendable, Hashable, Codable {
         self.init(weekdays: Set(try c.decode([Int].self, forKey: .weekdays)), start: try c.decode(Int.self, forKey: .start),
                   end: try c.decode(Int.self, forKey: .end))
         if let issue = issues.first {
-            throw DecodingError.dataCorruptedError(forKey: .weekdays, in: c, debugDescription: issue)
+            throw DecodingError.dataCorruptedError(forKey: .weekdays, in: c, debugDescription: issue.description)
         }
     }
 

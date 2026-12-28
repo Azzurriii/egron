@@ -26,7 +26,7 @@ struct ApplicationGroupsSheet: View {
         .confirmationDialog(pendingDelete.map { String(localized: "Delete the group “\($0.name)”?") } ?? "", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                             titleVisibility: .visible, presenting: pendingDelete) { group in
             let n = model.rules(targeting: group).count
-            Button(n == 0 ? String(localized: "Delete Group") : (n == 1 ? String(localized: "Delete Group and 1 Rule") : String(localized: "Delete Group and \(n) Rules")), role: .destructive) { delete(group) }
+            Button(n == 0 ? "Delete Group" : "Delete Group and \(n) Rules", role: .destructive) { delete(group) }
             Button("Cancel", role: .cancel) {}
         } message: { group in
             Text(deleteMessage(group))
@@ -39,24 +39,24 @@ struct ApplicationGroupsSheet: View {
                 HStack {
                     Label(group.name, systemImage: "square.stack.3d.up")
                     Spacer()
-                    Text("\(group.members.count)").foregroundStyle(.secondary).tabularNumbers()
+                    Text(verbatim: Formatting.count(group.members.count)).foregroundStyle(.secondary).tabularNumbers()
                 }
                 .tag(group.id)
             }
             .overlay {
                 if model.appGroups.isEmpty {
-                    EmptyState("No Groups", systemImage: "square.stack.3d.up", message: "Create a group to cover several applications with one rule.")
+                    EmptyState("No Groups", systemImage: "square.stack.3d.up", message: String(localized: "Create a group to cover several applications with one rule."))
                 }
             }
             Divider()
             HStack(spacing: Theme.Spacing.xs) {
                 Button { selectedID = model.addAppGroup(name: newGroupName()).id } label: { Image(systemName: "plus") }
                     .disabled(!model.isPro)
-                    .help(model.isPro ? "New Group" : "Application groups need Egron Pro").accessibilityLabel("New group")
+                    .help(model.isPro ? "New Group" : "Application groups need Egron Pro").accessibilityLabel("New Group")
                 Button {
                     pendingDelete = model.appGroups.first { $0.id == selectedID }
                 } label: { Image(systemName: "minus") }
-                    .help(String(localized: "Delete Group")).accessibilityLabel("Delete selected group")
+                    .help("Delete Group").accessibilityLabel("Delete selected group")
                     .disabled(selectedID == nil)
                 if !model.isPro {
                     ProBadge()
@@ -76,10 +76,10 @@ struct ApplicationGroupsSheet: View {
 
     private func newGroupName() -> String {
         let names = Set(model.appGroups.map(\.name))
-        if !names.contains("New Group") { return "New Group" }
+        var name = String(localized: "New Group")
         var n = 2
-        while names.contains("New Group \(n)") { n += 1 }
-        return "New Group \(n)"
+        while names.contains(name) { name = String(localized: "New Group \(n)", comment: "The name of a second, third… new group of applications."); n += 1 }
+        return name
     }
 
     @ViewBuilder private var detail: some View {
@@ -87,17 +87,16 @@ struct ApplicationGroupsSheet: View {
             GroupDetail(group: group)
                 .id(group.id)
         } else {
-            EmptyState("No Group Selected", systemImage: "square.stack.3d.up", message: "Select a group to rename it or change its applications.")
+            EmptyState("No Group Selected", systemImage: "square.stack.3d.up", message: String(localized: "Select a group to rename it or change its applications."))
         }
     }
 
     private func deleteMessage(_ group: AppGroup) -> String {
         let n = model.rules(targeting: group).count
         return n == 0
-            ? "The applications in it are not affected."
-            : (n == 1
-                ? String(localized: "1 rule targets this group and can’t match anything without it, so it is deleted with the group. The applications themselves are not affected.")
-                : String(localized: "\(n) rules target this group and can’t match anything without it, so they are deleted with the group. The applications themselves are not affected."))
+            ? String(localized: "The applications in it are not affected.")
+            : [String(localized: "\(n) rules target this group and can’t match anything without it, so they are deleted with the group."),
+               String(localized: "The applications themselves are not affected.")].sentenceJoined
     }
 
     private func delete(_ group: AppGroup) {
@@ -168,13 +167,13 @@ private struct GroupDetail: View {
                         Button { remove(member) } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless)
                             .help("Remove from Group")
-                            .accessibilityLabel(String(localized: "Remove \(member.name) from group"))
+                            .accessibilityLabel("Remove “\(member.name)” from Group")
                     }
                 }
             }
             .overlay {
                 if current.members.isEmpty {
-                    EmptyState("No Applications", systemImage: "square.grid.2x2", message: "Add applications that this group should cover.")
+                    EmptyState("No Applications", systemImage: "square.grid.2x2", message: String(localized: "Add applications that this group should cover."))
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))

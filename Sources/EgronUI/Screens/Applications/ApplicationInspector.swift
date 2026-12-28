@@ -13,7 +13,7 @@ struct ApplicationInspector: View {
                 content(summary)
             } else {
                 EmptyState("No Application Selected", systemImage: "square.grid.2x2",
-                           message: "Select an application to see its identity, rules and recent connections.")
+                           message: String(localized: "Select an application to see its identity, rules and recent connections."))
             }
         }
     }
@@ -66,7 +66,7 @@ struct ApplicationInspector: View {
                 if let team = app.signing.teamID {
                     KeyValueRow("Team ID") { Text(team).font(.egMonoSmall).textSelection(.enabled) }
                 }
-                KeyValueRow("Signing", app.signing.summary)
+                KeyValueRow("Signing", app.signing.localizedSummary)
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     Text("Path").font(.callout).foregroundStyle(.secondary)
                     Text(app.path).font(.egMonoSmall).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -87,7 +87,7 @@ struct ApplicationInspector: View {
                 KeyValueRow("Received") { Text(Formatting.bytes(s.bytesReceived)).foregroundStyle(Theme.incoming) }
                 KeyValueRow("Connections allowed", Formatting.count(s.allowedCount))
                 KeyValueRow("Connections denied", Formatting.count(s.deniedCount))
-                KeyValueRow("Last activity", s.lastSeen.map { Formatting.relativeTime(from: $0) }.map { $0 == String(localized: "now") ? $0 : String(localized: "\($0) ago") } ?? String(localized: "Never"))
+                KeyValueRow("Last activity", TimeText.ago(s.lastSeen))
             }
         }
     }
@@ -98,7 +98,7 @@ struct ApplicationInspector: View {
         SectionCard("Rules") {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 if rules.isEmpty {
-                    Text(String(localized: "No rules apply specifically to \(app.name)."))
+                    Text("No rules apply specifically to \(app.name).")
                         .font(.callout).foregroundStyle(.secondary)
                 } else {
                     VStack(spacing: Theme.Spacing.s) {
@@ -109,7 +109,7 @@ struct ApplicationInspector: View {
                     Button("Allow All…") { decision = AppDecisionRequest(app: app, action: .allow) }
                     Button("Deny All…") { decision = AppDecisionRequest(app: app, action: .deny) }
                 }
-                .help(String(localized: "Allow or deny every connection of \(app.name) with one rule"))
+                .help("Allow or deny every connection of \(app.name) with one rule")
                 SecondaryActions {
                     Button("New Rule…", systemImage: "plus") { model.presentNewRuleEditor(forApp: app) }
                 }
@@ -131,17 +131,17 @@ struct ApplicationInspector: View {
             Button { model.presentRuleEditor(editing: rule) } label: { Image(systemName: "pencil") }
                 .buttonStyle(.borderless)
                 .help("Edit Rule")
-                .accessibilityLabel("Edit rule")
+                .accessibilityLabel("Edit Rule")
         }
     }
 
     private func ruleCaption(_ rule: Rule, group: RuleGroup?) -> String {
         var parts: [String] = []
-        if let g = group { parts.append(g.isEnabled ? g.name : String(localized: "\(g.name) (off)")) }
-        parts.append(rule.lifetime.title)
+        if let g = group { parts.append(g.isEnabled ? g.name : String(localized: "\(g.name) (off)", comment: "A rule group that is turned off.")) }
+        parts.append(rule.lifetime.localizedTitle)
         let count = model.stats(for: rule).count
-        parts.append(count == 1 ? String(localized: "1 match") : String(localized: "\(Formatting.count(count)) matches"))
-        return parts.joined(separator: ", ")
+        parts.append(String(localized: "\(count) matches"))
+        return parts.commaJoined
     }
 
     // MARK: - Groups
@@ -187,11 +187,11 @@ struct ApplicationInspector: View {
                                 RuleBadge(c.isDenied ? .denied : .allowed, size: 13)
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(c.endpoint.displayHost).font(.egMonoSmall).lineLimit(1).truncationMode(.middle)
-                                    Text(String(localized: "\(c.endpoint.transport.title), port \(PortServices.display(c.endpoint.port))"))
+                                    Text("\(c.endpoint.transport.title), port \(PortServices.display(c.endpoint.port))")
                                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer(minLength: 0)
-                                Text(Formatting.relativeTime(from: c.lastSeen)).font(.caption).foregroundStyle(.secondary).tabularNumbers()
+                                Text(TimeText.since(c.lastSeen)).font(.caption).foregroundStyle(.secondary).tabularNumbers()
                             }
                             .contentShape(Rectangle())
                         }

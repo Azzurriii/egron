@@ -9,10 +9,10 @@ enum TrafficExportKind: CaseIterable, Identifiable {
 
     var menuTitle: String {
         switch self {
-        case .seriesCSV: "Traffic Over Time (CSV)…"
-        case .applicationsCSV: "Applications (CSV)…"
-        case .destinationsCSV: "Destinations and Countries (CSV)…"
-        case .reportJSON: "Full Report (JSON)…"
+        case .seriesCSV: String(localized: "Traffic Over Time (CSV)…")
+        case .applicationsCSV: String(localized: "Applications (CSV)…")
+        case .destinationsCSV: String(localized: "Destinations and Countries (CSV)…")
+        case .reportJSON: String(localized: "Full Report (JSON)…")
         }
     }
     var systemImage: String { self == .reportJSON ? "curlybraces" : "tablecells" }
@@ -102,8 +102,8 @@ enum TrafficExporter {
     /// Asks where to save, then writes. Returns an error to show (nil when saved or cancelled).
     static func save(_ kind: TrafficExportKind, report: TrafficReport) -> ModelError? {
         let panel = NSSavePanel()
-        panel.title = "Export Traffic"
-        panel.prompt = "Export"
+        panel.title = String(localized: "Export Traffic")
+        panel.prompt = String(localized: "Export")
         panel.allowedContentTypes = [kind.contentType]
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
@@ -113,7 +113,7 @@ enum TrafficExporter {
             try data(for: kind, report: report).write(to: url, options: .atomic)
             return nil
         } catch {
-            return ModelError(title: "Couldn’t export traffic", message: error.localizedDescription)
+            return ModelError(title: String(localized: "Couldn’t export traffic"), message: error.localizedText)
         }
     }
 }

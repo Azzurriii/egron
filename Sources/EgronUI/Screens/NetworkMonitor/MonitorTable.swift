@@ -28,7 +28,7 @@ struct MonitorTable: View {
             TableColumn("Rule", value: \.ruleRank) { row in
                 RuleBadge(row.verdict)
             }
-            .width(min: 40, ideal: 48, max: 56)
+            .width(min: 40, ideal: 58, max: 64)
             .customizationID("rule")
             if model.settings.showLocations {
                 TableColumn("Location", value: \.location) { row in
@@ -49,7 +49,7 @@ struct MonitorTable: View {
             .customizationID("interface")
             .defaultVisibility(.hidden)
             TableColumn("Port", value: \.port) { row in
-                if row.isGroup { Text("") } else {
+                if row.isGroup { EmptyView() } else {
                     Text(row.portText).foregroundStyle(.secondary).tabularNumbers().lineLimit(1)
                         .help(PortServices.display(UInt16(clamping: row.port)))
                 }
@@ -132,11 +132,11 @@ private struct MonitorNameCell: View {
         HStack(spacing: Theme.Spacing.s) {
             groupIcon
             Text(row.title).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
-            Text("\(row.childCount)")
+            Text(Formatting.count(row.childCount))
                 .font(.caption).foregroundStyle(.secondary).tabularNumbers()
                 .padding(.horizontal, 6).padding(.vertical, 1)
                 .background(.quaternary, in: Capsule())
-                .accessibilityLabel(DisplayCount.servers(row.childCount))
+                .accessibilityLabel("\(row.childCount) servers")
         }
     }
 
@@ -170,14 +170,14 @@ private struct MonitorLastCell: View {
     let vm: MonitorViewModel
 
     var body: some View {
-        let time = Formatting.relativeTime(from: row.lastSeen, to: vm.now)
+        let time = TimeText.since(row.lastSeen, to: vm.now)
         HStack(spacing: 5) {
             if row.isLive && !row.isGroup { LiveDot(size: 6) }
             Text(time)
                 .foregroundStyle(row.isGroup ? .primary : .secondary).tabularNumbers()
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(row.isLive ? String(localized: "Live, last activity \(time)") : String(localized: "Last activity \(time)"))
+        .accessibilityLabel(row.isLive ? "Live, last activity \(time)" : "Last activity \(time)")
     }
 }
 
@@ -237,16 +237,16 @@ private struct MonitorEmptyView: View {
                 Label("No Connections Yet", systemImage: "waveform.path.ecg")
             } description: {
                 Text("Connections appear here as apps use the network.")
-                if case .active = model.status {} else { Text(model.statusText) }
+                if case .active = model.status {} else { Text(model.status.localizedText) }
             }
         case .outOfRange(let range):
             ContentUnavailableView {
                 Label("No Connections in This Range", systemImage: "clock.arrow.circlepath")
             } description: {
-                Text(String(localized: "Nothing used the network in the \(NSLocalizedString(range.title, comment: "Display label").lowercased())."))
+                Text("Nothing used the network \(range.localizedPhrase).")
             } actions: {
                 if let wider = TrafficRange.monitorRanges.first(where: { $0.duration > range.duration }) {
-                    Button(String(localized: "Show \(NSLocalizedString(wider.title, comment: "Display label"))")) { model.monitorRange = wider }
+                    Button("Show \(wider.localizedTitle)") { model.monitorRange = wider }
                 }
             }
         case .noneInSelection:

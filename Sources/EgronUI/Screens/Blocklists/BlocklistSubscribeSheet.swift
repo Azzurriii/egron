@@ -24,7 +24,7 @@ struct BlocklistSubscribeSheet: View {
                 }
 
                 Section("Add by Address") {
-                    TextField("Address", text: $address, prompt: Text("https://example.com/blocklist.txt"))
+                    TextField("Address", text: $address, prompt: Text(verbatim: "https://example.com/blocklist.txt"))
                         .textContentType(.URL)
                         .onSubmit(subscribeToAddress)
                     TextField("Name", text: $name, prompt: Text("Optional"))
@@ -56,7 +56,7 @@ struct BlocklistSubscribeSheet: View {
         return HStack(alignment: .center, spacing: Theme.Spacing.m) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(offer.name).fontWeight(.medium)
-                Text(NSLocalizedString(offer.summary, comment: "Blocklist description")).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(offer.localizedSummary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text(offer.url.host() ?? offer.url.absoluteString).font(.caption).foregroundStyle(.tertiary)
             }
             Spacer(minLength: Theme.Spacing.s)
@@ -76,7 +76,7 @@ struct BlocklistSubscribeSheet: View {
     private func subscribeToAddress() {
         guard let url = addressURL else {
             if !address.trimmingCharacters(in: .whitespaces).isEmpty {
-                failure = ModelError(title: "Can’t use this address", message: "Enter an address that starts with https:// and names a server.")
+                failure = ModelError(title: String(localized: "Can’t use this address"), message: String(localized: "Enter an address that starts with https:// and names a server."))
             }
             return
         }
@@ -97,7 +97,7 @@ struct BlocklistSubscribeSheet: View {
                 done()
                 onSubscribed(list.id)
             } catch {
-                failure = ModelError(title: String(localized: "Couldn’t subscribe to “\(name ?? url.host() ?? url.absoluteString)”"), message: error.localizedDescription)
+                failure = ModelError(title: String(localized: "Couldn’t subscribe to “\(name ?? url.host() ?? url.absoluteString)”"), message: error.localizedText)
             }
         }
     }

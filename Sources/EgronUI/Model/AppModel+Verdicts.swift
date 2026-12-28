@@ -22,7 +22,7 @@ extension AppModel {
               verdict.source != .filterDisabled, verdict.source != .paused else { return }
         if verdict.action == .ask {
             guard c.verdict.isExplicit else { return }
-            verdict = Verdict(action: c.verdict.action, source: .modeDefault(mode), reason: "No rule applies now, the earlier decision stands")
+            verdict = Verdict(action: c.verdict.action, source: .modeDefault(mode), reason: .earlierDecision)
         }
         guard verdict != c.verdict else { return }
         flows[id]?.verdict = verdict
@@ -62,7 +62,7 @@ extension AppModel {
                     // A record is never "undecided": keep its action, drop attribution to a rule that no longer applies.
                     guard item.verdict.isExplicit else { return nil }
                     v = Verdict(action: item.verdict.action, source: .modeDefault(configuration.mode),
-                                reason: "No rule applies now, the earlier decision stands")
+                                reason: .earlierDecision)
                 }
                 return v == item.verdict ? nil : (item.id, item.verdict, v)
             }

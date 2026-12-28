@@ -103,12 +103,12 @@ struct RuleDraft {
 
     func generatedTitle(appGroups: [AppGroup], now: Date = Date()) -> String {
         guard case .success(let r) = build(now: now) else { return "" }
-        return RuleText.title(r, appGroups: appGroups)
+        return r.localizedTitle(appGroups: appGroups)
     }
 
     /// A time limit counts from saving, so the sentence names the duration rather than an end date.
     var lifetimePhrase: String? {
-        if case .duration(let d) = lifetime { return NSLocalizedString("for " + RuleLifetime.durationTitle(d).lowercased(), comment: "Rule duration") }
+        if case .duration(let d) = lifetime { return TimeText.durationPhrase(d) }
         return nil
     }
 
@@ -168,7 +168,8 @@ struct RuleDraft {
                 errors.append(String(localized: "“\(value)” is an IP address. Use “IP / Range” for addresses."))
                 server = .any
             } else if !DomainName.isValid(value) {
-                errors.append(String(localized: "“\(value)” is not a valid \(isDomain ? String(localized: "domain") : String(localized: "host name")). Use letters, digits, hyphens and dots."))
+                errors.append(isDomain ? String(localized: "“\(value)” is not a valid domain. Use letters, digits, hyphens and dots.")
+                                       : String(localized: "“\(value)” is not a valid host name. Use letters, digits, hyphens and dots."))
                 server = .any
             } else {
                 server = isDomain ? .domain(value) : .host(value)

@@ -74,7 +74,7 @@ extension AppModel {
             if !existing.isEnabled { existing.isEnabled = true; updateRule(existing) }
             rule = existing
         } else {
-            guard let g = defaultGroup else { fail("No rule group", "Create a rule group first."); return nil }
+            guard let g = defaultGroup else { fail(String(localized: "No rule group"), String(localized: "Create a rule group first.")); return nil }
             guard let added = addRule(Rule(action: .allow, condition: condition, createdAt: clock(), groupID: g.id)) else { return nil }
             rule = added
             isNew = true

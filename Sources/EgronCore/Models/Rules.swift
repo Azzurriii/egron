@@ -114,16 +114,7 @@ public enum ServerMatcher: Sendable, Hashable, Codable {
         case .appleDomains: "Apple domains"
         }
     }
-    public var kindTitle: String {
-        switch self {
-        case .any: "Any"
-        case .appleDomains: "Apple"
-        case .host: "Host"
-        case .domain: "Domain"
-        case .cidr(let r): r.isSingleAddress ? "IP" : "IP range"
-        case .country: "Country"
-        }
-    }
+
 }
 
 public enum PortMatcher: Sendable, Hashable, Codable {
@@ -271,16 +262,6 @@ public enum RuleLifetime: Sendable, Hashable, Codable {
 
     /// The time limits offered when answering an alert or editing a rule.
     public static let presetDurations: [TimeInterval] = [300, 900, 1800, 3600, 86_400, 604_800]
-
-    /// "5 Minutes", "1 Hour", "1 Day", for a preset duration.
-    public static func durationTitle(_ seconds: TimeInterval) -> String {
-        let minutes = Int(seconds / 60)
-        if minutes < 60 { return "\(minutes) Minutes" }
-        if minutes < 1440 { let h = minutes / 60; return h == 1 ? "1 Hour" : "\(h) Hours" }
-        if minutes < 10_080 { let d = minutes / 1440; return d == 1 ? "1 Day" : "\(d) Days" }
-        let w = minutes / 10_080
-        return w == 1 ? "1 Week" : "\(w) Weeks"
-    }
 
     public func isExpired(at now: Date) -> Bool {
         if case .until(let d) = self { return d <= now }

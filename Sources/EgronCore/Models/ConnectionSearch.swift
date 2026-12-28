@@ -57,13 +57,16 @@ public struct ConnectionQuery: Sendable, Equatable {
         /// Names of the rules and blocklists that decided connections, for `rule:` and `list:`.
         public var ruleNames: [UUID: String]
         public var listNames: [UUID: String]
+        /// Country names as the app shows them, by code, matched next to the recorded English name.
+        public var countryNames: [String: String]
 
         public init(showLocations: Bool = true, searchesInterface: Bool = false,
-                    ruleNames: [UUID: String] = [:], listNames: [UUID: String] = [:]) {
+                    ruleNames: [UUID: String] = [:], listNames: [UUID: String] = [:], countryNames: [String: String] = [:]) {
             self.showLocations = showLocations
             self.searchesInterface = searchesInterface
             self.ruleNames = ruleNames
             self.listNames = listNames
+            self.countryNames = countryNames
         }
     }
 
@@ -200,12 +203,14 @@ public struct ConnectionQuery: Sendable, Equatable {
             return endpoint.transport.rawValue == folded || endpoint.transport.title.lowercased() == folded
         case .country:
             guard context.showLocations, let geo else { return false }
-            // Two letters are a country code; anything longer starts the name or one of its words, so `de` and `den`
-            // do not also find Sweden.
-            if folded.count == 2 { return geo.countryCode.lowercased() == folded }
-            let name = geo.country.lowercased()
-            return name.indices.contains { i in
-                (i == name.startIndex || !name[name.index(before: i)].isLetter) && name[i...].hasPrefix(folded)
+            // Two Latin letters are a country code; anything longer starts the name or one of its words, so `de` and
+            // `den` do not also find Sweden.
+            if folded.utf8.count == 2 { return geo.countryCode.lowercased() == folded }
+            return [geo.country, context.countryNames[geo.countryCode] ?? ""].contains { country in
+                let name = country.lowercased()
+                return name.indices.contains { i in
+                    (i == name.startIndex || !name[name.index(before: i)].isLetter) && name[i...].hasPrefix(folded)
+                }
             }
         case .city:
             guard context.showLocations, let geo else { return false }
@@ -256,7 +261,8 @@ public struct ConnectionQuery: Sendable, Equatable {
             || contains(String(endpoint.port)) || contains(endpoint.transport.title)
             || contains(PortServices.name(for: endpoint.port) ?? "") { return true }
         if context.showLocations, let geo = endpoint.geo,
-           contains(geo.city) || contains(geo.country) || contains(geo.countryCode) { return true }
+           contains(geo.city) || contains(geo.country) || contains(geo.countryCode)
+            || contains(context.countryNames[geo.countryCode] ?? "") { return true }
         return context.searchesInterface && (contains(connection.interface.name) || contains(connection.interface.displayName))
     }
 

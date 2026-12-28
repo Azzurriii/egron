@@ -42,7 +42,7 @@ private func waitFor(_ count: Int, in backend: DNSRecordingBackend) async {
         #expect(m.encryptedDNSConfiguration == nil && m.encryptedDNSStatus == .off)
         m.updateSettings { $0.encryptedDNS.enabled = true; $0.encryptedDNS.provider = .custom }
         #expect(m.encryptedDNSConfiguration == nil)
-        #expect(m.encryptedDNSStatus == .unavailable(EncryptedDNSError.invalidAddresses.description))
+        #expect(m.encryptedDNSStatus == .unavailable(EncryptedDNSError.invalidAddresses.localizedText))
         m.updateSettings { $0.encryptedDNS.provider = .cloudflare }
         #expect(m.encryptedDNSConfiguration?.upstream?.host == "cloudflare-dns.com")
         #expect(m.encryptedDNSStatus == .starting)
@@ -80,7 +80,7 @@ private func waitFor(_ count: Int, in backend: DNSRecordingBackend) async {
         m.updateSettings { $0.encryptedDNS.enabled = true }
         await waitFor(1, in: backend)
         m.updateSettings { $0.encryptedDNS.provider = .custom; $0.encryptedDNS.fallback = .useNetworkDNS }
-        #expect(m.encryptedDNSStatus == .unavailable(EncryptedDNSError.invalidAddresses.description))
+        #expect(m.encryptedDNSStatus == .unavailable(EncryptedDNSError.invalidAddresses.localizedText))
         await waitFor(2, in: backend)
         #expect(backend.applied.count == 2)
         #expect(backend.applied.last??.upstream?.host == "dns.quad9.net")

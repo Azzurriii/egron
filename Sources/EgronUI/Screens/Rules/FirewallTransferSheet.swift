@@ -27,7 +27,7 @@ struct FirewallTransferSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(transfer.name).font(.title2.bold()).lineLimit(2)
             if let export = transfer.export {
-                Text(String(localized: "Will export \(export.count) rules"))
+                Text("Will export \(export.count) rules")
                 List { skipped(export.skipped) }
             } else if let policy = transfer.policy {
                 if let source {
@@ -49,7 +49,7 @@ struct FirewallTransferSheet: View {
                 } else if let policy = transfer.policy {
                     Button(source == nil ? "Import" : "Subscribe") {
                         guard let group = model.importFirewall(policy, name: transfer.name, subscription: source) else {
-                            error = "Already subscribed to this address."
+                            error = String(localized: "Already subscribed to this address.")
                             return
                         }
                         model.select(.ruleGroup(group.id))
@@ -72,8 +72,8 @@ struct FirewallTransferSheet: View {
                 let policy = try await BlocklistDownload.ruleGroup(url)
                 transfer = FirewallTransfer(name: AppModel.subscriptionName(for: url), policy: policy)
                 source = url
-                if !policy.skipped.isEmpty { error = "Subscriptions require a file with no skipped items." }
-            } catch { self.error = error.localizedDescription }
+                if !policy.skipped.isEmpty { error = String(localized: "Subscriptions require a file with no skipped items.") }
+            } catch { self.error = error.localizedText }
         }
     }
 
@@ -81,13 +81,13 @@ struct FirewallTransferSheet: View {
         let exact = policy.items.indices.filter { policy.items[$0].change == nil }
         let changed = policy.items.indices.filter { policy.items[$0].change != nil }
         return List {
-            Section(String(localized: "Will Import (\(exact.count + policy.entries.count))")) {
+            Section("Will Import (\(exact.count + policy.entries.count))") {
                 ForEach(exact, id: \.self) { row(policy.items[$0]) }
                 ForEach(policy.entries.indices, id: \.self) { i in
-                    Text(String(localized: "Blocklist: \(policy.entries[i].value)"))
+                    Text("Blocklist: \(policy.entries[i].value)")
                 }
             }
-            Section(String(localized: "Changed to Fit (\(changed.count))")) {
+            Section("Changed to Fit (\(changed.count))") {
                 ForEach(changed, id: \.self) { row(policy.items[$0]) }
             }
             skipped(policy.skipped)
@@ -99,12 +99,12 @@ struct FirewallTransferSheet: View {
         let c = item.condition
         let process = switch c.app {
         case .app(let ref): ref.identifyBy == .signature ? "\(ref.teamID ?? "Apple")/\(ref.bundleID ?? ref.name)" : ref.path ?? ref.name
-        default: "All applications"
+        default: String(localized: "All applications")
         }
         return VStack(alignment: .leading) {
-            Text("\(item.action.title) \(process) → \(c.server.phrase)")
-            Text([c.direction.title, String(localized: "Protocol: \(c.transport.title)"), String(localized: "Port: \(c.port == .any ? String(localized: "Any") : c.port.title)"),
-                  item.priority ? "Priority" : nil, item.enabled ? nil : "Disabled"].compactMap { $0 }.joined(separator: ", "))
+            Text(verbatim: item.action.localizedTitle(for: process, server: c.server.localizedPhrase))
+            Text([c.direction.localizedTitle, String(localized: "Protocol: \(c.transport.localizedTitle)"), String(localized: "Port: \(c.port.localizedTitle)"),
+                  item.priority ? String(localized: "Priority") : nil, item.enabled ? nil : String(localized: "Disabled")].compactMap { $0 }.commaJoined)
                 .foregroundStyle(.secondary)
             if let change = item.change { Text(change) }
             if !item.notes.isEmpty { Text(item.notes).foregroundStyle(.secondary) }
@@ -112,7 +112,7 @@ struct FirewallTransferSheet: View {
     }
 
     private func skipped(_ reasons: [String]) -> some View {
-        Section(String(localized: "Skipped (\(reasons.count))")) {
+        Section("Skipped (\(reasons.count))") {
             ForEach(reasons.indices, id: \.self) { Text(reasons[$0]) }
         }
     }
@@ -123,6 +123,6 @@ struct FirewallTransferSheet: View {
         panel.nameFieldStringValue = "Egron Rules.lsrules"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try export.data.write(to: url, options: .atomic); dismiss() }
-        catch { self.error = error.localizedDescription }
+        catch { self.error = error.localizedText }
     }
 }

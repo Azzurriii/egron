@@ -2,7 +2,7 @@
 
 Guidance for coding agents in this repository. `CLAUDE.md` is a symlink to it.
 
-Egron is a macOS 15+ application firewall and network monitor in Swift 6 and SwiftUI. Details live in `docs/ARCHITECTURE.md` (AppModel API, contracts, theme), `docs/RULES.md` (rule precedence) and `docs/RELEASING.md`. Read the relevant one before changing that area.
+Egron is a macOS 15+ application firewall and network monitor in Swift 6 and SwiftUI. Details live in `docs/ARCHITECTURE.md` (AppModel API, contracts, theme), `docs/RULES.md` (rule precedence), `docs/LOCALIZATION.md` and `docs/RELEASING.md`. Read the relevant one before changing that area.
 
 ## Principles
 
@@ -50,7 +50,8 @@ Targets:
 
 - **No sample, demo, mock or stub data.** Empty state when nothing is recorded. Tests and previews use the empty model or real fixtures.
 - **UI copy:** no em dash, en dash, middle dot or bullet in any user-visible string. Use commas, colons, parentheses or separate lines. No helper or explanatory caption text under controls; the label should be enough.
-- Show `FilterStatus.text` verbatim; never claim "Filter active" unless `status == .active`.
+- **Localization:** every user-visible string in `EgronUI` and `Sources/Egron` is localized; `EgronCore`, the CLI, the extension, logs, exports and saved data stay English. After changing a string run `scripts/sync-strings.zsh` and add it in every language. Read `docs/LOCALIZATION.md` first.
+- Show `FilterStatus.localizedText` as it is; never claim "Filter active" unless `status == .active`.
 - Pro gates live only at UI call sites (`model.requirePro(_:)`, `ProBadge()`), never in enforcement.
 - The menu bar panel has a fixed size (`MenuBarMetrics`); no condition may change its height.
 - Liquid Glass only behind `#available(macOS 26, *)`, through `.floatingGlass()` and `.glassButton(prominent:)`.

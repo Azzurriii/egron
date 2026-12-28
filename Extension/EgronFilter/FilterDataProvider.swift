@@ -288,7 +288,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
             return .allow(Connection(app: app, endpoint: endpoint, direction: direction, interface: interface,
                                      state: transport == .tcp ? .established : .datagram, firstSeen: now,
                                      establishedAt: transport == .tcp ? now : nil, isLive: true, pid: pid,
-                                     verdict: Verdict(action: .allow, source: .systemEssential, reason: "DNS lookups relayed by Egron")))
+                                     verdict: Verdict(action: .allow, source: .systemEssential, reason: .dnsRelay)))
         }
         func judge(_ host: String?) -> (Endpoint, Verdict) {
             let endpoint = Endpoint(host: host, ip: remote.ip, port: remote.port, transport: transport, onLocalSubnet: onLocalSubnet)
@@ -313,7 +313,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         case .ask:
             guard IPCServer.shared.hasClient else {
                 connection.verdict = Verdict(action: .allow, source: .modeDefault(currentEngine.configuration.mode),
-                                             reason: "No rule matched. Allowed because Egron was not running to ask")
+                                             reason: .egronNotRunning)
                 return .allow(connection)
             }
             let alert = PendingAlert(createdAt: now, app: app, endpoint: endpoint, direction: direction,
@@ -331,7 +331,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         IPCServer.shared.send(.alert(alert))
         DispatchQueue.global().asyncAfter(deadline: .now() + FilterIPC.alertTimeout) { [weak self] in
             self?.finish(alert.id, verdict: Verdict(action: .deny, source: .oneTimeDecision,
-                                                    reason: "Denied because the alert was not answered in time"))
+                                                    reason: .alertTimedOut))
         }
         return true
     }
@@ -386,13 +386,13 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         let verdict: Verdict
         switch origin {
         case .user:
-            verdict = Verdict(action: allow ? .allow : .deny, source: .oneTimeDecision, reason: allow ? "Allowed by you" : "Denied by you")
+            verdict = Verdict(action: allow ? .allow : .deny, source: .oneTimeDecision, reason: allow ? .allowedByUser : .deniedByUser)
         case .alertsOff:
             verdict = Verdict(action: allow ? .allow : .deny, source: .modeDefault(mode),
-                              reason: "No rule matched. \(allow ? "Allowed" : "Denied") because alerts are switched off")
+                              reason: allow ? .alertsOffAllowed : .alertsOffDenied)
         case .queueFull:
             verdict = Verdict(action: allow ? .allow : .deny, source: .modeDefault(mode),
-                              reason: "No rule matched. \(allow ? "Allowed" : "Denied") because too many alerts were waiting")
+                              reason: allow ? .tooManyAlertsAllowed : .tooManyAlertsDenied)
         }
         finish(alertID, verdict: verdict)
     }

@@ -22,13 +22,6 @@ public struct PendingAlert: Sendable, Codable, Hashable, Identifiable {
         "\(app.id)|\(endpoint.displayHost)|\(endpoint.port)|\(direction.rawValue)|\(endpoint.transport.wireProtocol.rawValue)"
     }
 
-    public var detailLine: String {
-        let directionName = NSLocalizedString(direction.title, comment: "Direction of a connection")
-        var s = String(localized: "\(directionName), \(endpoint.transport.title) port \(PortServices.display(endpoint.port))")
-        if let helper = app.helperName { s = String(localized: "\(s), via \(helper)") }
-        return s
-    }
-
     public var request: ConnectionRequest { ConnectionRequest(app: app, endpoint: endpoint, direction: direction, interface: interface) }
 }
 
@@ -65,17 +58,6 @@ public struct AlertDecision: Sendable, Codable, Hashable {
             case .untilLogout: .untilLogout
             case .untilRestart: .untilRestart
             case .forever: .forever
-            }
-        }
-
-        public var title: String {
-            switch self {
-            case .once: "Once"
-            case .fiveMinutes, .fifteenMinutes, .thirtyMinutes, .oneHour, .oneDay, .oneWeek: "For " + RuleLifetime.durationTitle(duration ?? 0)
-            case .untilQuit: "Until Quit"
-            case .untilLogout: "Until Logout"
-            case .untilRestart: "Until Restart"
-            case .forever: "Forever"
             }
         }
 
@@ -124,31 +106,5 @@ public struct AlertDecision: Sendable, Codable, Hashable {
         let cond = RuleCondition(app: .app(alert.app.ref()), server: server, port: port, transport: .any,
                                  direction: alert.direction == .incoming ? .incoming : .outgoing)
         return Rule(action: action, condition: cond, createdAt: now, lifetime: lifetime, groupID: groupID)
-    }
-
-    public func summary(for alert: PendingAlert, bundle: Bundle = .main) -> String {
-        let server: String
-        switch serverScope {
-        case .host: server = alert.endpoint.displayHost
-        case .domain:
-            server = alert.endpoint.host.map { String(localized: "any server in \(DomainName.baseDomain(of: $0))", bundle: bundle) } ?? alert.endpoint.ip
-        case .any: server = String(localized: "any server", bundle: bundle)
-        }
-        let port = portScope == .one
-            ? String(localized: "on port \(String(alert.endpoint.port))", bundle: bundle)
-            : String(localized: "on any port", bundle: bundle)
-        let dur: String
-        switch remember {
-        case .once: dur = String(localized: "for this connection only", bundle: bundle)
-        case .untilQuit: dur = String(localized: "until \(alert.app.name) quits", bundle: bundle)
-        case .untilLogout: dur = String(localized: "until you log out", bundle: bundle)
-        case .untilRestart: dur = String(localized: "until the next restart", bundle: bundle)
-        case .forever: dur = String(localized: "from now on", bundle: bundle)
-        case .fiveMinutes, .fifteenMinutes, .thirtyMinutes, .oneHour, .oneDay, .oneWeek:
-            dur = bundle.localizedString(forKey: "for " + RuleLifetime.durationTitle(remember.duration ?? 0).lowercased(), value: nil, table: nil)
-        }
-        let source = alert.direction == .incoming ? server : alert.app.name
-        let destination = alert.direction == .incoming ? alert.app.name : server
-        return String(localized: "Your choice applies to \(source) → \(destination), \(port), \(dur).", bundle: bundle)
     }
 }

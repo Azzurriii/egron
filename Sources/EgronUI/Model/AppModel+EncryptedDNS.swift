@@ -21,8 +21,8 @@ extension AppModel {
     public var encryptedDNSStatus: EncryptedDNSStatus {
         let chosen = settings.encryptedDNS
         guard chosen.enabled else { return .off }
-        if case .failure(let error) = chosen.upstream() { return .unavailable(error.description) }
-        guard backend != nil else { return .unavailable("Needs the filter extension, which this build does not have") }
+        if case .failure(let error) = chosen.upstream() { return .unavailable(error.localizedText) }
+        guard backend != nil else { return .unavailable(String(localized: "Needs the filter extension, which this build does not have")) }
         if let until = networkDNSUntil, until > clock() { return .usingNetworkDNS(until: until) }
         return reportedEncryptedDNS
     }

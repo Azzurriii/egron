@@ -122,7 +122,7 @@ import EgronCore
     @Test func trafficMeterIgnoresEarlierUploadPeaks() throws {
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"menuBarGraphShape":"compactBars"}"#.utf8))
         #expect(settings.menuBarGraphShape == .trafficMeter)
-        #expect(settings.menuBarGraphShape.title == "Traffic Meter")
+        #expect(settings.menuBarGraphShape.localizedTitle == "Traffic Meter")
         let layout = MenuBarSpeedImage.Layout(rates: false, graph: .trafficMeter)
         func render(_ history: [RatePoint]) -> NSImage {
             MenuBarSpeedImage.image(history: history, current: .init(received: 0, sent: 0), layout: layout,
@@ -280,9 +280,9 @@ import EgronCore
 
     @Test func accessibilityNamesStatusAndBothDirections() {
         let paused = MenuBarSpeedImage.accessibilityText(received: 1_200_000, sent: 85_000, mode: .silentDeny, status: .active, paused: true)
-        #expect(paused == "Egron, Silent Deny, Protection paused, upload 85 KB/s, download 1.2 MB/s")
+        #expect(paused == "Egron, Silent Deny, Protection paused, upload \(Formatting.rate(85_000)), download \(Formatting.rate(1_200_000))")
         let off = MenuBarSpeedImage.accessibilityText(received: 0, sent: 0, mode: nil, status: .off, paused: false)
-        #expect(off == "Egron, \(FilterStatus.off.text), upload \(Formatting.rate(0)), download \(Formatting.rate(0))")
+        #expect(off == "Egron, \(FilterStatus.off.localizedText), upload \(Formatting.rate(0)), download \(Formatting.rate(0))")
     }
 
     @Test func graphShapeDefaultsToStreamAndEarlierSettingsKeepLines() throws {

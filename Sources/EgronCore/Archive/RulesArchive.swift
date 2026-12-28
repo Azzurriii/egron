@@ -61,20 +61,42 @@ public struct RulesArchive: Codable, Sendable, Equatable {
     }
 }
 
+/// A problem that makes a rule unusable.
+public enum RuleIssue: Sendable, Hashable, CustomStringConvertible {
+    case invalidHost(String), invalidDomain(String)
+    case noCountry, invalidCountry(String)
+    case reversedPorts(UInt16, UInt16), portZero
+    case noDays, unknownDay, invalidTime
+
+    public var description: String {
+        switch self {
+        case .invalidHost(let h): "“\(h)” is not a valid host name"
+        case .invalidDomain(let d): "“\(d)” is not a valid domain"
+        case .noCountry: "no country is chosen"
+        case .invalidCountry(let code): "“\(code)” is not a country code"
+        case .reversedPorts(let lo, let hi): "port range \(lo) to \(hi) is reversed"
+        case .portZero: "port 0 is not valid"
+        case .noDays: "the schedule has no days"
+        case .unknownDay: "the schedule names a day that does not exist"
+        case .invalidTime: "the schedule has a time outside the day"
+        }
+    }
+}
+
 public enum RuleValidator {
     /// Problems that make a rule unusable. Empty means valid.
-    public static func validate(_ rule: Rule) -> [String] {
-        var issues: [String] = []
+    public static func validate(_ rule: Rule) -> [RuleIssue] {
+        var issues: [RuleIssue] = []
         switch rule.condition.server {
-        case .host(let h): if !DomainName.isValid(h) { issues.append("“\(h)” is not a valid host name") }
-        case .domain(let d): if !DomainName.isValid(d) { issues.append("“\(d)” is not a valid domain") }
+        case .host(let h): if !DomainName.isValid(h) { issues.append(.invalidHost(h)) }
+        case .domain(let d): if !DomainName.isValid(d) { issues.append(.invalidDomain(d)) }
         case .country(let codes):
-            if codes.isEmpty { issues.append("no country is chosen") }
-            for code in codes.sorted() where CountryCode.normalize(code) != code { issues.append("“\(code)” is not a country code") }
+            if codes.isEmpty { issues.append(.noCountry) }
+            for code in codes.sorted() where CountryCode.normalize(code) != code { issues.append(.invalidCountry(code)) }
         case .any, .cidr, .appleDomains: break
         }
-        if case .range(let lo, let hi) = rule.condition.port, lo > hi { issues.append("port range \(lo) to \(hi) is reversed") }
-        if case .single(let p) = rule.condition.port, p == 0 { issues.append("port 0 is not valid") }
+        if case .range(let lo, let hi) = rule.condition.port, lo > hi { issues.append(.reversedPorts(lo, hi)) }
+        if case .single(let p) = rule.condition.port, p == 0 { issues.append(.portZero) }
         if let schedule = rule.schedule { issues += schedule.issues }
         return issues
     }

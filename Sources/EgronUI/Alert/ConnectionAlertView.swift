@@ -152,7 +152,7 @@ private struct AlertCard: View {
             Button("Allow All \(count)…", systemImage: "checkmark") { confirmingAll = .allow }
             Button("Deny All \(count)…", systemImage: "nosign") { confirmingAll = .deny }
         } label: {
-            Text("All")
+            Text(String(localized: "Alert.AnswerAll", defaultValue: "All", comment: "A menu that answers all waiting alerts at once. Next to Allow and Deny."))
         }
         .menuStyle(.button).glassButton().buttonBorderShape(.capsule).controlSize(.small)
         .fixedSize()
@@ -182,7 +182,7 @@ private struct AlertCard: View {
                     .font(.title3.weight(.bold))
                     .lineLimit(2, reservesSpace: true)
                     .truncationMode(.middle)
-                Text(alert.detailLine).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(alert.localizedDetailLine).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 Text(alert.attemptCount > 1 ? String(localized: "Tried \(alert.attemptCount) times") : " ")
                     .font(.caption).foregroundStyle(.secondary).tabularNumbers()
                     .accessibilityHidden(alert.attemptCount <= 1)
@@ -226,13 +226,13 @@ private struct AlertCard: View {
                 DetailRow("Address") { Text(alert.endpoint.ip).textSelection(.enabled).tabularNumbers().lineLimit(1) }
                 Divider()
                 DetailRow("Network") {
-                    Text(alert.endpoint.localizedNetworkLabel).lineLimit(1).truncationMode(.middle)
+                    Text(alert.endpoint.localizedNetwork).lineLimit(1).truncationMode(.middle)
                         .foregroundStyle(alert.endpoint.network == nil ? .secondary : .primary)
                 }
                 if model.settings.showLocations {
                     Divider()
                     DetailRow("Location") {
-                        if let location { Text("\(location) \(Text("(approx.)").foregroundStyle(.secondary))").lineLimit(1) }
+                        if let location { Text("\(location) \(Text("(approx.)", comment: "After a place: the location of an address is approximate.").foregroundStyle(.secondary))", comment: "A place, then “(approx.)”.").lineLimit(1) }
                         else { Text("Unknown").foregroundStyle(.secondary) }
                     }
                 }
@@ -279,7 +279,7 @@ private struct AlertCard: View {
             Image(systemName: signing.isVerified ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
                 .foregroundStyle(signing.isVerified ? Theme.allowed : Theme.attention)
                 .accessibilityHidden(true)
-            Text(signing.summary)
+            Text(signing.localizedSummary)
         }
     }
 
@@ -288,10 +288,10 @@ private struct AlertCard: View {
     private var scopeControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             // A menu, not segments: a segment is as wide as its label, and a host name can be wider than the card.
-            ScopePicker(title: String(localized: "Server"), options: serverOptions, selection: $serverScope, style: .menu)
+            ScopePicker(title: "Server", options: serverOptions, selection: $serverScope, style: .menu)
                 .help(serverOptions.first { $0.0 == serverScope }?.1 ?? "")
             HStack(alignment: .top, spacing: 12) {
-                ScopePicker(title: String(localized: "Port"), options: [(.one, String(alert.endpoint.port)), (.any, String(localized: "Any"))], selection: $portScope)
+                ScopePicker(title: "Port", options: [(.one, String(alert.endpoint.port)), (.any, PortMatcher.any.localizedTitle)], selection: $portScope)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Remember").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     Picker("Remember", selection: $remember) { RememberChoices() }
@@ -300,7 +300,7 @@ private struct AlertCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text(decision.summary(for: alert))
+            Text(decision.localizedSummary(for: alert))
                 .font(.callout).foregroundStyle(.secondary)
                 .lineLimit(2, reservesSpace: true)
                 .truncationMode(.middle)
@@ -321,12 +321,11 @@ private struct AlertCard: View {
         let alerts = model.pendingAlerts
         var seen = Set<String>()
         let apps = alerts.map(\.app).filter { seen.insert($0.id).inserted }.map(\.name)
-        let named = apps.prefix(2).joined(separator: ", ") + (apps.count > 2 ? String(localized: " and \(apps.count - 2) more") : "")
+        let first = Array(apps.prefix(2)).namesJoined
+        let named = apps.count > 2 ? String(localized: "\(first) and \(apps.count - 2) more", comment: "Names of apps, then how many others: “Safari, Mail and 3 more”.") : first
         return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(action == .allow
-                    ? String(localized: "Allow all \(alerts.count) alerts?")
-                    : String(localized: "Deny all \(alerts.count) alerts?"))
+                Text(action == .allow ? "Allow all \(alerts.count) alerts?" : "Deny all \(alerts.count) alerts?")
                     .font(.callout.weight(.semibold))
                 Text("\(named), each with the choices above").font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -396,13 +395,13 @@ private struct AlertCard: View {
 // MARK: - Pieces
 
 private struct DetailRow<Value: View>: View {
-    let label: String
+    let label: LocalizedStringKey
     let value: Value
-    init(_ label: String, @ViewBuilder value: () -> Value) { self.label = label; self.value = value() }
+    init(_ label: LocalizedStringKey, @ViewBuilder value: () -> Value) { self.label = label; self.value = value() }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(LocalizedStringKey(label)).foregroundStyle(.secondary).frame(width: 84, alignment: .leading)
+            Text(label).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8).frame(width: 84, alignment: .leading)
             value.frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.callout)
@@ -412,7 +411,7 @@ private struct DetailRow<Value: View>: View {
 }
 
 private struct ScopePicker<Value: Hashable, Style: PickerStyle>: View {
-    let title: String
+    let title: LocalizedStringKey
     let options: [(Value, String)]
     @Binding var selection: Value
     var style: Style
@@ -440,13 +439,13 @@ struct RememberChoices: View {
         let groups = AlertDecision.Remember.menuGroups.map { $0.filter { includeOnce || $0 != .once } }.filter { !$0.isEmpty }
         ForEach(groups.indices, id: \.self) { i in
             if i > 0 { Divider() }
-            ForEach(groups[i], id: \.self) { Text(LocalizedStringKey($0.title)).tag($0) }
+            ForEach(groups[i], id: \.self) { Text($0.localizedTitle).tag($0) }
         }
     }
 }
 
 extension ScopePicker where Style == SegmentedPickerStyle {
-    init(title: String, options: [(Value, String)], selection: Binding<Value>) {
+    init(title: LocalizedStringKey, options: [(Value, String)], selection: Binding<Value>) {
         self.init(title: title, options: options, selection: selection, style: .segmented)
     }
 }

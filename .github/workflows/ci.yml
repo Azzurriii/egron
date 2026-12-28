@@ -31,5 +31,7 @@ jobs:
             grep "warning:" build.log
             exit 1
           fi
+      - name: String catalog matches the code
+        run: scripts/sync-strings.zsh --check
       - name: Test
         run: swift test

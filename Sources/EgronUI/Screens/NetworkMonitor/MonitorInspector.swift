@@ -40,7 +40,7 @@ private struct ConnectionInspector: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 header(c)
                 actions(c)
-                SectionCard(String(localized: "Matched rule")) {
+                SectionCard("Matched rule") {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                         Text(matched.title).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         Text(matched.meta).font(.caption).foregroundStyle(.secondary).tabularNumbers()
@@ -50,19 +50,16 @@ private struct ConnectionInspector: View {
                         }
                     }
                 }
-                SectionCard(String(localized: "Connection")) {
+                SectionCard("Connection") {
                     VStack(spacing: Theme.Spacing.s) {
                         KeyValueRow("Remote", remote(c), mono: false)
-                        KeyValueRow("Network", c.endpoint.localizedNetworkLabel, mono: false)
+                        KeyValueRow("Network", c.endpoint.localizedNetwork, mono: false)
                         KeyValueRow("Port", PortServices.display(c.endpoint.port))
                         KeyValueRow("Protocol", c.endpoint.transport.title)
-                        KeyValueRow("Direction", NSLocalizedString(c.direction.title, comment: "Direction of a connection"))
+                        KeyValueRow("Direction", c.direction.localizedTitle)
                         KeyValueRow("Interface", c.interface.localizedName)
-                        KeyValueRow("State", c.stateDescription(now: vm.now))
-                        KeyValueRow("Opened",
-                                    c.connectionCount == 1
-                                        ? String(localized: "\(Formatting.count(c.connectionCount)) time")
-                                        : String(localized: "\(Formatting.count(c.connectionCount)) times"))
+                        KeyValueRow("State", c.localizedState(now: vm.now))
+                        KeyValueRow("Opened", String(localized: "\(c.connectionCount) times", comment: "How many times a connection was opened."))
                     }
                 }
                 TrafficCard(received: c.bytesReceived, sent: c.bytesSent)
@@ -124,9 +121,9 @@ private struct GroupInspector: View {
                 HStack(alignment: .top, spacing: Theme.Spacing.m) {
                     icon
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(LocalizedStringKey(kind)).font(.caption).foregroundStyle(.secondary)
+                        Text(kind).font(.caption).foregroundStyle(.secondary)
                         Text(group.title).font(.headline).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                        Text(DisplayCount.servers(group.childCount) + (model.settings.showLocations ? ", \(group.location)" : ""))
+                        Text(([String(localized: "\(group.childCount) servers")] + (model.settings.showLocations ? [group.location] : [])).commaJoined)
                             .font(.caption).foregroundStyle(.secondary).tabularNumbers()
                     }
                 }
@@ -136,7 +133,7 @@ private struct GroupInspector: View {
                             Button("Allow All…") { vm.appDecision = AppDecisionRequest(app: app, action: .allow) }
                             Button("Deny All…") { vm.appDecision = AppDecisionRequest(app: app, action: .deny) }
                         }
-                        .help(String(localized: "Allow or deny every connection of \(app.name) with one rule"))
+                        .help("Allow or deny every connection of \(app.name) with one rule")
                         SecondaryActions {
                             Button("New Rule…", systemImage: "plus") { model.presentNewRuleEditor(forApp: app) }
                             Button("Show Related", systemImage: "magnifyingglass") { model.searchText = group.title }
@@ -147,7 +144,7 @@ private struct GroupInspector: View {
                         Button("Show Related", systemImage: "magnifyingglass") { model.searchText = group.title }
                     }
                 }
-                SectionCard(String(localized: "Summary")) {
+                SectionCard("Summary") {
                     VStack(spacing: Theme.Spacing.s) {
                         HStack {
                             Text("Rule").foregroundStyle(.secondary)
@@ -155,8 +152,8 @@ private struct GroupInspector: View {
                             RuleBadge(group.verdict, showsLabel: true)
                         }
                         .font(.callout)
-                        KeyValueRow("Servers", "\(group.childCount)")
-                        KeyValueRow("Last activity", group.isLive ? String(localized: "now") : Formatting.relativeTime(from: group.lastSeen))
+                        KeyValueRow("Servers", Formatting.count(group.childCount))
+                        KeyValueRow("Last activity", TimeText.since(group.isLive ? .now : group.lastSeen))
                     }
                 }
                 TrafficCard(received: group.received, sent: group.sent)
@@ -167,7 +164,11 @@ private struct GroupInspector: View {
     }
 
     private var kind: String {
-        switch group.grouping { case .apps: "Application"; case .domains: "Domain"; case .countries: "Country" }
+        switch group.grouping { 
+        case .apps: String(localized: "Application")
+        case .domains: String(localized: "Domain")
+        case .countries: String(localized: "Country")
+        }
     }
 
     @ViewBuilder private var icon: some View {
@@ -193,7 +194,7 @@ private struct TrafficCard: View {
 
     var body: some View {
         let peak = Double(max(received, sent, 1))
-        SectionCard(String(localized: "Traffic")) {
+        SectionCard("Traffic") {
             VStack(spacing: Theme.Spacing.m) {
                 bar("Received", bytes: received, peak: peak, tint: Theme.incoming)
                 bar("Sent", bytes: sent, peak: peak, tint: Theme.outgoing)
@@ -201,10 +202,10 @@ private struct TrafficCard: View {
         }
     }
 
-    private func bar(_ title: String, bytes: UInt64, peak: Double, tint: Color) -> some View {
+    private func bar(_ title: LocalizedStringKey, bytes: UInt64, peak: Double, tint: Color) -> some View {
         VStack(spacing: Theme.Spacing.xs) {
             HStack {
-                Text(LocalizedStringKey(title)).foregroundStyle(.secondary)
+                Text(title).foregroundStyle(.secondary)
                 Spacer()
                 Text(Formatting.bytes(bytes)).fontWeight(.semibold).tabularNumbers()
             }
@@ -220,7 +221,7 @@ private struct ProcessCard: View {
     let pid: Int32?
 
     var body: some View {
-        SectionCard(String(localized: "Process"), accessory: {
+        SectionCard("Process", accessory: {
             if !app.path.isEmpty {
                 Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: app.path)]) } label: {
                     Image(systemName: "magnifyingglass.circle")
@@ -236,10 +237,10 @@ private struct ProcessCard: View {
                     Image(systemName: app.signing.isVerified ? "checkmark.shield.fill" : "exclamationmark.shield")
                         .foregroundStyle(app.signing.isVerified ? Theme.allowed : Theme.attention)
                         .accessibilityHidden(true)
-                    Text(app.signing.summary).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Text(app.signing.localizedSummary).font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
                 if let helper = app.helperName { KeyValueRow("Helper", helper) }
-                if let pid { KeyValueRow("Process ID", "\(pid)") }
+                if let pid { KeyValueRow("Process ID", String(pid)) }
             }
         })
     }

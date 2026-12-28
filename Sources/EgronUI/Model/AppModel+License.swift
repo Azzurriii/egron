@@ -19,25 +19,25 @@ public enum ProFeature: String, Identifiable, Hashable, Sendable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .profiles: "More Profiles"
-        case .networkSwitching: "Switching by Network"
-        case .blocklists: "Blocklists"
-        case .trafficExport: "Traffic Export"
-        case .appGroups: "Application Groups"
-        case .rulesTransfer: "Rules Import and Export"
-        case .scheduledRules: "Scheduled Rules"
+        case .profiles: String(localized: "More Profiles")
+        case .networkSwitching: String(localized: "Switching by Network")
+        case .blocklists: String(localized: "Blocklists")
+        case .trafficExport: String(localized: "Traffic Export")
+        case .appGroups: String(localized: "Application Groups")
+        case .rulesTransfer: String(localized: "Rules Import and Export")
+        case .scheduledRules: String(localized: "Scheduled Rules")
         }
     }
 
     public var summary: String {
         switch self {
-        case .profiles: "Keep separate sets of rules and blocklists, like Home, Work and Travel."
-        case .networkSwitching: "Switch profiles automatically when you join a Wi-Fi network or plug in Ethernet."
-        case .blocklists: "Subscribe to or import lists of ad, tracker and malware domains, with exceptions for what you need."
-        case .trafficExport: "Export traffic reports as CSV."
-        case .appGroups: "Write one rule for a whole set of applications."
-        case .rulesTransfer: "Back up your rules or move them to another Mac."
-        case .scheduledRules: "Make a rule apply only on the days and hours you choose, like work hours or at night."
+        case .profiles: String(localized: "Keep separate sets of rules and blocklists, like Home, Work and Travel.")
+        case .networkSwitching: String(localized: "Switch profiles automatically when you join a Wi-Fi network or plug in Ethernet.")
+        case .blocklists: String(localized: "Subscribe to or import lists of ad, tracker and malware domains, with exceptions for what you need.")
+        case .trafficExport: String(localized: "Export traffic reports as CSV.")
+        case .appGroups: String(localized: "Write one rule for a whole set of applications.")
+        case .rulesTransfer: String(localized: "Back up your rules or move them to another Mac.")
+        case .scheduledRules: String(localized: "Make a rule apply only on the days and hours you choose, like work hours or at night.")
         }
     }
 }
@@ -62,7 +62,6 @@ extension AppModel {
         proPrompt = feature
         return false
     }
-
 
     // MARK: - Setup
 
@@ -127,13 +126,12 @@ extension AppModel {
             guard license.record?.activationID == record.activationID else { return }
             try? vault.remove()
             license = .unlicensed
-            lastError = ModelError(title: "Egron Pro license removed",
-                                   message: "Polar reports that the license on this Mac is no longer valid (it was refunded, revoked, or this Mac was removed from it). Your profiles, blocklists and rules keep working; creating new ones needs a license.")
+            lastError = ModelError(title: String(localized: "Egron Pro license removed"),
+                                   message: String(localized: "Polar reports that the license on this Mac is no longer valid (it was refunded, revoked, or this Mac was removed from it). Your profiles, blocklists and rules keep working; creating new ones needs a license."))
         } catch {
             log.info("license check deferred: \(error.localizedDescription, privacy: .public)")
         }
     }
-
 
     static func deviceName() -> String {
         let name = SCDynamicStoreCopyComputerName(nil, nil) as String?

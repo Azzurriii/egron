@@ -163,8 +163,7 @@ import Testing
     @Test func endpointWithoutANetworkDecodes() throws {
         let saved = Data(#"{"ip":"8.8.8.8","port":443,"transport":"tcp"}"#.utf8)
         let endpoint = try JSONDecoder().decode(Endpoint.self, from: saved)
-        #expect(endpoint.network == nil && endpoint.networkLabel == "Unknown")
-        #expect(Endpoint(host: nil, ip: "10.0.0.1", port: 80, transport: .tcp, geo: .local).networkLabel == "Local network")
+        #expect(endpoint.network == nil)
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["EGRON_NETWORK_TESTS"] == "1", "Set EGRON_NETWORK_TESTS=1 to download from DB-IP"))

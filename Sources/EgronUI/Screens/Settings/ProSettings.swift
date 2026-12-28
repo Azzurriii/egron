@@ -48,12 +48,12 @@ struct ProSettings: View {
         Task {
             do { try await model.deactivateLicense() }
             catch let error as LicenseError where error.isTransient { confirmRemoveLicense = true }
-            catch { notice = SettingsNotice(title: "Couldn’t deactivate the license", message: error.localizedDescription) }
+            catch { notice = SettingsNotice(title: String(localized: "Couldn’t deactivate the license"), message: error.localizedText) }
         }
     }
 
     private func removeLicenseLocally() {
         do { try model.removeLicenseFromThisMac() }
-        catch { notice = SettingsNotice(title: "Couldn’t remove the license", message: error.localizedDescription) }
+        catch { notice = SettingsNotice(title: String(localized: "Couldn’t remove the license"), message: error.localizedText) }
     }
 }

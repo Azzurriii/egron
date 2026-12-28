@@ -15,7 +15,7 @@ private struct RuleStatCell: View {
     let showDate: Bool
 
     var body: some View {
-        Text(showDate ? Formatting.relativeTime(from: stats.lastMatch) : Formatting.count(stats.count))
+        Text(showDate ? TimeText.since(stats.lastMatch) : Formatting.count(stats.count))
             .tabularNumbers().foregroundStyle(.secondary)
     }
 }
@@ -37,13 +37,13 @@ extension RulesScreen {
                     .labelsHidden().toggleStyle(.checkbox).disabled(model.isSubscribed(row.rule))
                     .help(row.rule.isEnabled ? "Turn this rule off" : "Turn this rule on")
             }
-            .width(36)
+            .width(48)
             .customizationID("enabled")
 
             TableColumn("Action", value: \.actionSort) { row in
                 RuleActionIcon(action: row.rule.action).opacity(row.isInert ? 0.45 : 1)
             }
-            .width(46)
+            .width(58)
             .customizationID("action")
 
             TableColumn("Application", value: \.appName) { row in
@@ -59,10 +59,10 @@ extension RulesScreen {
             TableColumn("Server", value: \.serverText) { row in
                 HStack(spacing: Theme.Spacing.s) {
                     Text(row.serverText).lineLimit(1).truncationMode(.middle)
-                        .help(model.ruleTitle(row.rule))
+                        .help(row.rule.localizedName(appGroups: model.appGroups))
                     if row.rule.isPriority { TagLabel("Priority", tone: .info) }
                     if let schedule = row.rule.schedule { ScheduleStatus(rule: row.rule, schedule: schedule, isInert: row.isInert) }
-                    if let kind = row.suggestion { TagLabel(kind.tag, tone: kind.tone) }
+                    if let kind = row.suggestion { TagLabel(verbatim: kind.localizedTag, tone: kind.tone) }
                 }
                 .opacity(row.isInert ? 0.5 : 1)
             }
@@ -81,7 +81,7 @@ extension RulesScreen {
                     .help(row.rule.condition.direction.accessibilityTitle)
                     .opacity(row.isInert ? 0.5 : 1)
             }
-            .width(min: 56, ideal: 64, max: 80)
+            .width(min: 56, ideal: 88, max: 100)
             .customizationID("direction")
 
             TableColumn("Lifetime", value: \.lifetimeSort) { row in
@@ -170,7 +170,7 @@ extension RulesScreen {
             ContentUnavailableView {
                 Label("Blocklist", systemImage: "shield.lefthalf.filled")
             } actions: {
-                Button(String(localized: "View Blocklist (\(list.entryCount) entries)")) {
+                Button("View Blocklist (\(list.entryCount) entries)") {
                     model.selectedBlocklistID = list.id
                     model.navigate(to: .blocklists)
                 }

@@ -4,7 +4,7 @@ import EgronCore
 enum TrackerGrouping: String, CaseIterable, Identifiable {
     case apps, companies
     var id: String { rawValue }
-    var title: String { self == .apps ? "Apps" : "Companies" }
+    var title: String { self == .apps ? String(localized: "Apps") : String(localized: "Companies") }
 }
 
 /// Which apps contacted known trackers, grouped by app or by company, with a switch per app that blocks its trackers.
@@ -29,12 +29,13 @@ struct TrackersScreen: View {
         Group {
             if model.trackerCatalog.isEmpty {
                 EmptyState("Tracker Data Unavailable", systemImage: "exclamationmark.triangle",
-                           message: "Egron could not read its built-in list of known trackers.")
+                           message: String(localized: "Egron could not read its built-in list of known trackers."))
             } else if report.isEmpty {
                 ContentUnavailableView {
                     Label("No Trackers Seen", systemImage: Route.trackers.symbolName)
                 } description: {
-                    Text(String(localized: "No app contacted a known tracker in the \(NSLocalizedString(range.title, comment: "Display label").lowercased())."))
+                    Text(range.phrase.map { String(localized: "No app contacted a known tracker \($0).", comment: "The value is a time range: “No app contacted a known tracker in the last hour.”") }
+                         ?? String(localized: "No app contacted a known tracker."))
                 } actions: {
                     if range != .all { Button("Show All History") { range = .all } }
                 }
@@ -65,8 +66,8 @@ struct TrackersScreen: View {
                     .help("Group trackers by app or by company")
             }
             ToolbarItem(placement: .primaryAction) {
-                Picker("Time Range", selection: $range) {
-                    ForEach(TrackerReportRange.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
+                Picker("Time range", selection: $range) {
+                    ForEach(TrackerReportRange.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.menu)
                 .help("How far back to look")
@@ -86,9 +87,10 @@ struct TrackersScreen: View {
     }
 
     private func subtitle(_ report: TrackerReport) -> String {
-        guard !report.isEmpty else { return NSLocalizedString(range.title, comment: "Tracker report range") }
+        guard !report.isEmpty else { return range.title }
         let trackers = Set(report.apps.flatMap { $0.contacts.map(\.tracker.id) }).count
-        return "\(DisplayCount.apps(report.apps.count)), \(DisplayCount.trackers(trackers, companies: report.companies.count)), \(NSLocalizedString(range.title, comment: "Time range").lowercased())"
+        return [String(localized: "\(report.apps.count) apps"), String(localized: "\(trackers) trackers"), String(localized: "\(report.companies.count) companies"),
+                range.phrase ?? range.title].commaJoined
     }
 
     // MARK: - Search
@@ -119,7 +121,7 @@ struct TrackersScreen: View {
     /// shows while the table is wide enough for every column's minimum width plus its cell padding.
     /// Minimum column widths.
     private enum ColumnWidth {
-        static let block: CGFloat = 48, application: CGFloat = 130, company: CGFloat = 120, list: CGFloat = 100
+        static let block: CGFloat = 58, application: CGFloat = 130, company: CGFloat = 120, list: CGFloat = 100
         static let count: CGFloat = 56, apps: CGFloat = 44, connections: CGFloat = 76, lastSeen: CGFloat = 70
     }
 
@@ -143,13 +145,13 @@ struct TrackersScreen: View {
             TableColumn("Trackers", value: \AppTrackers.trackerCount) { row in
                 Text(Formatting.count(row.trackerCount)).tabularNumbers()
             }
-            .width(min: ColumnWidth.count, ideal: 64)
+            .width(min: ColumnWidth.count, ideal: 88)
             .alignment(.numeric)
             .customizationID("trackers")
 
             TableColumn("Companies") { row in
-                Text(row.companies.joined(separator: ", ")).lineLimit(1).foregroundStyle(.secondary)
-                    .help(row.companies.joined(separator: ", "))
+                Text(row.companies.namesJoined).lineLimit(1).foregroundStyle(.secondary)
+                    .help(row.companies.namesJoined)
             }
             .width(min: ColumnWidth.list, ideal: 200)
             .customizationID("companies")
@@ -157,7 +159,7 @@ struct TrackersScreen: View {
             TableColumn("Connections", value: \AppTrackers.connections) { row in
                 Text(Formatting.count(row.connections)).tabularNumbers()
             }
-            .width(min: ColumnWidth.connections, ideal: 86)
+            .width(min: ColumnWidth.connections, ideal: 104)
             .alignment(.numeric)
             .customizationID("connections")
 
@@ -169,7 +171,7 @@ struct TrackersScreen: View {
             .customizationID("blocked")
 
             TableColumn("Last Seen", value: \AppTrackers.lastSeen) { row in
-                Text(Formatting.relativeTime(from: row.lastSeen)).tabularNumbers().foregroundStyle(.secondary).lineLimit(1)
+                Text(TimeText.since(row.lastSeen)).tabularNumbers().foregroundStyle(.secondary).lineLimit(1)
             }
             .width(min: ColumnWidth.lastSeen, ideal: 90)
             .customizationID("lastSeen")
@@ -185,8 +187,8 @@ struct TrackersScreen: View {
             .customizationID("company")
 
             TableColumn("Trackers") { row in
-                Text(row.trackers.joined(separator: ", ")).lineLimit(1).foregroundStyle(.secondary)
-                    .help(row.trackers.joined(separator: ", "))
+                Text(row.trackers.namesJoined).lineLimit(1).foregroundStyle(.secondary)
+                    .help(row.trackers.namesJoined)
             }
             .width(min: ColumnWidth.list, ideal: 220)
             .customizationID("trackers")
@@ -194,14 +196,14 @@ struct TrackersScreen: View {
             TableColumn("Apps", value: \CompanyTrackers.appCount) { row in
                 Text(Formatting.count(row.appCount)).tabularNumbers()
             }
-            .width(min: ColumnWidth.apps, ideal: 56)
+            .width(min: ColumnWidth.apps, ideal: 80)
             .alignment(.numeric)
             .customizationID("apps")
 
             TableColumn("Connections", value: \CompanyTrackers.connections) { row in
                 Text(Formatting.count(row.connections)).tabularNumbers()
             }
-            .width(min: ColumnWidth.connections, ideal: 86)
+            .width(min: ColumnWidth.connections, ideal: 104)
             .alignment(.numeric)
             .customizationID("connections")
 
@@ -213,7 +215,7 @@ struct TrackersScreen: View {
             .customizationID("blocked")
 
             TableColumn("Last Seen", value: \CompanyTrackers.lastSeen) { row in
-                Text(Formatting.relativeTime(from: row.lastSeen)).tabularNumbers().foregroundStyle(.secondary).lineLimit(1)
+                Text(TimeText.since(row.lastSeen)).tabularNumbers().foregroundStyle(.secondary).lineLimit(1)
             }
             .width(min: ColumnWidth.lastSeen, ideal: 96)
             .customizationID("lastSeen")

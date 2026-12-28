@@ -10,7 +10,7 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
         switch self {
         case .networkMonitor: String(localized: "Network Monitor")
         case .traffic: String(localized: "Traffic")
-        case .map: String(localized: "Map")
+        case .map: String(localized: "Map", comment: "The screen with a map of the world.")
         case .rules: String(localized: "Rules")
         case .applications: String(localized: "Applications")
         case .profiles: String(localized: "Profiles")
@@ -29,13 +29,6 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .profiles: "person.crop.circle"
         case .blocklists: "shield.lefthalf.filled"
         case .trackers: "eye.trianglebadge.exclamationmark"
-        }
-    }
-
-    public var section: String {
-        switch self {
-        case .networkMonitor, .traffic, .map, .trackers: String(localized: "Monitor")
-        case .rules, .applications, .profiles, .blocklists: String(localized: "Firewall")
         }
     }
 

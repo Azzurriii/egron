@@ -57,7 +57,7 @@ struct BlocklistCheckCard: View {
         switch result {
         case .empty:
             line(symbol: "info.circle", color: .secondary,
-                 text: "Type a domain or IP address to see which list, if any, blocks it.")
+                 text: String(localized: "Type a domain or IP address to see which list, if any, blocks it."))
         case .blocked(let listName, let entry):
             let list = model.blocklists.first { $0.isEnabled && $0.name == listName }
             line(symbol: "minus.circle.fill", color: Theme.denied,
@@ -81,7 +81,7 @@ struct BlocklistCheckCard: View {
             }
         case .clear:
             line(symbol: "checkmark.circle.fill", color: Theme.allowed,
-                 text: "Not on any enabled list. Your rules and mode still decide this connection.", tint: Theme.allowed)
+                 text: String(localized: "Not on any enabled list. Your rules and mode still decide this connection."), tint: Theme.allowed)
         }
     }
 

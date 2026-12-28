@@ -41,7 +41,7 @@ extension AppModel {
             groups[i].subscription = source
             install(policy, in: groups[i], at: now, isNew: false)
         } catch {
-            source.lastError = String(error.localizedDescription.prefix(512))
+            source.lastError = String(error.localizedText.prefix(512))
             groups[i].subscription = source
             persist(.groups([groups[i]]))
         }

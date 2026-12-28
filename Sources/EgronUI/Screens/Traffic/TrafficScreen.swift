@@ -25,7 +25,7 @@ struct TrafficScreen: View {
     var body: some View {
         content
             .navigationTitle(Route.traffic.title)
-            .navigationSubtitle("\(NSLocalizedString(range.title, comment: "Traffic range")), \(appName ?? String(localized: "all apps"))")
+            .navigationSubtitle([range.localizedTitle, appName ?? String(localized: "all apps", comment: "After a time range: “Last hour, all apps”.")].commaJoined)
             .toolbar { toolbar }
             .onChange(of: range) { model.timeSelection = nil }
             .confirmationDialog("Clear traffic history?", isPresented: $confirmClear, titleVisibility: .visible) {
@@ -45,7 +45,7 @@ struct TrafficScreen: View {
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                    TrafficStatTiles(totals: report.totals, scope: appName ?? String(localized: "all apps"))
+                    TrafficStatTiles(totals: report.totals, appName: appName)
                     TrafficChartCard(data: TrafficChartData(range: range, samples: report.samples), title: "Data over Time",
                                      selection: model.timeSelection, onSelect: { model.selectTime($0) })
                     panels(report)
@@ -67,10 +67,11 @@ struct TrafficScreen: View {
     }
 
     private var emptyMessage: String {
-        var text = appName.map { String(localized: "No traffic from \($0) in the \(NSLocalizedString(range.title, comment: "Display label").lowercased()).") }
-            ?? String(localized: "There is no traffic history for the \(NSLocalizedString(range.title, comment: "Display label").lowercased()). Traffic is recorded as apps use the network.")
-        if case .unavailable = model.status { text += " \(model.statusText)." }
-        return text
+        var text = appName.map { [String(localized: "No traffic from \($0) \(range.localizedPhrase).", comment: "An application, then a time range: “No traffic from Safari in the last hour.”")] }
+            ?? [String(localized: "No traffic \(range.localizedPhrase).", comment: "The value is a time range: “No traffic in the last hour.”"),
+                String(localized: "Traffic is recorded as apps use the network.")]
+        if case .unavailable = model.status { text.append(String(localized: "Status.Sentence", defaultValue: "\(model.statusText).", comment: "The filter’s status as a sentence of its own: “Filter off.”")) }
+        return text.sentenceJoined
     }
 
     /// The countries panel is left out when the user turned locations off.
@@ -78,7 +79,7 @@ struct TrafficScreen: View {
         let apps = TopApplicationsCard(apps: report.topApps, canFilter: appID == nil, onOpen: { openMonitor(search: $0.app.name) },
                                        onFilter: { appID = $0.app.id })
         let destinations = TopDestinationsCard(destinations: report.topDestinations, onOpen: { openMonitor(search: $0.host) })
-        let countries = CountriesCard(countries: report.countries, onOpen: { openMonitor(search: $0.country) })
+        let countries = CountriesCard(countries: report.countries, onOpen: { openMonitor(search: $0.localizedCountry) })
         let showCountries = model.settings.showLocations
         return ViewThatFits(in: .horizontal) {
             Grid(alignment: .top, horizontalSpacing: Theme.Spacing.l, verticalSpacing: Theme.Spacing.l) {
@@ -109,7 +110,7 @@ struct TrafficScreen: View {
             }
         }
         ToolbarItem {
-            PillSegmented(selection: $range, options: TrafficRange.allCases.map { ($0, $0.label) }, accessibilityLabel: "Time range")
+            PillSegmented(selection: $range, options: TrafficRange.allCases.map { ($0, $0.localizedLabel) }, accessibilityLabel: "Time range")
         }
         ToolbarItem {
             Menu {
@@ -121,11 +122,11 @@ struct TrafficScreen: View {
                 }
                 .pickerStyle(.inline)
             } label: {
-                Label(appName ?? "All Apps", systemImage: "square.grid.2x2")
+                Label(appName ?? String(localized: "All Apps"), systemImage: "square.grid.2x2")
             }
             .help("Show traffic for one application")
             .accessibilityLabel("Application filter")
-            .accessibilityValue(appName ?? "All Apps")
+            .accessibilityValue(appName ?? String(localized: "All Apps"))
         }
         ToolbarItemGroup {
             Menu {
@@ -137,16 +138,15 @@ struct TrafficScreen: View {
             }
             .disabled(isEmptyReport)
             .help("Export the traffic shown")
-            .accessibilityLabel("Export traffic")
+            .accessibilityLabel("Export Traffic")
             Button { confirmClear = true } label: { Label("Clear History…", systemImage: "trash") }
                 .disabled(isEmptyReport && model.connections.isEmpty)
                 .help("Delete all recorded traffic history")
-                .accessibilityLabel("Clear history")
+                .accessibilityLabel("Clear History")
         }
     }
 
     // MARK: - Data
-
 
     private func export(_ kind: TrafficExportKind) {
         guard model.requirePro(.trafficExport) else { return }
@@ -156,7 +156,7 @@ struct TrafficScreen: View {
 
 private struct TrafficStatTiles: View {
     let totals: TrafficTotals
-    let scope: String
+    let appName: String?
 
     private struct Tile: Identifiable {
         let id: String, label: String, value: String, caption: String, color: Color
@@ -165,11 +165,11 @@ private struct TrafficStatTiles: View {
     private var tiles: [Tile] {
         let allowed = max(0, totals.connections - totals.denied)
         return [
-            Tile(id: "in", label: "Downloaded", value: Formatting.bytes(totals.bytesIn), caption: String(localized: "Received by \(scope)"), color: Theme.incoming),
-            Tile(id: "out", label: "Uploaded", value: Formatting.bytes(totals.bytesOut), caption: String(localized: "Sent by \(scope)"), color: Theme.outgoing),
-            Tile(id: "conn", label: "Connections", value: Formatting.count(totals.connections), caption: String(localized: "As recorded at the time"), color: .secondary),
-            Tile(id: "allowed", label: "Allowed", value: Formatting.count(allowed), caption: String(localized: "Allowed when they happened"), color: Theme.allowed),
-            Tile(id: "denied", label: "Denied", value: Formatting.count(totals.denied), caption: String(localized: "Denied when they happened"), color: Theme.denied),
+            Tile(id: "in", label: String(localized: "Downloaded"), value: Formatting.bytes(totals.bytesIn), caption: appName.map { String(localized: "Received by \($0)", comment: "The value is an application.") } ?? String(localized: "Received by all apps"), color: Theme.incoming),
+            Tile(id: "out", label: String(localized: "Uploaded"), value: Formatting.bytes(totals.bytesOut), caption: appName.map { String(localized: "Sent by \($0)", comment: "The value is an application.") } ?? String(localized: "Sent by all apps"), color: Theme.outgoing),
+            Tile(id: "conn", label: String(localized: "Connections"), value: Formatting.count(totals.connections), caption: String(localized: "As recorded at the time"), color: .secondary),
+            Tile(id: "allowed", label: String(localized: "Allowed"), value: Formatting.count(allowed), caption: String(localized: "Allowed when they happened"), color: Theme.allowed),
+            Tile(id: "denied", label: String(localized: "Denied"), value: Formatting.count(totals.denied), caption: String(localized: "Denied when they happened"), color: Theme.denied),
         ]
     }
 
@@ -187,15 +187,15 @@ private struct TrafficStatTiles: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     RoundedRectangle(cornerRadius: 2).fill(t.color).frame(width: 8, height: 8).accessibilityHidden(true)
-                    Text(LocalizedStringKey(t.label)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(t.label).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 }
                 Text(t.value).font(.egStat).lineLimit(1).minimumScaleFactor(0.7)
                 Text(t.caption).font(.caption).foregroundStyle(.secondary).lineLimit(1).tabularNumbers()
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(LocalizedStringKey(t.label))
-        .accessibilityValue("\(t.value), \(t.caption)")
+        .accessibilityLabel(t.label)
+        .accessibilityValue([t.value, t.caption].commaJoined)
     }
 }
 

@@ -71,8 +71,8 @@ public final class ErrorPresenter {
 
     private func alert(for error: ModelError) -> NSAlert {
         let alert = NSAlert()
-        alert.messageText = NSLocalizedString(error.title, comment: "Error title")
-        alert.informativeText = NSLocalizedString(error.message, comment: "Error details")
+        alert.messageText = error.title
+        alert.informativeText = error.message
         alert.addButton(withTitle: String(localized: "OK"))
         return alert
     }

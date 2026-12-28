@@ -88,19 +88,20 @@ struct RulesScreen: View {
         .sheet(isPresented: $showTidyUp) { TidyUpSheet(onReveal: reveal) }
         .confirmationDialog(deleteTitle(pendingDelete), isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                             titleVisibility: .visible, presenting: pendingDelete) { request in
-            Button(request.ids.count == 1 ? String(localized: "Delete Rule") : String(localized: "Delete \(request.ids.count) Rules"), role: .destructive) { performDelete(request) }
+            Button("Delete \(request.ids.count) Rules", role: .destructive) { performDelete(request) }
             Button("Cancel", role: .cancel) {}
         } message: { request in
             Text(deleteMessage(request))
         }
-        .confirmationDialog(String(localized: "Import “\(pendingImport?.fileName ?? "")”?"),
+        .confirmationDialog("Import “\(pendingImport?.fileName ?? "")”?",
                             isPresented: Binding(get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } }),
                             titleVisibility: .visible, presenting: pendingImport) { item in
             Button("Merge with Existing Rules") { runImport(item, mode: .merge) }
             Button("Replace All Rules", role: .destructive) { runImport(item, mode: .replace) }
             Button("Cancel", role: .cancel) {}
         } message: { item in
-            Text(String(localized: "The file has \(DisplayCount.rules(item.ruleCount)) in \(DisplayCount.groups(item.groupCount)). Merging keeps your rules and adds the ones you don’t have yet. Replacing deletes every current rule and group first."))
+            Text([String(localized: "In the file: \([String(localized: "\(item.ruleCount) rules"), String(localized: "\(item.groupCount) groups")].commaJoined).", comment: "The value is a list: “12 rules, 3 groups”."),
+                  String(localized: "Merging keeps your rules and adds the ones you don’t have yet. Replacing deletes every current rule and group first.")].sentenceJoined)
         }
         .alert("Import Finished", isPresented: Binding(get: { importResult != nil }, set: { if !$0 { importResult = nil } })) {
             Button("OK", role: .cancel) {}
@@ -139,25 +140,25 @@ struct RulesScreen: View {
     }
 
     func suggestionSummary(_ suggestions: [UUID: RuleSuggestionKind]) -> String {
-        let parts = [RuleSuggestionKind.redundant, .appMissing, .unused].compactMap { kind -> String? in
+        let parts = [RuleSuggestionKind.programChanged, .redundant, .appMissing, .unused].compactMap { kind -> String? in
             let n = suggestions.values.filter { $0 == kind }.count
             guard n > 0 else { return nil }
-            if kind == .redundant {
-                return n == 1 ? String(localized: "1 redundant rule") : String(localized: "\(n) redundant rules")
+            switch kind {
+            case .redundant: return String(localized: "\(n) redundant rules")
+            case .appMissing: return String(localized: "\(n) rules for an app that is no longer installed")
+            case .unused: return String(localized: "\(n) rules unused for 90 days")
+            case .programChanged: return String(localized: "\(n) rules for a program that changed since the rule was made")
             }
-            return "\(DisplayCount.rules(n)) \(kind.pluralSummary)"
         }
-        let n = suggestions.count
-        let count = n == 1 ? String(localized: "1 suggestion") : String(localized: "\(n) suggestions")
-        let details = parts.joined(separator: ", ")
-        return String(localized: "\(count): \(details). Nothing changes until you decide.")
+        return [String(localized: "Suggestions: \(parts.commaJoined).", comment: "The value is a list: “2 redundant rules, 1 rule unused for 90 days”."),
+                String(localized: "Nothing changes until you decide.")].sentenceJoined
     }
 
     @ToolbarContentBuilder
     func toolbarContent(shown: Int, total: Int, suggestionCount: Int) -> some ToolbarContent {
         ToolbarItem {
             Picker("Show", selection: $actionFilter) {
-                ForEach(ActionFilter.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
+                ForEach(ActionFilter.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
             .help("Show rules by action")
@@ -181,19 +182,20 @@ struct RulesScreen: View {
                     Image(systemName: "wand.and.sparkles")
                     Text("Tidy Up")
                     if suggestionCount > 0 {
-                        Text("\(suggestionCount)").font(.caption2.weight(.semibold)).tabularNumbers().foregroundStyle(.white)
+                        Text(verbatim: Formatting.count(suggestionCount)).font(.caption2.weight(.semibold)).tabularNumbers().foregroundStyle(.white)
                             .padding(.horizontal, 5).padding(.vertical, 1).background(Theme.attention, in: Capsule())
                     }
                 }
             }
             .help("Review suggestions to tidy up your rules")
-            .accessibilityLabel(suggestionCount > 0 ? String(localized: "Tidy Up, \(suggestionCount) suggestions") : "Tidy Up")
+            .accessibilityLabel("Tidy Up")
+            .accessibilityValue(suggestionCount > 0 ? String(localized: "\(suggestionCount) suggestions") : "")
         }
         ToolbarItem {
             Menu {
                 Button("Import Rules…", systemImage: "square.and.arrow.down") { chooseImport() }
                 Button("Subscribe to Rule Group…", systemImage: "link") {
-                    if model.requirePro(.rulesTransfer) { transfer = FirewallTransfer(name: "Subscribe to Rule Group") }
+                    if model.requirePro(.rulesTransfer) { transfer = FirewallTransfer(name: String(localized: "Subscribe to Rule Group")) }
                 }
                 Button("Export Little Snitch Rules…", systemImage: "square.and.arrow.up") {
                     exportLittleSnitch()
@@ -222,9 +224,9 @@ struct RulesScreen: View {
     }
 
     func subtitle(shown: Int, total: Int, suggestionCount: Int) -> String {
-        var s = shown == total ? DisplayCount.rules(total) : String(localized: "\(shown) shown of \(total)")
-        if suggestionCount > 0 { s += suggestionCount == 1 ? String(localized: ", 1 suggestion") : String(localized: ", \(suggestionCount) suggestions") }
-        return s
+        var parts = [shown == total ? String(localized: "\(total) rules") : String(localized: "\(shown) of \(total) shown", comment: "How many rows a filtered table shows.")]
+        if suggestionCount > 0 { parts.append(String(localized: "\(suggestionCount) suggestions")) }
+        return parts.commaJoined
     }
 
     var keyboardShortcuts: some View {

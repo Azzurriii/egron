@@ -19,7 +19,7 @@ struct AppPickerPopover: View {
             list.filter { matchesSearch($0) && taken.insert($0.id).inserted }
         }
         let r = unique(running), s = unique(seen), i = unique(installed)
-        return [("Running", r), ("Seen by Egron", s), ("Installed", i)].filter { !$0.1.isEmpty }.map { (title: $0.0, items: $0.1) }
+        return [(String(localized: "Running"), r), (String(localized: "Seen by Egron"), s), (String(localized: "Installed"), i)].filter { !$0.1.isEmpty }.map { (title: $0.0, items: $0.1) }
     }
 
     private func matchesSearch(_ c: AppCandidate) -> Bool {

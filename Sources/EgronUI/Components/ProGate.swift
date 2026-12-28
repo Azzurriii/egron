@@ -25,12 +25,12 @@ public struct ProUpgradeSheet: View {
             HStack(spacing: Theme.Spacing.m) {
                 EgronAppIcon(size: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(feature.map { String(localized: "\(NSLocalizedString($0.title, comment: "Pro feature")) is part of Egron Pro") } ?? "Egron Pro").font(.title3.weight(.semibold))
+                    Text(feature.map { String(localized: "\($0.title) is part of Egron Pro") } ?? "Egron Pro").font(.title3.weight(.semibold))
                     Text("One purchase, no subscription, up to 5 Macs.").foregroundStyle(.secondary)
                 }
             }
             if let feature {
-                Text(LocalizedStringKey(feature.summary)).fixedSize(horizontal: false, vertical: true)
+                Text(feature.summary).fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: Theme.Spacing.s) {
                 Text("Egron Pro adds").font(.egSectionTitle)
@@ -83,7 +83,7 @@ public struct LicenseKeyForm: View {
                 if model.licenseBusy {
                     ProgressView().controlSize(.small)
                 }
-                Button("Activate", action: activate)
+                Button(String(localized: "License.Activate", defaultValue: "Activate", comment: "Activates a license key on this Mac."), action: activate)
                     .disabled(model.licenseBusy || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             if let failure {
@@ -105,7 +105,7 @@ public struct LicenseKeyForm: View {
                 key = ""
                 onActivated()
             } catch {
-                failure = error.localizedDescription
+                failure = error.localizedText
             }
         }
     }

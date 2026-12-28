@@ -1,0 +1,40 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSLocationUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron reads the name of the Wi-Fi network you are on to switch profiles automatically, which macOS only provides to apps with Location access. Egron reads your location only if you choose Location Services for the map in Settings, rounds it to about a kilometer and never stores it."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron 会读取当前 Wi-Fi 网络的名称以自动切换配置方案，macOS 仅向拥有位置访问权限的应用提供此名称。只有当你在设置中为地图选择“定位服务”时，Egron 才会读取你的位置，并将其精确度降低到约一公里，且从不储存。"
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron reads the name of the Wi-Fi network you are on to switch profiles automatically, which macOS only provides to apps with Location access. Egron reads your location only if you choose Location Services for the map in Settings, rounds it to about a kilometer and never stores it."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron 会读取当前 Wi-Fi 网络的名称以自动切换配置方案，macOS 仅向拥有位置访问权限的应用提供此名称。只有当你在设置中为地图选择“定位服务”时，Egron 才会读取你的位置，并将其精确度降低到约一公里，且从不储存。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

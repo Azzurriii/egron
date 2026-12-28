@@ -31,7 +31,8 @@ extension AppModel {
     /// Rule and blocklist names are looked up only when the query asks for them.
     func searchContext(for query: ConnectionQuery) -> ConnectionQuery.Context {
         var context = ConnectionQuery.Context(showLocations: settings.showLocations,
-                                              searchesInterface: monitorColumns[visibility: "interface"] == .visible)
+                                              searchesInterface: monitorColumns[visibility: "interface"] == .visible,
+                                              countryNames: CountryNames.byCode)
         if query.needsNames {
             context.ruleNames = Dictionary(rules.map { ($0.id, ruleTitle($0)) }, uniquingKeysWith: { a, _ in a })
             context.listNames = Dictionary(blocklists.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
@@ -48,7 +49,7 @@ extension AppModel {
             case .ip: return recentSearchValues { $0.endpoint.ip }
             case .port: return recentSearchValues { String($0.endpoint.port) }
             case .proto: return TransportProtocol.allCases.map(\.rawValue)
-            case .country: return settings.showLocations ? recentSearchValues { $0.endpoint.geo.flatMap { $0.isLocal ? nil : $0.country } } : []
+            case .country: return settings.showLocations ? recentSearchValues { $0.endpoint.geo.flatMap { $0.isLocal ? nil : $0.localizedCountry } } : []
             case .city: return settings.showLocations ? recentSearchValues { $0.endpoint.geo.flatMap { $0.isLocal ? nil : $0.city } } : []
             case .verdict: return [RuleAction.allow.rawValue, RuleAction.deny.rawValue]
             case .rule: return rules.map(ruleTitle)
@@ -112,7 +113,7 @@ extension AppModel {
             switch grouping {
             case .apps: title = first.app.name
             case .domains: title = k
-            case .countries: title = first.endpoint.geo?.country ?? "Unknown location"
+            case .countries: title = first.endpoint.geo?.localizedCountry ?? String(localized: "Unknown Location")
             }
             let location = GroupLocation.text(for: cs, groupedByCountry: grouping == .countries)
             return ConnectionGroup(id: "\(grouping.rawValue):\(k)", grouping: grouping, title: title,
@@ -137,8 +138,8 @@ extension AppModel {
     public var monitorSummary: String {
         let list = timeSelection.map { connections(activeIn: $0)[...] } ?? connectionsSince(Date().addingTimeInterval(-monitorRange.duration))
         let apps = Set(list.map(\.app.id)).count
-        let span = timeSelection.map { TimeSelection.text($0) } ?? NSLocalizedString(monitorRange.title, comment: "Time range").lowercased()
-        return "\(DisplayCount.apps(apps)), \(DisplayCount.connections(list.count)), \(span)"
+        let span = timeSelection.map { TimeSelection.text($0) } ?? monitorRange.localizedPhrase
+        return [String(localized: "\(apps) apps"), String(localized: "\(list.count) connections"), span].commaJoined
     }
 
     // MARK: - Rules
@@ -153,8 +154,8 @@ extension AppModel {
         groups.first { $0.subscription == nil && $0.name == "My Rules" } ?? groups.first { $0.subscription == nil }
     }
 
-    public func ruleTitle(_ rule: Rule) -> String { rule.name.isEmpty ? ruleSentence(rule) : rule.name }
-    public func ruleSentence(_ rule: Rule) -> String { RuleText.title(rule, appGroups: appGroups) }
+    public func ruleTitle(_ rule: Rule) -> String { rule.localizedName(appGroups: appGroups) }
+    public func ruleSentence(_ rule: Rule) -> String { rule.localizedTitle(appGroups: appGroups) }
 
     /// Recheck dynamic suggestions without repeating pairwise comparisons every 30 seconds.
     public var ruleSuggestions: [RuleSuggestion] {
@@ -184,7 +185,8 @@ extension AppModel {
     public func explanation(for rule: Rule) -> String {
         refreshAnalysisCache()
         if let text = analysisCache.explanations[rule.id] { return text }
-        let text = RuleAnalyzer.explanation(for: rule, in: rules, groups: groups, appGroups: appGroups, title: { [appGroups] in RuleText.title($0, appGroups: appGroups) }, appInstalled: appInstalled)
+        let text = RuleAnalyzer.facts(about: rule, in: rules, groups: groups, appInstalled: appInstalled)
+            .map { $0.localizedText(appGroups: appGroups) }.sentenceJoined
         analysisCache.explanations[rule.id] = text
         return text
     }
@@ -203,7 +205,7 @@ extension AppModel {
     public func profilesIncluding(group: RuleGroup) -> [Profile] { profiles.filter { $0.enabledGroupIDs.contains(group.id) } }
     public func profileSummary(for group: RuleGroup) -> String {
         let ps = profilesIncluding(group: group)
-        return ps.count == profiles.count ? String(localized: "All profiles") : (ps.isEmpty ? String(localized: "No profiles") : ps.map(\.name).joined(separator: ", "))
+        return ps.count == profiles.count ? String(localized: "All profiles") : (ps.isEmpty ? String(localized: "No profiles") : ps.map(\.name).namesJoined)
     }
 
     /// The processes whose recorded connections `ruleID` decided, most connections first.
@@ -221,19 +223,15 @@ extension AppModel {
     public func matchedRule(for c: Connection) -> MatchedRuleInfo {
         let v = c.verdict
         if let id = v.matchedRuleID, let r = rule(id: id) {
-            let g = group(id: r.groupID)?.name ?? String(localized: "Rules")
-            return MatchedRuleInfo(title: ruleSentence(r), meta: String(localized: "\(g), \(Formatting.count(stats(for: r).count)) matches, since \(Formatting.shortDate(r.createdAt))"),
+            let g = group(id: r.groupID)?.name ?? Route.rules.title
+            return MatchedRuleInfo(title: ruleSentence(r), 
+                                   meta: [g, String(localized: "\(stats(for: r).count) matches"), String(localized: "since \(TimeText.shortDate(r.createdAt))", comment: "The value is a date: “since 12 Oct”.")].commaJoined,
                                    ruleID: r.id, blocklistID: nil, action: r.action)
         }
-        if case .blocklist(let id, let entry) = v.source, let b = blocklists.first(where: { $0.id == id }) {
-            let reason = String(localized: "Blocked by blocklist “\(b.name)” (matches \(entry))")
-            let meta = String(localized: "Blocklist “\(b.name)”, \(Formatting.count(b.blockedToday)) blocked today")
-            return MatchedRuleInfo(title: reason, meta: meta, ruleID: nil, blocklistID: id, action: .deny)
+        if let id = v.matchedBlocklistID, let b = blocklists.first(where: { $0.id == id }) {
+            return MatchedRuleInfo(title: reasonText(v), meta: [String(localized: "Blocklist “\(b.name)”"), String(localized: "\(b.blockedToday) blocked today")].commaJoined, ruleID: nil, blocklistID: id, action: .deny)
         }
-        let reason = NSLocalizedString(v.reason, comment: "Connection decision")
-        let modeName = NSLocalizedString(mode.longTitle, comment: "Operating mode")
-        return MatchedRuleInfo(title: reason, meta: String(localized: "No rule, \(modeName)"),
-                               ruleID: nil, blocklistID: nil, action: v.action)
+        return MatchedRuleInfo(title: reasonText(v), meta: [String(localized: "No rule"), mode.localizedLongTitle].commaJoined, ruleID: nil, blocklistID: nil, action: v.action)
     }
 
     // MARK: - Applications & map
@@ -313,7 +311,6 @@ extension AppModel {
         }
         return acc.values.sorted { $0.connections > $1.connections }
     }
-
 
     // MARK: - Traffic
 
@@ -398,7 +395,7 @@ extension AppModel {
 
     public func profileSummary(for list: Blocklist) -> String {
         let ps = profiles.filter { $0.enabledBlocklistIDs.contains(list.id) }
-        return ps.count == profiles.count ? String(localized: "All profiles") : (ps.isEmpty ? String(localized: "No profiles") : ps.map(\.name).joined(separator: ", "))
+        return ps.count == profiles.count ? String(localized: "All profiles") : (ps.isEmpty ? String(localized: "No profiles") : ps.map(\.name).namesJoined)
     }
     public func exceptions(for list: Blocklist) -> [Rule] { rules.filter { $0.exceptionForBlocklistID == list.id } }
 

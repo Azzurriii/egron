@@ -25,9 +25,9 @@ enum ApplicationFilter: String, CaseIterable, Hashable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .all: "All"
-        case .withRules: "With Rules"
-        case .denied: "Denied Activity"
+        case .all: String(localized: "All", comment: "A filter: every application.")
+        case .withRules: String(localized: "With Rules")
+        case .denied: String(localized: "Denied Activity")
         case .unsigned: String(localized: "Unsigned")
         }
     }
@@ -80,8 +80,8 @@ struct SigningLabel: View {
         } icon: {
             Image(systemName: signing.shieldSymbol).foregroundStyle(signing.shieldColor)
         }
-        .help(signing.summary)
-        .accessibilityLabel(signing.summary)
+        .help(signing.localizedSummary)
+        .accessibilityLabel(signing.localizedSummary)
     }
 }
 

@@ -3,7 +3,7 @@ import SwiftUI
 /// A text field that edits a local draft and commits it on Return, when focus leaves, or when it disappears,
 /// so each keystroke does not rewrite the stored value. An empty commit is rejected unless `allowsEmpty`.
 struct CommittedTextField: View {
-    let title: String
+    let title: LocalizedStringKey
     let value: String
     var prompt: String?
     var allowsEmpty = false
@@ -13,7 +13,7 @@ struct CommittedTextField: View {
     @State private var draft: String
     @FocusState private var focused: Bool
 
-    init(_ title: String, value: String, prompt: String? = nil, allowsEmpty: Bool = false,
+    init(_ title: LocalizedStringKey, value: String, prompt: String? = nil, allowsEmpty: Bool = false,
          requestFocus: Binding<Bool> = .constant(false), onCommit: @escaping (String) -> Void) {
         self.title = title; self.value = value; self.prompt = prompt; self.allowsEmpty = allowsEmpty
         self._requestFocus = requestFocus; self.onCommit = onCommit

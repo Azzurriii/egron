@@ -8,12 +8,23 @@ public enum RuleSuggestionKind: String, Sendable, Hashable, Codable {
     case unused
     /// Pinned to a program by path, and the program now at that path is different code (`AppRef.pinnedHash`).
     case programChanged
+}
 
-    public var tag: String {
-        switch self {
-        case .redundant: "Redundant"; case .appMissing: "App missing"; case .unused: "Unused 90 d"; case .programChanged: "Program changed"
-        }
-    }
+/// One fact about how a rule is evaluated next to the others. The app puts it into words.
+public enum RuleFact: Sendable, Hashable {
+    case ruleOff
+    case groupOff(String)
+    case appMissing
+    /// A priority rule, with the number of rules it overrides that have a different action.
+    case priority(overriding: Int)
+    case priorityRuleDecidesFirst(Rule)
+    case moreSpecific(than: Rule)
+    case alreadyDecided(by: Rule)
+    case winsTie(with: Rule)
+    case losesTie(with: Rule)
+    case lastResort
+    case noOverlap
+    case scheduled
 }
 
 public struct RuleSuggestion: Sendable, Hashable, Identifiable {
@@ -22,7 +33,7 @@ public struct RuleSuggestion: Sendable, Hashable, Identifiable {
     public var id: String { "\(ruleID)-\(kind.rawValue)" }
 }
 
-/// Housekeeping analysis behind "Tidy Up", plus the plain-language "How this rule is evaluated" text.
+/// Housekeeping analysis behind "Tidy Up", plus the facts behind "How this rule is evaluated".
 public enum RuleAnalyzer {
     /// Pairwise coverage depends on rule definitions and which rules have expired.
     /// App installation, program hashes and recent matches can change independently.
@@ -130,44 +141,30 @@ public enum RuleAnalyzer {
         return appOK && serverOK && b.port.covers(n.port) && transportOK && directionOK && interfaceOK
     }
 
-    /// "More specific than ‘Allow Slack → any server’, so it decides first." etc.
-    public static func explanation(for rule: Rule, in rules: [Rule], groups: [RuleGroup], appGroups: [AppGroup] = [], title: ((Rule) -> String)? = nil,
-                                   appInstalled: (AppRef) -> Bool = defaultAppInstalled) -> String {
-        let ruleTitle = title ?? { $0.title(appGroups: appGroups) }
-        var parts: [String] = []
-        if !rule.isEnabled { return String(localized: "This rule is turned off, so connections fall through to the next rule or your mode.") }
+    /// How `rule` is evaluated, in the order to tell it. Never empty.
+    public static func facts(about rule: Rule, in rules: [Rule], groups: [RuleGroup], appInstalled: (AppRef) -> Bool = defaultAppInstalled) -> [RuleFact] {
+        var facts: [RuleFact] = []
+        if !rule.isEnabled { return [.ruleOff] }
         let group = groups.first { $0.id == rule.groupID }
-        if let group, !group.isEnabled { return String(localized: "This rule’s group “\(group.name)” is turned off, so the rule does not apply.") }
-        if case .app(let ref) = rule.condition.app, !appInstalled(ref) {
-            return String(localized: "The app with this code signature is no longer installed, so this rule can’t match anything.")
-        }
+        if let group, !group.isEnabled { return [.groupOff(group.name)] }
+        if case .app(let ref) = rule.condition.app, !appInstalled(ref) { return [.appMissing] }
         let others = rules.filter { $0.id != rule.id && $0.isEnabled && !$0.lifetime.isExpired(at: Date()) }
         if rule.isPriority {
-            let overridden = others.filter { !$0.isPriority && $0.action != rule.action && overlaps($0, rule) }.count
-            parts.append(String(localized: "Priority rule: it decides before every rule that is not a priority rule, and before blocklists."))
-            if overridden == 1 {
-                parts.append(String(localized: "It overrides 1 rule with a different action."))
-            } else if overridden > 1 {
-                parts.append(String(localized: "It overrides \(overridden) rules with a different action."))
-            }
+            facts.append(.priority(overriding: others.filter { !$0.isPriority && $0.action != rule.action && overlaps($0, rule) }.count))
         } else if let priority = others.first(where: { $0.isPriority && $0.action != rule.action && overlaps($0, rule) }) {
-            parts.append(String(localized: "The priority rule “\(ruleTitle(priority))” decides first where both match."))
+            facts.append(.priorityRuleDecidesFirst(priority))
         }
         if let broader = others.first(where: { covers($0, rule) && $0.condition.specificity < rule.condition.specificity }) {
-            parts.append(String(localized: "More specific than “\(ruleTitle(broader))”, so it decides first."))
+            facts.append(.moreSpecific(than: broader))
         }
-        if let redundant = others.first(where: { covers($0, rule) }) {
-            parts.append(String(localized: "Every connection this rule matches is already decided the same way by “\(ruleTitle(redundant))”."))
-        }
+        if let redundant = others.first(where: { covers($0, rule) }) { facts.append(.alreadyDecided(by: redundant)) }
         let spec = rule.condition.specificity
         if let conflict = others.first(where: { $0.isPriority == rule.isPriority && $0.action != rule.action && $0.condition.specificity == spec && overlaps($0, rule) }) {
-            parts.append(rule.action == .deny
-                ? String(localized: "Conflicts with “\(ruleTitle(conflict))”. This rule wins because deny wins a tie.")
-                : String(localized: "Conflicts with “\(ruleTitle(conflict))”, which wins because deny wins a tie."))
+            facts.append(rule.action == .deny ? .winsTie(with: conflict) : .losesTie(with: conflict))
         }
-        if parts.isEmpty { parts.append(spec.serverRank == 0 && spec.portRank == 0 ? String(localized: "Applies when no more specific rule matches.") : String(localized: "No other rule decides the same connections.")) }
-        if rule.schedule != nil { parts.append(String(localized: "Outside its scheduled times, connections fall through to the next rule or your mode.")) }
-        return parts.joined(separator: " ")
+        if facts.isEmpty { facts.append(spec.serverRank == 0 && spec.portRank == 0 ? .lastResort : .noOverlap) }
+        if rule.schedule != nil { facts.append(.scheduled) }
+        return facts
     }
 
     private static func overlaps(_ a: Rule, _ b: Rule) -> Bool { covers(a, b) || covers(b, a) || a.condition == b.condition

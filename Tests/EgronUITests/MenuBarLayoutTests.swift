@@ -62,7 +62,7 @@ import EgronCore
         model.setLockdown(true)
         #expect(model.lockdown && size(of: model) == normal)
         model.status = .monitoringOnly
-        #expect(model.menuBarStatusText == model.status.text)
+        #expect(model.menuBarStatusText == model.status.localizedText)
         #expect(size(of: model) == normal)
         model.setLockdown(false)
         #expect(!model.lockdown && size(of: model) == normal)
@@ -80,8 +80,8 @@ import EgronCore
     @Test func userVisibleStringsHaveNoDashOrMiddleDot() {
         let m = busyModel()
         let samples = [m.monitorSummary, m.statusSubtitle, m.menuBarStatusText, m.statusText,
-                       FilterStatus.off.text, FilterStatus.monitoringOnly.text, FilterStatus.unavailable(reason: "x").text,
-                       PortMatcher.range(8000, 8100).title, Formatting.relativeTime(from: nil), Formatting.shortDate(nil)]
+                       FilterStatus.off.localizedText, FilterStatus.monitoringOnly.localizedText, FilterStatus.unavailable(reason: "x").localizedText,
+                       PortMatcher.range(8000, 8100).title, TimeText.since(nil), TimeText.shortDate(nil)]
         let banned: Set<UInt32> = [0x2014, 0x2013, 0xB7, 0x2022]   // em dash, en dash, middle dot, bullet
         for text in samples { #expect(!text.unicodeScalars.contains { banned.contains($0.value) }, "\(text)") }
     }

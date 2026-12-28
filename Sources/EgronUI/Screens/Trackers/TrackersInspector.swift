@@ -23,7 +23,7 @@ struct TrackersAppInspector: View {
                     AppIconTile(app: entry.app, size: 36)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(entry.app.name).font(.title3.weight(.semibold)).lineLimit(2)
-                        Text(DisplayCount.trackers(entry.trackerCount, companies: entry.companies.count))
+                        Text([String(localized: "\(entry.trackerCount) trackers"), String(localized: "\(entry.companies.count) companies")].commaJoined)
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 }
@@ -37,7 +37,7 @@ struct TrackersAppInspector: View {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     Text("The rules go in the “Blocked Trackers” group.")
                     if !blocking.needed.isEmpty {
-                        Text(String(localized: "Left alone because the app needs them: \(blocking.needed.joined(separator: ", "))."))
+                        Text("Left alone because the app needs them: \(blocking.needed.namesJoined).")
                     }
                 }
             }
@@ -73,7 +73,7 @@ struct TrackersCompanyInspector: View {
             Section {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.company).font(.title3.weight(.semibold))
-                    Text(entry.trackers.joined(separator: ", ")).font(.callout).foregroundStyle(.secondary)
+                    Text(entry.trackers.namesJoined).font(.callout).foregroundStyle(.secondary)
                 }
                 LabeledContent("Apps", value: Formatting.count(entry.appCount)).tabularNumbers()
                 LabeledContent("Connections", value: Formatting.count(entry.connections)).tabularNumbers()
@@ -107,13 +107,13 @@ private struct ContactRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(contact.host).font(.egMonoSmall).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 HStack(spacing: Theme.Spacing.xs) {
-                    Text("\(contact.tracker.name), \(contact.tracker.category.title)")
+                    Text([contact.tracker.name, contact.tracker.category.localizedTitle].commaJoined)
                     if contact.tracker.isNeeded {
                         TagLabel("Needed", tone: .info)
                             .help("Apps need this service to work for you, so Egron reports it and never blocks it.")
                     } else if !contact.tracker.isListed(contact.domain) {
                         TagLabel("Not on list", tone: .neutral)
-                            .help(String(localized: "This domain also serves \(contact.tracker.company)’s own sign-in or website, so Known Trackers leaves it alone. Turning on “Block this app’s trackers” still blocks it for this app."))
+                            .help("This domain also serves \(contact.tracker.company)’s own sign-in or website, so Known Trackers leaves it alone. Turning on “Block this app’s trackers” still blocks it for this app.")
                     }
                 }
                 .font(.caption).foregroundStyle(.secondary)
@@ -121,10 +121,10 @@ private struct ContactRow: View {
             Spacer(minLength: Theme.Spacing.s)
             VStack(alignment: .trailing, spacing: 2) {
                 if contact.allowed > 0 {
-                    Text(String(localized: "\(Formatting.count(contact.allowed)) allowed")).foregroundStyle(Theme.allowed)
+                    Text("\(contact.allowed) allowed", comment: "Connections.").foregroundStyle(Theme.allowed)
                 }
                 if contact.blocked > 0 {
-                    Text(String(localized: "\(Formatting.count(contact.blocked)) blocked")).foregroundStyle(Theme.denied)
+                    Text("\(contact.blocked) blocked", comment: "Connections.").foregroundStyle(Theme.denied)
                 }
             }
             .font(.caption).tabularNumbers()

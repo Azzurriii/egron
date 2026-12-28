@@ -115,9 +115,9 @@ enum MenuBarSpeedImage {
     }
 
     static func accessibilityText(received: Double, sent: Double, mode: OperatingMode?, status: FilterStatus, paused: Bool) -> String {
-        let parts = ["Egron", mode.map { NSLocalizedString($0.title, comment: "Operating mode") }, paused ? String(localized: "Protection paused") : status.localizedText,
+        let parts = ["Egron", mode?.localizedTitle, paused ? String(localized: "Protection paused") : status.localizedText,
                      String(localized: "upload \(Formatting.rate(sent))"), String(localized: "download \(Formatting.rate(received))")]
-        return parts.compactMap { $0 }.joined(separator: ", ")
+        return parts.compactMap { $0 }.commaJoined
     }
 
     private typealias GraphColors = (outgoing: NSColor, incoming: NSColor)

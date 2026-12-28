@@ -10,7 +10,7 @@ enum MapStyleChoice: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     var title: String {
-        switch self { case .outlines: "Outlines"; case .standard: "Map"; case .satellite: "Satellite" }
+        switch self { case .outlines: String(localized: "Outlines"); case .standard: String(localized: "Map", comment: "A map style: Apple’s standard map."); case .satellite: String(localized: "Satellite") }
     }
 
     var systemImage: String {
@@ -21,8 +21,8 @@ enum MapStyleChoice: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .outlines: "Drawn by Egron, works offline"
-        case .standard, .satellite: "Apple Maps, loads map imagery from Apple"
+        case .outlines: String(localized: "Drawn by Egron, works offline")
+        case .standard, .satellite: String(localized: "Apple Maps, loads map imagery from Apple")
         }
     }
 
@@ -91,7 +91,7 @@ struct AppleMapView: View {
                         }
                     }
                     if let home {
-                        Annotation("You", coordinate: home, anchor: .center) {
+                        Annotation(String(localized: "You", comment: "Marks this Mac on the map."), coordinate: home, anchor: .center) {
                             Circle().fill(.white).frame(width: 12, height: 12)
                                 .overlay(Circle().strokeBorder(.black.opacity(0.8), lineWidth: 2.5))
                                 .shadow(color: .black.opacity(0.3), radius: 2)
@@ -162,18 +162,15 @@ struct AppleMapView: View {
     }
 
     private func tooltip(for cluster: MapCluster) -> String {
-        var counts = String(localized: "\(Formatting.count(cluster.connections - cluster.denied)) allowed")
-        if cluster.denied > 0 { counts += String(localized: ", \(Formatting.count(cluster.denied)) denied") }
+        let counts = MapText.verdicts(connections: cluster.connections, denied: cluster.denied)
         if cluster.isGroup {
-            let names = cluster.members.prefix(3).compactMap { aggregate.pin(id: $0.id)?.placeName }
-            let more = cluster.members.count - names.count
-            let places = names.joined(separator: ", ") + (more > 0 ? String(localized: " and \(more) more") : "")
-            return String(localized: "\(cluster.members.count) places: \(places)\n\(counts)\nClick to zoom in")
+            return [String(localized: "\(cluster.members.count) places"), MapText.members(of: cluster, in: aggregate), counts, String(localized: "Click to zoom in")]
+                .joined(separator: "\n")
         }
         guard let pin = aggregate.pin(id: cluster.leader.id) else { return counts }
-        var lines = [pin.hasCity ? "\(pin.placeName), \(pin.country)" : pin.country, counts]
-        if let apps = aggregate.pinApps[pin.id] { lines.append(DisplayCount.applications(apps)) }
-        lines.append(String(localized: "Data \(Formatting.bytes(aggregate.pinBytes[pin.id] ?? 0))"))
+        var lines = [pin.hasCity ? "\(pin.placeName), \(pin.localizedCountry)" : pin.localizedCountry, counts]
+        if let apps = aggregate.pinApps[pin.id] { lines.append(String(localized: "\(apps) applications")) }
+        lines.append(MapText.data(aggregate.pinBytes[pin.id] ?? 0))
         return lines.joined(separator: "\n")
     }
 

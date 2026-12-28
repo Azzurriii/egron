@@ -358,7 +358,7 @@ private final class Counter: @unchecked Sendable {
         for d in RuleLifetime.presetDurations {
             draft.lifetime = .duration(d)
             #expect(built() == .until(now.addingTimeInterval(d)))
-            #expect(draft.lifetimePhrase == "for " + RuleLifetime.durationTitle(d).lowercased())
+            #expect(draft.lifetimePhrase == TimeText.durationPhrase(d))
         }
         draft.lifetime = .untilLogout
         #expect(built() == .untilLogout && draft.lifetimePhrase == nil)

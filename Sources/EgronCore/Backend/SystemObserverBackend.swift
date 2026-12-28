@@ -3,6 +3,9 @@ import Foundation
 /// Read-only view of network activity via `/usr/bin/nettop`, needing no special entitlements.
 /// It cannot block anything (status is always `.monitoringOnly`) and sees addresses rather than host names unless reverse DNS is enabled.
 public actor SystemObserverBackend: FilterBackend {
+    /// Why the status is unavailable while `nettop` starts again.
+    public static let restarting = "The system network monitor stopped; restarting"
+
     public nonisolated let id = "system-observer"
     public nonisolated let statusStream: AsyncStream<FilterStatus>
     public nonisolated let connectionEvents: AsyncStream<ConnectionEvent>
@@ -114,7 +117,7 @@ public actor SystemObserverBackend: FilterBackend {
     private func processEnded() {
         guard running else { return }
         process = nil
-        status.yield(.unavailable(reason: "The system network monitor stopped; restarting"))
+        status.yield(.unavailable(reason: Self.restarting))
         scheduleRestart()
     }
 
@@ -170,7 +173,7 @@ public actor SystemObserverBackend: FilterBackend {
                         app: app, endpoint: endpoint, direction: direction, interface: interfaces.interface(named: socket.interface),
                         state: socket.isTCP ? .established : .datagram, firstSeen: now, establishedAt: socket.isTCP ? now : nil,
                         isLive: true, pid: proc.pid,
-                        verdict: Verdict(action: .allow, source: .filterDisabled, reason: "Monitoring only: this connection was not filtered"))
+                        verdict: Verdict(action: .allow, source: .filterDisabled, reason: .monitoringOnly))
                     state.connectionID = connection.id
                     liveConnectionRefs[connection.id, default: 0] += 1
                     events.yield(.opened(connection))

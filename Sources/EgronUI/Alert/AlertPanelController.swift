@@ -85,7 +85,7 @@ public final class AlertPanelController {
         let p = AlertPanel(contentRect: NSRect(x: 0, y: 0, width: ConnectionAlertView.cardWidth, height: 400),
                            styleMask: [.titled, .closable, .miniaturizable, .nonactivatingPanel, .fullSizeContentView],
                            backing: .buffered, defer: true)
-        p.title = "Egron connection alert"
+        p.title = String(localized: "Egron connection alert")
         p.titleVisibility = .hidden
         p.titlebarAppearsTransparent = true
         let titlebar = AlertTitlebar(
@@ -106,7 +106,7 @@ public final class AlertPanelController {
         p.becomesKeyOnlyIfNeeded = false
         p.isMovableByWindowBackground = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        p.setAccessibilityLabel("Egron connection alert")
+        p.setAccessibilityLabel(String(localized: "Egron connection alert"))
         // Posted synchronously, so `isPlacing` tells the controller's own moves from the user's. The next alert opens where they left it.
         NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: p, queue: nil) { [weak p] _ in
             MainActor.assumeIsolated {

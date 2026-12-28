@@ -15,7 +15,6 @@ struct RuleEditorForm: View {
         _draft = State(initialValue: RuleDraft(rule: request.rule))
     }
 
-
     var body: some View {
         let now = Date()
         let built = draft.build(now: now)
@@ -101,7 +100,7 @@ struct RuleEditorForm: View {
                 } else {
                     Picker("Group", selection: $draft.appGroupID) {
                         if draft.appGroupID == nil { Text("Choose…").tag(UUID?.none) }
-                        ForEach(model.appGroups) { g in Text("\(g.name) (\(g.members.count))").tag(UUID?.some(g.id)) }
+                        ForEach(model.appGroups) { g in Text(verbatim: "\(g.name) (\(g.members.count))").tag(UUID?.some(g.id)) }
                     }
                     
                 }
@@ -126,7 +125,7 @@ struct RuleEditorForm: View {
 
     private var countryButtonLabel: some View {
         HStack(spacing: Theme.Spacing.xs) {
-            Text(draft.countries.isEmpty ? String(localized: "Choose…") : RuleText.countryNames(draft.countries).joined(separator: ", ")).lineLimit(2)
+            Text(draft.countries.isEmpty ? String(localized: "Choose…") : CountryNames.names(draft.countries).namesJoined).lineLimit(2)
             Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary)
         }
     }
@@ -145,7 +144,7 @@ struct RuleEditorForm: View {
                  : "For unsigned tools. Egron asks again if the file changes or moves.")
                 .font(.caption).foregroundStyle(.secondary)
         } else {
-            LabeledContent("Identify by", value: "Executable path")
+            LabeledContent("Identify by", value: IdentifyBy.path.localizedTitle)
             Text("This tool has no bundle identifier, so it is matched by its file path.").font(.caption).foregroundStyle(.secondary)
         }
         if let path = ref.path {
@@ -161,7 +160,7 @@ struct RuleEditorForm: View {
     private var connectionSection: some View {
         Section("Connection") {
             Picker("Direction", selection: $draft.direction) {
-                ForEach(DirectionMatcher.allCases, id: \.self) { Text(LocalizedStringKey($0.title)).tag($0) }
+                ForEach(DirectionMatcher.allCases, id: \.self) { Text($0.localizedTitle).tag($0) }
             }
             .pickerStyle(.segmented)
             
@@ -206,16 +205,16 @@ struct RuleEditorForm: View {
             case .any: EmptyView()
             case .single:
                 LabeledContent("Port number") {
-                    TextField("Port", text: $draft.portText, prompt: Text("443")).labelsHidden()
+                    TextField("Port", text: $draft.portText, prompt: Text(verbatim: "443")).labelsHidden()
                         .multilineTextAlignment(.trailing).frame(width: 90).tabularNumbers()
                 }
             case .range:
                 LabeledContent("Port range") {
                     HStack {
-                        TextField("From", text: $draft.portText, prompt: Text("8000")).labelsHidden()
+                        TextField("From", text: $draft.portText, prompt: Text(verbatim: "8000")).labelsHidden()
                             .multilineTextAlignment(.trailing).frame(width: 80).tabularNumbers()
                         Text("to").foregroundStyle(.secondary)
-                        TextField("To", text: $draft.portEndText, prompt: Text("8100")).labelsHidden()
+                        TextField("To", text: $draft.portEndText, prompt: Text(verbatim: "8100")).labelsHidden()
                             .multilineTextAlignment(.trailing).frame(width: 80).tabularNumbers()
                     }
                     
@@ -223,7 +222,7 @@ struct RuleEditorForm: View {
             }
 
             Picker("Protocol", selection: $draft.transport) {
-                ForEach(TransportMatcher.allCases, id: \.self) { Text(LocalizedStringKey($0.title)).tag($0) }
+                ForEach(TransportMatcher.allCases, id: \.self) { Text($0.localizedTitle).tag($0) }
             }
             .pickerStyle(.segmented)
             
@@ -239,11 +238,11 @@ struct RuleEditorForm: View {
             case .any: EmptyView()
             case .kind:
                 Picker("Interface type", selection: $draft.interfaceType) {
-                    ForEach(NetworkInterface.Kind.allKinds, id: \.self) { Text($0.displayTitle).tag($0) }
+                    ForEach(NetworkInterface.Kind.allKinds, id: \.self) { Text($0.localizedTitle).tag($0) }
                 }
                 
             case .named:
-                TextField("Interface name", text: $draft.interfaceName, prompt: Text("en0")).font(.egMono)
+                TextField("Interface name", text: $draft.interfaceName, prompt: Text(verbatim: "en0")).font(.egMono)
                     .autocorrectionDisabled()
             }
         }
@@ -310,10 +309,11 @@ struct RuleEditorForm: View {
         Section("Lifetime") {
             Picker("Keep", selection: $draft.lifetime) {
                 ForEach(RuleLifetime.presetDurations, id: \.self) { d in
-                    Text(LocalizedStringKey("For " + RuleLifetime.durationTitle(d))).tag(RuleDraft.LifetimeChoice.duration(d))
+                    Text(TimeText.durationTitle(d)).tag(RuleDraft.LifetimeChoice.duration(d))
                 }
                 Divider()
-                Text(String(localized: "Until \(draft.appRef.map(\.name) ?? String(localized: "the App")) Quits")).tag(RuleDraft.LifetimeChoice.untilQuit)
+                Text(draft.appRef.map { String(localized: "Until \($0.name) Quits", comment: "A choice in a menu: how long a rule lasts. The value is an application.") }
+                     ?? String(localized: "Until the App Quits")).tag(RuleDraft.LifetimeChoice.untilQuit)
                     .disabled(draft.appKind != .app)
                 Text("Until Logout").tag(RuleDraft.LifetimeChoice.untilLogout)
                 Text("Until Restart").tag(RuleDraft.LifetimeChoice.untilRestart)
@@ -354,7 +354,7 @@ struct RuleEditorForm: View {
 
     private var namePlaceholder: String {
         let generated = draft.generatedTitle(appGroups: model.appGroups)
-        return generated.isEmpty ? "Optional" : generated
+        return generated.isEmpty ? String(localized: "Optional") : generated
     }
 
     private func problemsSection(_ errors: [String]) -> some View {
@@ -369,7 +369,7 @@ struct RuleEditorForm: View {
     private func problems(_ built: Result<Rule, DraftErrors>) -> [String] {
         switch built {
         case .failure(let e): e.messages
-        case .success(let rule): model.validate(rule)
+        case .success(let rule): model.validate(rule).map(\.localizedText)
         }
     }
 
@@ -396,7 +396,7 @@ struct RuleEditorForm: View {
         HStack {
             Spacer()
             Button("Cancel", role: .cancel) { model.dismissRuleEditor() }.keyboardShortcut(.cancelAction)
-            Button(request.isNew ? String(localized: "Create Rule") : String(localized: "Save")) { save(built) }
+            Button(request.isNew ? "Create Rule" : "Save") { save(built) }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
                 .disabled(hasProblems)

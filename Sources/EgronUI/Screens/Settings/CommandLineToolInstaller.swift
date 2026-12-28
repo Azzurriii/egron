@@ -43,17 +43,17 @@ struct CommandLineToolInstaller: View {
         defer { showingResult = true }
         let bundle = Bundle.main.bundleURL
         guard Self.isBundled else {
-            message = "This build does not include the command line tool."
+            message = String(localized: "This build does not include the command line tool.")
             return
         }
         guard bundle.path == "/Applications/Egron.app" else {
-            message = "Move Egron to /Applications/Egron.app and open it there before installing the tool."
+            message = String(localized: "Move Egron to /Applications/Egron.app and open it there before installing the tool.")
             return
         }
         do {
             try Self.linkTool()
         } catch {
-            message = "Could not link /usr/local/bin/egron. " + error.localizedDescription
+            message = [String(localized: "Could not link /usr/local/bin/egron."), error.localizedText].sentenceJoined
             return
         }
 
@@ -64,15 +64,15 @@ struct CommandLineToolInstaller: View {
             switch agent.status {
             case .enabled:
                 didRegister()
-                message = "Installed /usr/local/bin/egron. Run egron --help in Terminal."
+                message = String(localized: "Installed /usr/local/bin/egron. Run egron --help in Terminal.")
             case .requiresApproval:
                 needsApproval = true
-                message = "Installed /usr/local/bin/egron. To make changes, allow Egron to run in the background in Login Items."
+                message = String(localized: "Installed /usr/local/bin/egron. To make changes, allow Egron to run in the background in Login Items.")
             default:
-                message = "Installed /usr/local/bin/egron for reading only. The background item is unavailable."
+                message = String(localized: "Installed /usr/local/bin/egron for reading only. The background item is unavailable.")
             }
         } catch {
-            message = "Installed /usr/local/bin/egron for reading only. Could not register the background item. " + error.localizedDescription
+            message = [String(localized: "Installed /usr/local/bin/egron for reading only. Could not register the background item."), error.localizedText].sentenceJoined
         }
     }
 
@@ -100,7 +100,7 @@ struct CommandLineToolInstaller: View {
         var details: NSDictionary?
         _ = script?.executeAndReturnError(&details)
         guard (try? manager.destinationOfSymbolicLink(atPath: link)) == source else {
-            let reason = details?["NSAppleScriptErrorMessage"] as? String ?? "Check the permissions for /usr/local/bin."
+            let reason = details?["NSAppleScriptErrorMessage"] as? String ?? String(localized: "Check the permissions for /usr/local/bin.")
             throw NSError(domain: NSCocoaErrorDomain, code: CocoaError.fileWriteNoPermission.rawValue,
                           userInfo: [NSLocalizedDescriptionKey: reason])
         }

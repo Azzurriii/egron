@@ -47,7 +47,7 @@ struct ProfileDetailView: View {
     private func identitySection(_ p: Profile) -> some View {
         let isActive = p.id == model.activeProfileID
         return Section {
-            CommittedTextField("Name", value: p.name, prompt: "Profile name",
+            CommittedTextField("Name", value: p.name, prompt: String(localized: "Profile name"),
                                requestFocus: Binding(get: { renameRequest == p.id }, set: { if !$0 { renameRequest = nil } })) { name in
                 edit { $0.name = name }
             }
@@ -59,7 +59,7 @@ struct ProfileDetailView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "Icon, \(ProfileAppearance.option(for: p.symbolName)?.title ?? p.symbolName)"))
+                .accessibilityLabel("Icon, \(ProfileAppearance.option(for: p.symbolName)?.title ?? p.symbolName)")
                 .popover(isPresented: $showsIconPicker, arrowEdge: .bottom) { iconPicker(p) }
             }
             LabeledContent("Status") {
@@ -106,18 +106,18 @@ struct ProfileDetailView: View {
                 get: { p.mode },
                 set: { newMode in edit { $0.mode = newMode } }
             )) {
-                ForEach(OperatingMode.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
+                ForEach(OperatingMode.allCases) { Text($0.localizedTitle).tag($0) }
             }
             .pickerStyle(.segmented)
 
             Picker("Incoming without a rule", selection: Binding(get: { p.incomingDefault }, set: { v in edit { $0.incomingDefault = v } })) {
-                ForEach(IncomingDefault.allCases, id: \.self) { Text(LocalizedStringKey($0.title)).tag($0) }
+                ForEach(IncomingDefault.allCases, id: \.self) { Text($0.localizedTitle).tag($0) }
             }
             .pickerStyle(.segmented)
         } header: {
             Text("Behaviour")
         } footer: {
-            Text(LocalizedStringKey(p.mode.summary))
+            Text(p.mode.localizedSummary)
         }
     }
 
@@ -125,7 +125,7 @@ struct ProfileDetailView: View {
 
     private var currentNetworkText: String {
         if let ssid = model.network.ssid { return model.network.isEthernet ? String(localized: "Ethernet and Wi-Fi “\(ssid)”") : String(localized: "Wi-Fi “\(ssid)”") }
-        return model.network.isEthernet ? "Ethernet" : "No network detected"
+        return model.network.isEthernet ? NetworkInterface.Kind.ethernet.localizedTitle : String(localized: "No network detected")
     }
 
     private func automaticSection(_ p: Profile) -> some View {
@@ -148,8 +148,8 @@ struct ProfileDetailView: View {
                             Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(String(localized: "Remove network \(name)"))
-                        .help(String(localized: "Remove “\(name)”"))
+                        .accessibilityLabel("Remove network \(name)")
+                        .help("Remove “\(name)”")
                     }
                 }
                 Toggle(isOn: Binding(get: { p.activatesOnEthernet }, set: { v in edit { $0.activatesOnEthernet = v } })) {
@@ -175,7 +175,7 @@ struct ProfileDetailView: View {
                     }
                 }
                 .disabled(ssid == nil || (ssid.map { p.wifiNetworks.contains($0) } ?? false))
-                .help(ssid.map { String(localized: "Add “\($0)” to this profile") } ?? "Not connected to a Wi-Fi network")
+                .help(ssid.map { String(localized: "Add “\($0)” to this profile") } ?? String(localized: "Not connected to a Wi-Fi network"))
             }
             .disabled(!isOn)
         } header: {
@@ -224,8 +224,8 @@ struct ProfileDetailView: View {
                         Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(String(localized: "Remove exception \(domain)"))
-                    .help(String(localized: "Remove “\(domain)”"))
+                    .accessibilityLabel("Remove exception \(domain)")
+                    .help("Remove “\(domain)”")
                 }
             }
             HStack {
@@ -262,7 +262,7 @@ struct ProfileDetailView: View {
             if p.isFallback {
                 Text("Egron uses this profile on networks that no profile lists. There is always exactly one fallback: turn this on for another profile to move it.")
             } else if let other = model.profiles.first(where: \.isFallback) {
-                Text(String(localized: "Egron currently uses “\(other.name)” on unknown networks. Turning this on makes this profile the fallback instead."))
+                Text("Egron currently uses “\(other.name)” on unknown networks. Turning this on makes this profile the fallback instead.")
             }
         }
     }
@@ -271,9 +271,9 @@ struct ProfileDetailView: View {
 
     private func groupDetail(_ g: RuleGroup) -> String {
         let n = model.rules(in: g).count
-        var parts = [n == 1 ? String(localized: "1 rule") : String(localized: "\(Formatting.count(n)) rules")]
-        if !g.isEnabled { parts.append("turned off in Rules") }
-        return parts.joined(separator: ", ")
+        var parts = [String(localized: "\(n) rules")]
+        if !g.isEnabled { parts.append(String(localized: "turned off in Rules")) }
+        return parts.commaJoined
     }
 
     private func groupsSection(_ p: Profile) -> some View {
@@ -302,9 +302,9 @@ struct ProfileDetailView: View {
     // MARK: - Blocklists
 
     private func listDetail(_ l: Blocklist) -> String {
-        var parts = [String(localized: "\(Formatting.count(l.entryCount)) entries"), l.sourceDescription]
-        if !l.isEnabled { parts.append("turned off in Blocklists") }
-        return parts.joined(separator: ", ")
+        var parts = [String(localized: "\(l.entryCount) entries"), l.localizedSource]
+        if !l.isEnabled { parts.append(String(localized: "turned off in Blocklists")) }
+        return parts.commaJoined
     }
 
     private func blocklistsSection(_ p: Profile) -> some View {
@@ -343,7 +343,7 @@ struct ProfileDetailView: View {
         switch result {
         case .failure(let error):
             if (error as? CocoaError)?.code == .userCancelled { return }
-            model.lastError = ModelError(title: "Couldn’t Open the File", message: error.localizedDescription)
+            model.lastError = ModelError(title: String(localized: "Couldn’t open the file"), message: error.localizedText)
         case .success(let url):
             let scoped = url.startAccessingSecurityScopedResource()
             Task {
@@ -352,7 +352,7 @@ struct ProfileDetailView: View {
                     let list = try await model.importBlocklist(url: url)
                     model.setBlocklist(list.id, enabled: true, in: profileID)
                 } catch {
-                    model.lastError = ModelError(title: String(localized: "Couldn’t Import “\(url.lastPathComponent)”"), message: error.localizedDescription)
+                    model.lastError = ModelError(title: String(localized: "Couldn’t import “\(url.lastPathComponent)”"), message: error.localizedText)
                 }
             }
         }

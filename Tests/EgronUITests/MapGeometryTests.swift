@@ -306,7 +306,7 @@ import EgronCore
         let mixed = france + [Self.flow(Self.app, host: "c", geo: Self.germany)]
         #expect(GroupLocation.text(for: mixed, groupedByCountry: false) == "2 countries")
         #expect(GroupLocation.text(for: [Self.flow(Self.app, host: "d", geo: nil)], groupedByCountry: false) == "Unknown")
-        #expect(Self.springfieldIL.placeName == "Springfield, Illinois, United States")
+        #expect(Self.springfieldIL.localizedPlaceName == "Springfield, Illinois, United States")
     }
 
     @Test func newDatabaseMovesHistoryToCities() {

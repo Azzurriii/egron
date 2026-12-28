@@ -156,16 +156,16 @@ public struct RuleEngine: Sendable {
     public func evaluate(_ request: ConnectionRequest, now: Date = Date()) -> Verdict {
         let cfg = configuration
         guard cfg.filterEnabled || cfg.lockdown else {
-            return Verdict(action: .allow, source: .filterDisabled, reason: "Filter is off, connection not evaluated")
+            return Verdict(action: .allow, source: .filterDisabled, reason: .filterOff)
         }
         if Self.isSystemDHCP(request) {
-            return Verdict(action: .allow, source: .systemEssential, reason: "Network address setup by macOS, always allowed")
+            return Verdict(action: .allow, source: .systemEssential, reason: .systemDHCP)
         }
         if cfg.lockdown {
             if request.ip.flatMap(IPAddress.init)?.isLoopback == true {
-                return Verdict(action: .allow, source: .systemEssential, reason: "Lockdown allows loopback connections")
+                return Verdict(action: .allow, source: .systemEssential, reason: .lockdownLoopback)
             }
-            return Verdict(action: .deny, source: .lockdown, reason: "Blocked by Lockdown")
+            return Verdict(action: .deny, source: .lockdown, reason: .lockdown)
         }
         if let pause = cfg.pause, pause.isActive(at: now) {
             let until = pause.until.map { "until " + $0.formatted(date: .omitted, time: .shortened) } ?? "until the Mac restarts"
@@ -202,24 +202,16 @@ public struct RuleEngine: Sendable {
                                reason: "Blocked by blocklist “\(name)” (matches \(hit.entry))")
             }
         }
-        // A pinned path rule that would have matched the earlier build: say so, the program at that path changed.
-        let changed = programChanged ? "The program changed since its rule was made. " : ""
         if request.direction == .incoming {
             if cfg.allowIncomingFromLocalNetwork && request.isFromLocalNetwork {
-                return Verdict(action: .allow, source: .localNetworkIncoming,
-                               reason: "No rule matched: incoming connections from the local network are allowed")
+                return Verdict(action: .allow, source: .localNetworkIncoming, reason: .localNetworkAllowed)
             }
             let a = cfg.profile?.incomingDefault.action ?? .allow
-            return Verdict(action: a, source: .incomingDefault,
-                           reason: changed + "No rule matched: incoming connections are \(a == .allow ? "allowed" : "denied") by default")
+            return Verdict(action: a, source: .incomingDefault, reason: a == .allow ? .incomingAllowed : .incomingDenied,
+                           programChanged: programChanged)
         }
-        let reason: String
-        switch cfg.mode {
-        case .alert: reason = "No rule matched: Alert Mode asks you"
-        case .silentAllow: reason = "No rule matched: Silent Allow lets it through"
-        case .silentDeny: reason = "No rule matched: Silent Deny blocks it"
-        }
-        return Verdict(action: cfg.mode.defaultAction, source: .modeDefault(cfg.mode), reason: changed + reason)
+        let reason: VerdictReason = switch cfg.mode { case .alert: .alertMode; case .silentAllow: .silentAllow; case .silentDeny: .silentDeny }
+        return Verdict(action: cfg.mode.defaultAction, source: .modeDefault(cfg.mode), reason: reason, programChanged: programChanged)
     }
 
     static let systemDHCPClientPath = "/usr/libexec/configd"

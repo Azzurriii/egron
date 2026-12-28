@@ -10,8 +10,6 @@ public enum TransportProtocol: String, Sendable, Codable, CaseIterable, Hashable
 
 public enum TrafficDirection: String, Sendable, Codable, CaseIterable, Hashable {
     case outgoing, incoming
-
-    public var title: String { self == .outgoing ? "Outgoing" : "Incoming" }
 }
 
 public struct NetworkInterface: Sendable, Codable, Hashable {
@@ -53,15 +51,6 @@ public struct GeoLocation: Sendable, Codable, Hashable, Identifiable {
         self.init(city: "", country: country, countryCode: countryCode, latitude: latitude, longitude: longitude)
     }
     public var isLocal: Bool { countryCode == "LAN" }
-    public var shortName: String { isLocal ? "Local network" : (city.isEmpty ? country : "\(city), \(countryCode)") }
-    /// "Springfield, Illinois, United States": the most precise name, for detail views.
-    public var placeName: String {
-        guard !isLocal else { return "Local network" }
-        return [city, region ?? "", country].filter { !$0.isEmpty }.reduce(into: [String]()) { out, part in
-            if out.last != part { out.append(part) }
-        }.joined(separator: ", ")
-    }
-    public var longName: String { isLocal ? "Local network" : (city.isEmpty ? country : "\(city), \(country)") }
     /// False when the position is unknown (local addresses, or a country missing from the offline outline data). Such locations are stored as 0°, 0°, which no real lookup returns; never draw them on the map.
     public var hasCoordinates: Bool { !isLocal && latitude.isFinite && longitude.isFinite && !(latitude == 0 && longitude == 0) }
     public var hasCity: Bool { !city.isEmpty && !isLocal }
@@ -104,6 +93,6 @@ public struct Endpoint: Sendable, Codable, Hashable {
     }
 
     public var displayHost: String { host ?? ip }
-    public var networkLabel: String { network?.label ?? (geo?.isLocal == true ? "Local network" : "Unknown") }
+
     public var portAndProtocol: String { "\(port) \(transport.title)" }
 }

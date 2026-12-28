@@ -30,7 +30,7 @@ extension AppModel {
 
     public var geoDatabaseDescription: String? {
         guard let db = geoDatabase else { return nil }
-        return "\(db.databaseType), \(db.buildDate.formatted(.dateTime.month(.wide).year()))"
+        return [db.databaseType, db.buildDate.formatted(.dateTime.month(.wide).year())].commaJoined
     }
 
     /// True while the database in use only knows countries, so the map cannot place cities.
@@ -61,7 +61,7 @@ extension AppModel {
             databaseSwapped(try library.removeDownloaded())
             UserDefaults.standard.removeObject(forKey: Self.installedCityMonthKey)
         } catch {
-            fail("Couldn’t remove the city database", error.localizedDescription)
+            fail(String(localized: "Couldn’t remove the city database"), error.localizedText)
         }
     }
 
@@ -106,7 +106,7 @@ extension AppModel {
                 // Tried again the next day.
             } catch {
                 self?.log.error("Network database download failed: \(error.localizedDescription, privacy: .public)")
-                self?.networkDatabaseUpdateError = error.localizedDescription
+                self?.networkDatabaseUpdateError = error.localizedText
             }
             self?.networkDownload = nil
         }
@@ -140,8 +140,8 @@ extension AppModel {
             } catch {
                 guard let self else { return }
                 self.log.error("City database download failed: \(error.localizedDescription, privacy: .public)")
-                if quiet { self.cityDatabaseUpdateError = error.localizedDescription }
-                self.cityDatabaseActivity = quiet ? .idle : .failed(error.localizedDescription)
+                if quiet { self.cityDatabaseUpdateError = error.localizedText }
+                self.cityDatabaseActivity = quiet ? .idle : .failed(error.localizedText)
             }
             self?.cityDownload = nil
         }

@@ -10,7 +10,7 @@ struct LocationsSettings: View {
                 Toggle("Show approximate locations", isOn: model.setting(\.showLocations))
                 LabeledContent {
                     Picker("Your location on the map", selection: model.setting(\.homeLocationSource)) {
-                        ForEach(HomeLocationSource.allCases, id: \.self) { Text(LocalizedStringKey($0.title)).tag($0) }
+                        ForEach(HomeLocationSource.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .labelsHidden()
                     .fixedSize()
@@ -37,12 +37,12 @@ struct LocationsSettings: View {
                     Text(model.geoDatabaseDescription ?? String(localized: "None loaded")).foregroundStyle(.secondary)
                 }
                 LabeledContent {
-                    Text(model.networkDatabaseDate.map { String(localized: "\($0.formatted(.dateTime.month(.wide).year())) release") } ?? String(localized: "None loaded"))
+                    Text(model.networkDatabaseDate.map { String(localized: "\($0.formatted(.dateTime.month(.wide).year())) release", comment: "The edition of a database. The value is a month and year.") } ?? String(localized: "None loaded"))
                         .foregroundStyle(.secondary)
                 } label: {
                     Text("Network database")
                     if let reason = model.networkDatabaseUpdateError, model.settings.updateCityDatabaseMonthly {
-                        Text(String(localized: "Monthly update failed: \(reason)"))
+                        Text("Monthly update failed: \(reason)")
                     }
                 }
                 if model.canDownloadCityDatabase {
@@ -94,9 +94,12 @@ struct LocationsSettings: View {
 
     /// Always with a decimal point: a decimal comma would blur into the comma between latitude and longitude.
     private static func coordinates(_ p: GeoPoint) -> String {
-        let lat = String(format: "%.2f° %@", abs(p.latitude), p.latitude >= 0 ? "N" : "S")
-        let lon = String(format: "%.2f° %@", abs(p.longitude), p.longitude >= 0 ? "E" : "W")
-        return "\(lat), \(lon)"
+        func degrees(_ value: Double) -> String { abs(value).formatted(.number.precision(.fractionLength(2))) }
+        let latitude = p.latitude >= 0 ? String(localized: "\(degrees(p.latitude))° N", comment: "A latitude north of the equator.")
+            : String(localized: "\(degrees(p.latitude))° S", comment: "A latitude south of the equator.")
+        let longitude = p.longitude >= 0 ? String(localized: "\(degrees(p.longitude))° E", comment: "A longitude east of Greenwich.")
+            : String(localized: "\(degrees(p.longitude))° W", comment: "A longitude west of Greenwich.")
+        return [latitude, longitude].commaJoined
     }
 
     private var cityDatabaseStatus: String {
@@ -105,6 +108,6 @@ struct LocationsSettings: View {
         guard let db = model.geoDatabase, db.isDownloaded else {
             return model.geoDatabase?.isCityLevel == true ? String(localized: "Using your own city database") : String(localized: "Not downloaded, locations are by country")
         }
-        return String(localized: "Downloaded, \(db.buildDate.formatted(.dateTime.month(.wide).year())) release")
+        return [String(localized: "Database.Downloaded", defaultValue: "Downloaded", comment: "The state of the city database."), String(localized: "\(db.buildDate.formatted(.dateTime.month(.wide).year())) release", comment: "The edition of a database. The value is a month and year.")].commaJoined
     }
 }

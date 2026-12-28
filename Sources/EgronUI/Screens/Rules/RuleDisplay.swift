@@ -1,7 +1,6 @@
 import SwiftUI
 import EgronCore
 
-
 extension RuleAction {
     var symbolName: String {
         switch self {
@@ -26,32 +25,13 @@ struct RuleActionIcon: View {
         Image(systemName: action.symbolName)
             .font(.system(size: size))
             .foregroundStyle(action.tint)
-            .accessibilityLabel(LocalizedStringKey(action.title))
-            .help(LocalizedStringKey(action.title))
+            .accessibilityLabel(action.localizedTitle)
+            .help(action.localizedTitle)
     }
 }
 
 extension NetworkInterface.Kind {
     static let allKinds: [NetworkInterface.Kind] = [.wifi, .ethernet, .vpn, .loopback, .other]
-    var displayTitle: String {
-        switch self {
-        case .wifi: "Wi-Fi"
-        case .ethernet: String(localized: "Ethernet")
-        case .vpn: "VPN"
-        case .loopback: String(localized: "Loopback")
-        case .other: String(localized: "Other")
-        }
-    }
-}
-
-extension InterfaceMatcher {
-    var displayTitle: String {
-        switch self {
-        case .any: String(localized: "Any interface")
-        case .kind(let k): k.displayTitle
-        case .named(let n): n
-        }
-    }
 }
 
 extension DirectionMatcher {
@@ -62,66 +42,16 @@ extension DirectionMatcher {
         case .both: "arrow.up.arrow.down"
         }
     }
-    var accessibilityTitle: String {
-        switch self {
-        case .outgoing: String(localized: "Outgoing")
-        case .incoming: String(localized: "Incoming")
-        case .both: String(localized: "Both directions")
-        }
-    }
+    var accessibilityTitle: String { self == .both ? String(localized: "Both directions") : localizedTitle }
 }
 
 extension RuleSuggestionKind {
     var tone: TagLabel.Tone {
         switch self { case .redundant: .neutral; case .appMissing: .danger; case .unused: .warning; case .programChanged: .warning }
     }
-    var pluralSummary: String {
-        switch self {
-        case .redundant: String(localized: "redundant"); case .appMissing: String(localized: "for an app that is no longer installed"); case .unused: String(localized: "unused for 90 days")
-        case .programChanged: String(localized: "for a program that changed since the rule was made")
-        }
-    }
 }
 
 enum RuleText {
-    static func server(_ matcher: ServerMatcher) -> String {
-        switch matcher {
-        case .any: String(localized: "any server")
-        case .domain(let domain): String(localized: "any server in \(domain)")
-        case .appleDomains: String(localized: "Apple domains")
-        case .country(let codes):
-            codes.count > 3
-                ? String(localized: "any server in \(codes.count) countries")
-                : String(localized: "any server in \(countryNames(codes).formatted(.list(type: .or).locale(displayLocale)))")
-        case .host, .cidr: matcher.phrase
-        }
-    }
-
-    static func countryNames(_ codes: Set<String>) -> [String] {
-        codes.map { displayLocale.localizedString(forRegionCode: $0) ?? CountryCode.name($0) }.sorted()
-    }
-
-    static func title(_ rule: Rule, appGroups: [AppGroup]) -> String {
-        let who: String
-        switch rule.condition.app {
-        case .any: who = String(localized: "all")
-        case .app(let ref): who = ref.name
-        case .group(let id):
-            let name = appGroups.first { $0.id == id }?.name ?? String(localized: "app group")
-            who = String(localized: "\(name) (group)")
-        case .appleServices: who = NSLocalizedString(AppleServices.title, comment: "Rule subject")
-        }
-        let action = NSLocalizedString(rule.action.title, comment: "Rule action")
-        return "\(action) \(who) → \(server(rule.condition.server))"
-    }
-
-    static func lifetimeTitle(_ lifetime: RuleLifetime) -> String {
-        if case .until(let date) = lifetime {
-            return String(localized: "Until \(date.formatted(date: .abbreviated, time: .shortened))")
-        }
-        return NSLocalizedString(lifetime.title, comment: "Rule lifetime")
-    }
-
     /// "1 hr, 5 min left" until `end`, rounded up to the minute.
     static func timeLeft(until end: Date, now: Date) -> String {
         let seconds = end.timeIntervalSince(now)
@@ -129,38 +59,40 @@ enum RuleText {
         let minutes = (seconds / 60).rounded(.up)
         let text = Duration.seconds(minutes * 60).formatted(.units(allowed: [.weeks, .days, .hours, .minutes], width: .abbreviated,
                                                                       maximumUnitCount: 2))
-        return String(localized: "\(text) left")
+        return String(localized: "\(text) left", comment: "Time left before a rule expires: “1 hr, 5 min left”.")
     }
 
     static func appName(_ matcher: AppMatcher, appGroups: [AppGroup]) -> String {
         switch matcher {
         case .any: String(localized: "Any app")
         case .app(let ref): ref.name
-        case .group(let id): (appGroups.first { $0.id == id }?.name).map { String(localized: "\($0) (group)") } ?? String(localized: "Missing app group")
+        case .group(let id): (appGroups.first { $0.id == id }?.name).map(AppGroup.localizedMention) ?? String(localized: "Missing app group")
         case .appleServices: String(localized: "Apple Services")
         }
     }
 
     /// "Weekdays, 9:00 to 17:00", "Sat, Sun, 22:00 to 6:00 the next day", "Every day, all day".
     static func schedule(_ s: RuleSchedule, calendar: Calendar = .current) -> String {
-        days(s.weekdays, calendar: calendar) + ", " + hours(s, calendar: calendar)
+        [days(s.weekdays, calendar: calendar), hours(s, calendar: calendar)].commaJoined
     }
 
     static func days(_ weekdays: Set<Int>, calendar: Calendar = .current) -> String {
         switch weekdays {
-        case Set(RuleSchedule.weekdayNumbers): return String(localized: "Every day")
-        case RuleSchedule.workdays: return String(localized: "Weekdays")
-        case RuleSchedule.weekend: return String(localized: "Weekends")
-        default:
-            return orderedWeekdays(calendar: calendar).filter(weekdays.contains)
-                .map { calendar.shortWeekdaySymbols[$0 - 1] }.joined(separator: ", ")
+        case Set(RuleSchedule.weekdayNumbers): String(localized: "Every day")
+        case RuleSchedule.workdays: String(localized: "Weekdays")
+        case RuleSchedule.weekend: String(localized: "Weekends")
+        default: dayNames(weekdays, calendar: calendar)
         }
     }
 
+    static func dayNames(_ weekdays: Set<Int>, calendar: Calendar = .current) -> String {
+        orderedWeekdays(calendar: calendar).filter(weekdays.contains).map { calendar.shortWeekdaySymbols[$0 - 1] }.namesJoined
+    }
+
     static func hours(_ s: RuleSchedule, calendar: Calendar = .current) -> String {
-        if s.start == s.end { return s.start == 0 ? String(localized: "all day") : String(localized: "24 hours from \(time(s.start, calendar: calendar))") }
-        let range = String(localized: "\(time(s.start, calendar: calendar)) to \(time(s.end, calendar: calendar))")
-        return s.end < s.start ? String(localized: "\(range) the next day") : range
+        let start = time(s.start, calendar: calendar), end = time(s.end, calendar: calendar)
+        if s.start == s.end { return s.start == 0 ? String(localized: "all day") : String(localized: "24 hours from \(start)") }
+        return s.end < s.start ? String(localized: "\(start) to \(end) the next day") : TimeSelection.span(start, end)
     }
 
     static func time(_ minutes: Int, calendar: Calendar = .current) -> String {
@@ -173,8 +105,7 @@ enum RuleText {
     }
 
     static func port(_ c: RuleCondition) -> String {
-        if c.port == .any { return c.transport == .any ? String(localized: "Any") : String(localized: "Any \(c.transport.title)") }
-        return c.transport == .any ? c.port.title : "\(c.port.title) \(c.transport.title)"
+        c.transport == .any ? c.port.localizedTitle : "\(c.port.localizedTitle) \(c.transport.title)"
     }
 
     static func identity(_ matcher: AppMatcher, appGroups: [AppGroup]) -> String {
@@ -182,7 +113,7 @@ enum RuleText {
         case .any: return String(localized: "Applies to every application")
         case .group(let id):
             guard let g = appGroups.first(where: { $0.id == id }) else { return String(localized: "The application group no longer exists") }
-            return g.members.count == 1 ? String(localized: "1 app in this group") : String(localized: "\(g.members.count) apps in this group")
+            return String(localized: "\(g.members.count) apps in this group")
         case .appleServices:
             return String(localized: "Background services that are part of macOS, verified by Apple’s code signature. Apps you open, web content and command line tools are not included.")
         case .app(let ref):
@@ -195,80 +126,88 @@ enum RuleText {
 }
 
 /// The plain-language sentence for a rule: "Allow Slack to connect to any server in slack.com on port 443 (TCP), from now on."
+///
+/// Each part is a phrase that takes the sentence so far, so every language can put it where it belongs.
 enum RuleSentence {
     static func make(_ rule: Rule, appGroups: [AppGroup], lifetimePhrase: String? = nil) -> String {
         let c = rule.condition
+        var appName: String?
         let subject: String
         switch c.app {
-        case .any: subject = String(localized: "any app")
-        case .app(let ref): subject = ref.name
+        case .any: subject = String(localized: "any app", comment: "The subject of a rule’s sentence: “Allow any app to connect to apple.com.”")
+        case .app(let ref): subject = ref.name; appName = ref.name
         case .group(let id):
-            subject = appGroups.first { $0.id == id }.map { String(localized: "apps in the “\($0.name)” group") }
-                ?? String(localized: "an app group that no longer exists")
-        case .appleServices: subject = String(localized: "macOS background services")
+            subject = (appGroups.first { $0.id == id }?.name).map { String(localized: "apps in the “\($0)” group", comment: "The subject of a rule’s sentence.") }
+                ?? String(localized: "an app group that no longer exists", comment: "The subject of a rule’s sentence.")
+        case .appleServices: subject = String(localized: "macOS background services", comment: "The subject of a rule’s sentence.")
         }
-        let verb: String
-        switch c.direction {
-        case .outgoing: verb = String(localized: "to connect to")
-        case .incoming: verb = String(localized: "to accept connections from")
-        case .both: verb = String(localized: "to exchange connections with")
+        let server: String = switch c.server {
+        case .any, .host, .domain, .country, .appleDomains: c.server.localizedPhrase
+        case .cidr(let r): r.isSingleAddress ? r.description : String(localized: "any address in \(r.description)", comment: "The server in a rule’s sentence. The value is an address range such as 10.0.0.0/8.")
         }
-        let server: String
-        if case .cidr(let range) = c.server, !range.isSingleAddress {
-            server = String(localized: "any address in \(range.description)")
-        } else {
-            server = RuleText.server(c.server)
-        }
-        var s: String
-        switch rule.action {
-        case .allow: s = String(localized: "Allow \(subject) \(verb) \(server)")
-        case .deny: s = String(localized: "Deny \(subject) \(verb) \(server)")
-        case .ask: s = String(localized: "Ask me when \(subject) wants \(verb) \(server)")
-        }
+        var s = main(rule.action, c.direction, subject, server)
         switch (c.port, c.transport) {
         case (.any, .any): break
-        case (.any, let t): s = String(localized: "\(s) over \(t.title)")
-        case (.single(let p), .any): s = String(localized: "\(s) on port \(String(p))")
-        case (.single(let p), let t): s = String(localized: "\(s) on port \(String(p)) (\(t.title))")
-        case (.range(let a, let b), .any): s = String(localized: "\(s) on ports \(String(a)) to \(String(b))")
-        case (.range(let a, let b), let t): s = String(localized: "\(s) on ports \(String(a)) to \(String(b)) (\(t.title))")
+        case (.any, let t): s = String(localized: "\(s) over \(t.title)", comment: "A rule’s sentence so far, then a protocol: “Allow Safari to connect to any server over UDP”.")
+        case (.single(let p), .any): s = String(localized: "\(s) on port \(String(p))", comment: "A rule’s sentence so far, then a port.")
+        case (.single(let p), let t): s = String(localized: "\(s) on port \(String(p)) (\(t.title))", comment: "A rule’s sentence so far, then a port and a protocol.")
+        case (.range(let a, let b), .any): s = String(localized: "\(s) on ports \(String(a)) to \(String(b))", comment: "A rule’s sentence so far, then a range of ports.")
+        case (.range(let a, let b), let t):
+            s = String(localized: "\(s) on ports \(String(a)) to \(String(b)) (\(t.title))", comment: "A rule’s sentence so far, then a range of ports and a protocol.")
         }
-        if c.interface != .any { s = String(localized: "\(s) via \(c.interface.displayTitle)") }
-        if let schedule = rule.schedule { s = String(localized: "Rule.Schedule", defaultValue: "\(s) \(phrase(schedule))") }
-        let end = lifetimePhrase ?? lifetime(rule.lifetime, app: c.app)
-        return String(localized: "\(s), \(end).")
+        if c.interface != .any {
+            s = String(localized: "\(s) via \(c.interface.localizedTitle)", comment: "A rule’s sentence so far, then a network interface: “Allow Safari to connect to any server via Wi-Fi”.")
+        }
+        if let schedule = rule.schedule {
+            s = String(localized: "RuleSentence.Schedule", defaultValue: "\(s) \(phrase(schedule))", comment: "A rule’s sentence so far, then when it applies: “Allow Safari to connect to any server on weekdays from 9:00 to 17:00”.")
+        }
+        let end = lifetimePhrase ?? lifetime(rule.lifetime, appName: appName)
+        return String(localized: "RuleSentence.Lifetime", defaultValue: "\(s), \(end).", comment: "A rule’s whole sentence, then how long the rule lasts: “Allow Safari to connect to any server, from now on.”")
+    }
+
+    private static func main(_ action: RuleAction, _ direction: DirectionMatcher, _ app: String, _ server: String) -> String {
+        switch (action, direction) {
+        case (.allow, .outgoing): String(localized: "Allow \(app) to connect to \(server)", comment: "A rule’s sentence: application, then server.")
+        case (.allow, .incoming): String(localized: "Allow \(app) to accept connections from \(server)", comment: "A rule’s sentence: application, then server.")
+        case (.allow, .both): String(localized: "Allow \(app) to exchange connections with \(server)", comment: "A rule’s sentence, for both directions: application, then server.")
+        case (.deny, .outgoing): String(localized: "Deny \(app) to connect to \(server)", comment: "A rule’s sentence: application, then server.")
+        case (.deny, .incoming): String(localized: "Deny \(app) to accept connections from \(server)", comment: "A rule’s sentence: application, then server.")
+        case (.deny, .both): String(localized: "Deny \(app) to exchange connections with \(server)", comment: "A rule’s sentence, for both directions: application, then server.")
+        case (.ask, .outgoing): String(localized: "Ask me when \(app) wants to connect to \(server)", comment: "A rule’s sentence: application, then server.")
+        case (.ask, .incoming): String(localized: "Ask me when \(app) wants to accept connections from \(server)", comment: "A rule’s sentence: application, then server.")
+        case (.ask, .both): String(localized: "Ask me when \(app) wants to exchange connections with \(server)", comment: "A rule’s sentence, for both directions: application, then server.")
+        }
     }
 
     /// "on weekdays from 9:00 to 17:00", "every day all day".
     static func phrase(_ s: RuleSchedule) -> String {
-        let days: String
-        switch s.weekdays {
-        case Set(RuleSchedule.weekdayNumbers): days = String(localized: "every day")
-        case RuleSchedule.workdays: days = String(localized: "on weekdays")
-        case RuleSchedule.weekend: days = String(localized: "on weekends")
-        default: days = String(localized: "on \(RuleText.days(s.weekdays))")
+        let days: String = switch s.weekdays {
+        case Set(RuleSchedule.weekdayNumbers): String(localized: "every day", comment: "Inside a rule’s sentence, before the hours.")
+        case RuleSchedule.workdays: String(localized: "on weekdays", comment: "Inside a rule’s sentence, before the hours.")
+        case RuleSchedule.weekend: String(localized: "on weekends", comment: "Inside a rule’s sentence, before the hours.")
+        default: String(localized: "RuleSentence.OnDays", defaultValue: "on \(RuleText.dayNames(s.weekdays))", comment: "Inside a rule’s sentence, before the hours. The value is short day names: “Mon, Tue”.")
         }
+        let start = RuleText.time(s.start), end = RuleText.time(s.end)
         let hours: String
         if s.start == s.end {
-            hours = s.start == 0 ? String(localized: "all day") : String(localized: "for 24 hours from \(RuleText.time(s.start))")
+            hours = s.start == 0 ? String(localized: "all day") : String(localized: "for 24 hours from \(start)", comment: "Inside a rule’s sentence. The value is a time.")
+        } else if s.end < s.start {
+            hours = String(localized: "from \(start) to \(end) the next day", comment: "Inside a rule’s sentence. The values are times.")
         } else {
-            let start = RuleText.time(s.start), end = RuleText.time(s.end)
-            hours = s.end < s.start
-                ? String(localized: "from \(start) to \(end) the next day")
-                : String(localized: "from \(start) to \(end)")
+            hours = String(localized: "from \(start) to \(end)", comment: "Inside a rule’s sentence. The values are times.")
         }
-        return days + " " + hours
+        return String(localized: "RuleSentence.DaysAndHours", defaultValue: "\(days) \(hours)", comment: "Days, then hours, inside a rule’s sentence: “on weekdays from 9:00 to 17:00”.")
     }
 
-    static func lifetime(_ l: RuleLifetime, app: AppMatcher) -> String {
-        switch l {
-        case .forever: return String(localized: "from now on")
+    nonisolated static func lifetime(_ lifetime: RuleLifetime, appName: String? = nil) -> String {
+        switch lifetime {
+        case .forever: String(localized: "from now on", comment: "Ends a rule’s sentence.")
         case .untilQuit:
-            if case .app(let ref) = app { return String(localized: "until \(ref.name) quits") }
-            return String(localized: "until the app quits")
-        case .untilLogout: return String(localized: "until you log out")
-        case .untilRestart: return String(localized: "until the next restart")
-        case .until(let d): return String(localized: "until \(d.formatted(date: .abbreviated, time: .shortened))")
+            appName.map { String(localized: "until \($0) quits", comment: "Ends a rule’s sentence. The value is an application.") }
+                ?? String(localized: "until the app quits", comment: "Ends a rule’s sentence.")
+        case .untilLogout: String(localized: "until you log out", comment: "Ends a rule’s sentence.")
+        case .untilRestart: String(localized: "until the next restart", comment: "Ends a rule’s sentence.")
+        case .until(let d): String(localized: "until \(d.formatted(date: .abbreviated, time: .shortened))", comment: "Ends a rule’s sentence. The value is a date and time.")
         }
     }
 }
@@ -301,9 +240,9 @@ struct LifetimeText: View {
             TimelineView(.everyMinute) { context in
                 Text(RuleText.timeLeft(until: end, now: context.date))
             }
-            .help(RuleText.lifetimeTitle(lifetime))
+            .help(lifetime.localizedTitle)
         } else {
-            Text(RuleText.lifetimeTitle(lifetime))
+            Text(lifetime.localizedTitle)
         }
     }
 }

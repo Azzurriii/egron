@@ -2,9 +2,6 @@ import Foundation
 
 public enum BlocklistEntryKind: String, Sendable, Codable, Hashable {
     case host, domain, ip, cidr
-    public var title: String {
-        switch self { case .host: "Host"; case .domain: "Domain + subdomains"; case .ip: "IP"; case .cidr: "CIDR" }
-    }
 }
 
 /// One line of a blocklist: `host.example`, `*.domain.example` (domain and all subdomains), an IP, or a CIDR.
@@ -90,7 +87,6 @@ public enum BlocklistSource: Sendable, Hashable, Codable {
 
 public enum BlocklistStatus: String, Sendable, Hashable, Codable {
     case on, off
-    public var title: String { self == .on ? "On" : "Off" }
 }
 
 public struct Blocklist: Sendable, Codable, Hashable, Identifiable {
@@ -124,14 +120,6 @@ public struct Blocklist: Sendable, Codable, Hashable, Identifiable {
 
     public var status: BlocklistStatus { isEnabled ? .on : .off }
 
-    public var sourceDescription: String {
-        switch source {
-        case .ruleGroup: "Rule group"
-        case .imported: "Imported file"
-        case .builtIn: "Built into Egron"
-        case .remote(let url): url.host() ?? "Subscription"
-        }
-    }
     public var location: String {
         switch source {
         case .ruleGroup: name
@@ -143,16 +131,6 @@ public struct Blocklist: Sendable, Codable, Hashable, Identifiable {
     public var ruleGroupID: UUID? { if case .ruleGroup(let id) = source { id } else { nil } }
     public var isBuiltIn: Bool { if case .builtIn = source { true } else { false } }
     public var remoteURL: URL? { if case .remote(let url) = source { url } else { nil } }
-
-    public var containedKinds: String {
-        var seen: [String] = []
-        for e in entries {
-            let t: String
-            switch e.kind { case .host, .domain: t = "Domains"; case .ip: t = "IPs"; case .cidr: t = "CIDR" }
-            if !seen.contains(t) { seen.append(t) }
-        }
-        return seen.isEmpty ? "Empty" : seen.joined(separator: ", ")
-    }
 }
 
 /// Fast lookup structure for the entries of all enabled blocklists. Built once per configuration change.

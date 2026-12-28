@@ -58,13 +58,13 @@ struct OnboardingView: View {
     }
 
     /// Every step shares this scaffold, so the icon, title and content sit at the same place on each one.
-    private func page(_ title: String, _ message: String? = nil, @ViewBuilder icon: () -> some View,
+    private func page(_ title: LocalizedStringKey, _ message: LocalizedStringKey? = nil, @ViewBuilder icon: () -> some View,
                       @ViewBuilder content: () -> some View = { EmptyView() }) -> some View {
         VStack(spacing: Theme.Spacing.l) {
             icon().frame(width: Self.iconSize, height: Self.iconSize)
             VStack(spacing: Theme.Spacing.s) {
-                Text(LocalizedStringKey(title)).font(.title.weight(.semibold))
-                if let message { Text(LocalizedStringKey(message)).foregroundStyle(.secondary) }
+                Text(title).font(.title.weight(.semibold))
+                if let message { Text(message).foregroundStyle(.secondary) }
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -86,11 +86,11 @@ struct OnboardingView: View {
         Image(systemName: name).font(.system(size: 44)).symbolRenderingMode(.hierarchical).foregroundStyle(.tint)
     }
 
-    private func row(_ symbolName: String, _ title: String, _ detail: String? = nil) -> some View {
+    private func row(_ symbolName: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey? = nil) -> some View {
         Label {
             VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                Text(LocalizedStringKey(title))
-                if let detail { Text(LocalizedStringKey(detail)).foregroundStyle(.secondary) }
+                Text(title)
+                if let detail { Text(detail).foregroundStyle(.secondary) }
             }
             .fixedSize(horizontal: false, vertical: true)
         } icon: {
@@ -132,7 +132,7 @@ struct OnboardingView: View {
                 LabeledContent("Status") {
                     HStack(spacing: Theme.Spacing.s) {
                         LiveDot(isLive: model.status.isLive, color: model.status.isFiltering ? Theme.allowed : Theme.attention)
-                        Text(model.statusText)
+                        Text(model.status.localizedText)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -140,7 +140,7 @@ struct OnboardingView: View {
                     LabeledContent {
                         if issue == .needsApproval { Button("Open System Settings") { openLoginItemsSettings() } }
                     } label: {
-                        Text(LocalizedStringKey(issue.text)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(issue.localizedText).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -155,9 +155,8 @@ struct OnboardingView: View {
                 Picker("Starting mode", selection: selectedMode) {
                     ForEach(OperatingMode.allCases) { mode in
                         VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                            let name = NSLocalizedString(mode.title, comment: "Mode name")
-                            Text(mode == .silentAllow ? String(localized: "\(name) (recommended)") : name)
-                            Text(LocalizedStringKey(mode.summary)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            Text(mode == .silentAllow ? String(localized: "\(mode.localizedTitle) (recommended)", comment: "The value is an operating mode.") : mode.localizedTitle)
+                            Text(mode.localizedSummary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(.vertical, Theme.Spacing.xs)
                         .tag(mode)
@@ -193,7 +192,7 @@ struct OnboardingView: View {
         page("Command line tool", "Check status, explain decisions and change rules from Terminal.") {
             symbol("terminal")
         } content: {
-            card { LabeledContent("/usr/local/bin/egron") { CommandLineToolInstaller() } }
+            card { LabeledContent { CommandLineToolInstaller() } label: { Text(verbatim: "/usr/local/bin/egron") } }
         }
     }
 
@@ -211,7 +210,7 @@ struct OnboardingView: View {
 
     @ViewBuilder private var stepIndicator: some View {
         if let position = plan.steps.firstIndex(of: step), plan.steps.count > 2 {
-            Text(String(localized: "Step \(position + 1) of \(plan.steps.count)")).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            Text("Step \(position + 1) of \(plan.steps.count)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 .padding(Theme.Spacing.l)
         }
     }
@@ -237,7 +236,7 @@ struct OnboardingView: View {
         .padding(Theme.Spacing.l)
     }
 
-    private typealias Action = (title: String, action: () -> Void)
+    private typealias Action = (title: LocalizedStringKey, action: () -> Void)
 
     private var primary: Action {
         switch step {
