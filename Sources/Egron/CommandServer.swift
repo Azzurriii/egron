@@ -1,5 +1,6 @@
 @preconcurrency import Foundation
 import AppKit
+import os
 import ServiceManagement
 import EgronCore
 import EgronUI
@@ -11,7 +12,7 @@ final class CommandServer: NSObject {
     private var delegate: CommandListener?
     private var directory: NSXPCConnection?
 
-    func start(model: AppModel) {
+    func start(model: AppModel) async {
         guard listener == nil, let peers = CLIPeers() else { return }
         let server = CommandListener(model: model)
         let listener = NSXPCListener.anonymous()
@@ -20,10 +21,43 @@ final class CommandServer: NSObject {
         listener.resume()
         self.listener = listener
         delegate = server
+        if agentIsEnabled { await Self.restartAgent(named: peers.serviceName) }
         for name in [Notification.Name("EgronCLIInstalled"), NSApplication.didBecomeActiveNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(republish(_:)), name: name, object: nil)
         }
         publish()
+    }
+
+    private var agentIsEnabled: Bool { SMAppService.agent(plistName: "EgronCLI.plist").status == .enabled }
+
+    /// An update leaves the previous version's agent running. Once that version's files are deleted, macOS rejects its
+    /// signature, so every launch replaces it with the one in this app.
+    private nonisolated static func restartAgent(named label: String) async {
+        let log = Logger(subsystem: FilterIPC.appBundleID, category: "commands")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        process.arguments = ["kickstart", "-k", "gui/\(getuid())/\(label)"]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            process.terminationHandler = { finished in
+                if finished.terminationStatus != 0 {
+                    log.error("restarting the command line agent failed: \(finished.terminationStatus, privacy: .public)")
+                }
+                continuation.resume()
+            }
+            do { try process.run() } catch {
+                log.error("launchctl did not start: \(error.localizedDescription, privacy: .public)")
+                process.terminationHandler = nil
+                continuation.resume()
+            }
+        }
+    }
+
+    /// XPC calls error handlers on its own queue. Written inside `publish`, the closure would be isolated to the main
+    /// actor and trap there.
+    private nonisolated static func invalidate(_ connection: NSXPCConnection) -> (any Error) -> Void {
+        { [weak connection] _ in connection?.invalidate() }
     }
 
     @objc private func republish(_ notification: Notification) {
@@ -31,8 +65,7 @@ final class CommandServer: NSObject {
     }
 
     private func publish() {
-        guard directory == nil, let listener, let peers = CLIPeers(),
-              SMAppService.agent(plistName: "EgronCLI.plist").status == .enabled else { return }
+        guard directory == nil, let listener, let peers = CLIPeers(), agentIsEnabled else { return }
         let connection = peers.rendezvous()
         let id = ObjectIdentifier(connection)
         connection.invalidationHandler = { [weak self] in
@@ -46,7 +79,7 @@ final class CommandServer: NSObject {
         connection.interruptionHandler = { [weak connection] in connection?.invalidate() }
         directory = connection
         connection.resume()
-        let proxy = connection.remoteObjectProxyWithErrorHandler { [weak connection] _ in connection?.invalidate() }
+        let proxy = connection.remoteObjectProxyWithErrorHandler(Self.invalidate(connection))
         (proxy as? CLIRendezvousXPC)?.publish(listener.endpoint) {}
     }
 

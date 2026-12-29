@@ -27,6 +27,8 @@ entry. It preserves the time zone and rebuilds the blocklist index when an entry
 
 A GUI process launched from Finder has no named launchd service to check in to. Settings registers an on-demand,
 per-user LaunchAgent whose only job is to exchange a Mach endpoint. The agent uses the bundled CLI binary.
+An update leaves the old agent process running, and macOS rejects its signature once its files are deleted, so the
+app restarts the agent at every launch.
 After startup the app publishes an anonymous XPC listener for the lifetime of its connection to that agent.
 The CLI talks directly to the running app through this endpoint. The agent handles no commands or policy data.
 
