@@ -2,6 +2,15 @@
 
 All notable changes to Egron. Each version links to its GitHub release, where the DMG and checksums live.
 
+## [1.9.2] - 2026-12-29
+
+### Fixed
+
+- Egron no longer crashes at launch after an update when the command line tool is installed. The previous version's
+  background helper could keep running, and Egron crashed when macOS rejected it. Egron now restarts the helper each
+  time it opens. Thanks to [@timbillapp](https://github.com/timbillapp) for the report and diagnosis
+  ([#136](https://github.com/Azzurriii/egron/issues/136)).
+
 ## [1.9.1] - 2026-12-28
 
 ### Added
