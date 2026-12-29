@@ -17,6 +17,7 @@ public enum VerdictReason: String, Sendable, CaseIterable {
     case silentDeny = "No rule matched: Silent Deny blocks it"
     case earlierDecision = "No rule applies now, the earlier decision stands"
     case egronNotRunning = "No rule matched. Allowed because Egron was not running to ask"
+    case egronNotRunningDenied = "No rule matched. Denied because Egron was not running to ask"
     case alertTimedOut = "Denied because the alert was not answered in time"
     case allowedByUser = "Allowed by you"
     case deniedByUser = "Denied by you"

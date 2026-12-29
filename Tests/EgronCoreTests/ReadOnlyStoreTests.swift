@@ -98,6 +98,7 @@ import Testing
         try await writer.setSetting(StoreKey.filterEnabled, "0")
         var settings = AppSettings()
         settings.allowIncomingFromLocalNetwork = false
+        settings.denyWhenNoAppToAsk = true
         try await writer.saveAppSettings(settings)
         let pause = FilterPause(until: Fx.t0.addingTimeInterval(60))
         let raw = String(decoding: try JSONEncoder().encode(pause), as: UTF8.self)
@@ -112,6 +113,7 @@ import Testing
         #expect(policy.blocklists.first?.entries.count == f.list.entries.count)
         #expect(policy.profile == f.profile && policy.mode == .silentDeny)
         #expect(!policy.filterEnabled && !policy.allowIncomingFromLocalNetwork)
+        #expect(policy.denyWhenNoAppToAsk)
         #expect(policy.pause?.until == pause.until)
         var historical = f.flow
         historical.state = .closed

@@ -166,7 +166,9 @@ logged. The filter switch comes first; the pause comes before rules and blocklis
 even when the app is not running; a pause until restart ends when `kern.boottime` changes.
 
 ## 6. No match
-Outgoing: the operating mode decides (Alert = ask, Silent Allow = allow, Silent Deny = deny).
+Outgoing: the operating mode decides (Alert = ask, Silent Allow = allow, Silent Deny = deny). An ask with no app
+connected to show the alert is allowed. In Alert mode it is denied instead when `denyWhenNoAppToAsk` is on (Settings >
+Protection) and alerts are switched on, except for lookups by the system resolver.
 Incoming: the active profile's incoming default (deny if there is no profile). Filter switched off outside Lockdown: everything is allowed,
 `Verdict.Source.filterDisabled`.
 

@@ -644,6 +644,7 @@ extension AppModel {
         }
         let alertsSwitchedOff = settings.showAlerts && !updated.showAlerts
         let allowancesChanged = updated.allowIncomingFromLocalNetwork != settings.allowIncomingFromLocalNetwork
+            || updated.deniesWhenNoAppToAsk != settings.deniesWhenNoAppToAsk
         let homeSourceChanged = updated.homeLocationSource != settings.homeLocationSource
         settings = updated
         if allowancesChanged { pushConfiguration() }

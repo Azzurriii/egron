@@ -169,11 +169,13 @@ public actor Store {
         let pause = try setting(StoreKey.pause).flatMap { raw in
             try? JSONDecoder().decode(FilterPause.self, from: Data(raw.utf8))
         }
+        let appSettings = try loadAppSettings()
         let configuration = try RuleEngine.Configuration(
             rules: snapshot.rules, groups: snapshot.groups, blocklists: snapshot.blocklists, appGroups: snapshot.appGroups,
             profile: profile, mode: mode, filterEnabled: setting(StoreKey.filterEnabled) != "0",
-            allowIncomingFromLocalNetwork: loadAppSettings().allowIncomingFromLocalNetwork,
-            pause: pause?.isCurrent(at: now) == true ? pause : nil, lockdown: setting(StoreKey.lockdown) == "1")
+            allowIncomingFromLocalNetwork: appSettings.allowIncomingFromLocalNetwork,
+            pause: pause?.isCurrent(at: now) == true ? pause : nil, lockdown: setting(StoreKey.lockdown) == "1",
+            denyWhenNoAppToAsk: appSettings.deniesWhenNoAppToAsk)
         let apps = try loadApps()
         try finishRead()
         return StoredConfiguration(configuration: configuration, profiles: snapshot.profiles, apps: apps)

@@ -52,7 +52,7 @@ The live filter state is unknown. Disk signature checks run offline and may lack
 Session rules may remain in the saved configuration after an app quits, logout or a restart until Egron
 cleans them up. Unsaved changes, a different configuration in the extension, the actual
 process signature, interface, DNS evidence, and one-time decisions can change the outcome. An `ask` verdict
-means the engine would request a decision. The filter allows those flows if no app is connected.
+means the engine would request a decision. The filter allows those flows if no app is connected, or denies them when the setting to deny them is on.
 
 ## Request a change
 

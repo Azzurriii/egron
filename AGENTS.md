@@ -37,7 +37,7 @@ EGRON_SNAPSHOT_DIR=/tmp/shots swift test --filter Snapshot   # offscreen PNGs of
 Two processes share `EgronCore`:
 
 - **App**: `Sources/Egron` (entry, `Composition.swift`) and `Sources/EgronUI`. `AppRuntime` injects real implementations into `AppModel`.
-- **Filter extension**: `Extension/EgronFilter`, an `NEFilterDataProvider` built only by Xcode. It evaluates each flow against the pushed configuration and allows, denies, or holds it for an alert (denied after 120s; allowed if no app is connected). It persists its configuration so rules apply with the app closed.
+- **Filter extension**: `Extension/EgronFilter`, an `NEFilterDataProvider` built only by Xcode. It evaluates each flow against the pushed configuration and allows, denies, or holds it for an alert (denied after 120s; allowed if no app is connected, or denied with `denyWhenNoAppToAsk`). It persists its configuration so rules apply with the app closed.
 - **IPC**: `EgronCore/Backend/FilterIPC.swift`. XPC over the extension's Mach service, JSON as `Data`, peers must share the signing team. `FailoverBackend` uses `NetworkExtensionBackend` and falls back to `SystemObserverBackend` (`nettop`).
 
 Targets:

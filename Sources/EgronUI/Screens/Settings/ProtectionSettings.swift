@@ -10,6 +10,7 @@ struct ProtectionSettings: View {
                 Picker("When no rule matches", selection: Binding(get: { model.mode }, set: { model.setMode($0) })) {
                     ForEach(OperatingMode.allCases) { Text($0.localizedTitle).tag($0) }
                 }
+                DenyWhenNoAppToAskToggle()
                 Toggle(isOn: Binding(get: { model.filterEnabled }, set: { model.setFilterEnabled($0) })) {
                     Text(String(localized: "Protection.FilterConnections", defaultValue: "Filter connections", comment: "The switch that turns the network filter on and off."))
                 }
@@ -50,6 +51,26 @@ struct ProtectionSettings: View {
             }
         } else {
             LabeledContent("Pause protection") { PauseControl() }
+        }
+    }
+}
+
+private struct DenyWhenNoAppToAskToggle: View {
+    @State private var confirm = false
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let isOn = model.settings.denyWhenNoAppToAsk
+        Toggle("Deny connections when Egron is not running to ask", isOn: Binding(get: { isOn }, set: { on in
+            if on { confirm = true } else { model.updateSettings { $0.denyWhenNoAppToAsk = false } }
+        }))
+        // It only matters when alerts are shown, but it can always be switched off.
+        .disabled(!isOn && (model.mode != .alert || !model.settings.showAlerts))
+        .confirmationDialog("Deny connections while Egron is not running?", isPresented: $confirm, titleVisibility: .visible) {
+            Button("Turn On", role: .destructive) { model.updateSettings { $0.denyWhenNoAppToAsk = true } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Apps without a rule will stay offline until Egron opens, even after a restart.")
         }
     }
 }

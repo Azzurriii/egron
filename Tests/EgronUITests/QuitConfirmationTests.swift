@@ -10,6 +10,11 @@ struct QuitConfirmationTests {
         #expect(text.contains("would show an alert are allowed"))
     }
 
+    @Test func alertModeSaysWhenAlertsAreDeniedInstead() {
+        let text = AppModel.quitMessage(status: .active, filterEnabled: true, mode: .alert, showAlerts: true, deniesWhenNoAppToAsk: true)
+        #expect(text.contains("would show an alert are denied"))
+    }
+
     @Test func alertModeWithAlertsOffOnlyKeepsRules() {
         #expect(AppModel.quitMessage(status: .active, filterEnabled: true, mode: .alert, showAlerts: false) == "Rules keep applying while Egron is closed.")
     }

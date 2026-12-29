@@ -9,7 +9,8 @@ extension AppModel {
             NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()
             alert.messageText = String(localized: "Quit Egron?")
-            alert.informativeText = Self.quitMessage(status: status, filterEnabled: filterEnabled, mode: mode, showAlerts: settings.showAlerts)
+            alert.informativeText = Self.quitMessage(status: status, filterEnabled: filterEnabled, mode: mode, showAlerts: settings.showAlerts,
+                                                       deniesWhenNoAppToAsk: settings.deniesWhenNoAppToAsk)
             alert.addButton(withTitle: String(localized: "Quit"))
             alert.addButton(withTitle: String(localized: "Cancel"))
             alert.showsSuppressionButton = true
@@ -22,12 +23,15 @@ extension AppModel {
     }
 
     /// What stops while Egron is closed. The filter keeps applying rules and the mode with no app connected, except
-    /// that a connection it would hold for an alert is allowed.
-    nonisolated static func quitMessage(status: FilterStatus, filterEnabled: Bool, mode: OperatingMode, showAlerts: Bool) -> String {
+    /// that a connection it would hold for an alert is allowed, or denied when the user chose that.
+    nonisolated static func quitMessage(status: FilterStatus, filterEnabled: Bool, mode: OperatingMode, showAlerts: Bool,
+                                        deniesWhenNoAppToAsk: Bool = false) -> String {
         guard status == .active, filterEnabled else {
             return String(localized: "Egron stops showing connections until it opens again.")
         }
         switch mode {
+        case .alert where showAlerts && deniesWhenNoAppToAsk:
+            return String(localized: "Rules keep applying, but connections that would show an alert are denied until Egron opens again.")
         case .alert where showAlerts:
             return String(localized: "Rules keep applying, but connections that would show an alert are allowed until Egron opens again.")
         case .silentDeny:

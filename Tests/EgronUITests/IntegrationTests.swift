@@ -436,6 +436,15 @@ private final class Counter: @unchecked Sendable {
         #expect(backend.resolved.allSatisfy { $0.decision.action == .allow && $0.decision.remember == .once && $0.decision.origin == .alertsOff })
     }
 
+    @Test func denyingWithoutTheAppNeedsAlertsToBeOn() throws {
+        let m = try evaluatingModel(alertQueue: AlertQueue())
+        #expect(!m.engineConfiguration.denyWhenNoAppToAsk)
+        m.updateSettings { $0.denyWhenNoAppToAsk = true }
+        #expect(m.engineConfiguration.denyWhenNoAppToAsk)
+        m.updateSettings { $0.showAlerts = false }
+        #expect(!m.engineConfiguration.denyWhenNoAppToAsk && m.settings.denyWhenNoAppToAsk)
+    }
+
     @Test func aFullAlertQueueDeniesOnceAndSaysSoOnce() async throws {
         let backend = RecordingBackend()
         let queue = AlertQueue(capacity: 2)

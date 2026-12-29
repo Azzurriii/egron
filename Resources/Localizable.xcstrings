@@ -20032,6 +20032,76 @@
         }
       }
     },
+    "Apps without a rule will stay offline until Egron opens, even after a restart." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps ohne Regel bleiben offline, bis Egron geöffnet wird, auch nach einem Neustart."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las apps sin una regla seguirán sin conexión hasta que se abra Egron, incluso después de reiniciar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les apps sans règle resteront hors ligne jusqu’à l’ouverture d’Egron, même après un redémarrage."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le app senza una regola resteranno offline finché non apri Egron, anche dopo un riavvio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ルールのないアプリは、再起動後も含め、Egronを開くまでオフラインのままになります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "규칙이 없는 앱은 재시동한 후에도 Egron을 열 때까지 오프라인 상태로 유지됩니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps sem regra ficarão offline até o Egron ser aberto, mesmo depois de reiniciar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложения без правила останутся без сети, пока вы не откроете Egron, даже после перезагрузки."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các ứng dụng chưa có quy tắc sẽ không có mạng cho đến khi Egron mở, kể cả sau khi khởi động lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有规则的 App 将保持离线，直到 Egron 打开，重新启动后也是如此。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有規則的App會保持離線，直到Egron開啟，重新啟動後也是如此。"
+          }
+        }
+      }
+    },
     "Apps, companies, hosts" : {
       "localizations" : {
         "de" : {
@@ -36606,6 +36676,146 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拒絕並記錄沒有規則適用的連線。"
+          }
+        }
+      }
+    },
+    "Deny connections when Egron is not running to ask" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindungen ablehnen, wenn Egron nicht geöffnet ist und nicht nachfragen kann"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denegar las conexiones cuando Egron no esté abierto para preguntar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refuser les connexions quand Egron n’est pas ouvert pour vous poser la question"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nega le connessioni quando Egron non è aperto e non può chiedere"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egronが起動しておらず確認できないときは接続を拒否"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron이 실행 중이 아니어서 물어볼 수 없으면 연결 거부"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negar conexões quando o Egron não estiver aberto para perguntar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрещать подключения, когда Egron не запущен и не может спросить"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Từ chối kết nối khi Egron không chạy để hỏi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron 未运行、无法询问时拒绝连接"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron未執行、無法詢問時拒絕連線"
+          }
+        }
+      }
+    },
+    "Deny connections while Egron is not running?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindungen ablehnen, während Egron nicht geöffnet ist?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Denegar las conexiones mientras Egron no esté abierto?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refuser les connexions quand Egron n’est pas ouvert ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vuoi negare le connessioni quando Egron non è aperto?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egronが起動していない間は接続を拒否しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron이 실행 중이 아닐 때 연결을 거부하겠습니까?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negar conexões enquanto o Egron não estiver aberto?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрещать подключения, пока Egron не запущен?"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Từ chối kết nối khi Egron không chạy?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Egron 未运行时拒绝连接？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要在Egron未執行時拒絕連線嗎？"
           }
         }
       }
@@ -67409,6 +67619,76 @@
         }
       }
     },
+    "No rule matched. Denied because Egron was not running to ask" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine passende Regel. Abgelehnt, weil Egron nicht geöffnet war und nicht nachfragen konnte"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna regla coincide. Se denegó porque Egron no estaba abierto para preguntar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune règle ne correspond. Refusée, car Egron n’était pas ouvert pour vous poser la question"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna regola corrispondente. Negata perché Egron non era aperto e non poteva chiedere"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一致するルールなし。Egronが起動しておらず確認できなかったため拒否"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일치하는 규칙 없음. Egron이 실행 중이 아니어서 물어볼 수 없었으므로 거부됨"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhuma regra correspondeu. Negada porque o Egron não estava aberto para perguntar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет подходящего правила. Запрещено, так как Egron не был запущен и не мог спросить"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có quy tắc nào khớp. Bị từ chối vì Egron không chạy để hỏi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无匹配规则。Egron 未运行，无法询问，因此已拒绝"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有符合的規則。Egron當時未執行，無法詢問，因此拒絕"
+          }
+        }
+      }
+    },
     "No rule matched. Denied because too many alerts were waiting" : {
       "localizations" : {
         "de" : {
@@ -80905,6 +81185,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "規則會繼續套用，但在Egron再次打開前，原本會顯示提示的連線一律允許。"
+          }
+        }
+      }
+    },
+    "Rules keep applying, but connections that would show an alert are denied until Egron opens again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regeln gelten weiter. Verbindungen, bei denen Egron nachfragen würde, werden aber abgelehnt, bis Egron wieder geöffnet wird."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las reglas se siguen aplicando, pero las conexiones que mostrarían una alerta se deniegan hasta que abras Egron de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les règles restent appliquées, mais les connexions qui déclencheraient une alerte sont refusées jusqu’à la prochaine ouverture d’Egron."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le regole restano in vigore, ma le connessioni che mostrerebbero un avviso sono negate finché non riapri Egron."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ルールは引き続き適用されますが、アラートの対象となる接続は、次にEgronを開くまで拒否されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "규칙은 계속 적용되지만, 알림을 표시해야 할 연결은 Egron을 다시 열 때까지 거부됩니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As regras continuam valendo, mas as conexões que mostrariam um alerta são negadas até o Egron ser aberto novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правила продолжат действовать, но подключения, о которых Egron спросил бы вас, будут запрещены, пока вы не откроете его снова."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quy tắc vẫn được áp dụng, nhưng những kết nối đáng lẽ phải hiện cảnh báo sẽ bị từ chối cho đến khi Egron mở lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现有规则继续生效。再次打开 Egron 前，需要弹窗询问的连接会被拒绝。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "規則會繼續套用，但在Egron再次打開前，原本會顯示提示的連線一律拒絕。"
           }
         }
       }
