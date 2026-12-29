@@ -76,7 +76,7 @@ final class AppRuntime {
         dockIcon.start()
         Task {
             await model.start()
-            commands.start(model: model)
+            await commands.start(model: model)
         }
     }
 
