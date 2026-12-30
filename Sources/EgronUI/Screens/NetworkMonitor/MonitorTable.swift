@@ -19,63 +19,81 @@ struct MonitorTable: View {
     private var table: some View {
         @Bindable var model = model
         return Table(of: MonitorRow.self, selection: selection, sortOrder: $vm.sortOrder, columnCustomization: $model.monitorColumns) {
-            TableColumn(vm.firstColumnTitle, value: \.title) { row in
-                // Cells made while scrolling or expanding lose the environment, and the flag needs the model.
-                MonitorNameCell(row: row).environment(model)
+            TableColumn(vm.firstColumnTitle, value: \.title) { item in
+                MonitorCell(id: item.id, vm: vm) { row in
+                    // Cells made while scrolling or expanding lose the environment, and the flag needs the model.
+                    MonitorNameCell(row: row).environment(model)
+                }
             }
             .width(min: 160, ideal: 220)
             .customizationID("name")
-            TableColumn("Rule", value: \.ruleRank) { row in
-                RuleBadge(row.verdict)
+            TableColumn("Rule", value: \.ruleRank) { item in
+                MonitorCell(id: item.id, vm: vm) { row in
+                    RuleBadge(row.verdict)
+                }
             }
             .width(min: 40, ideal: 58, max: 64)
             .customizationID("rule")
             if model.settings.showLocations {
-                TableColumn("Location", value: \.location) { row in
-                    Text(row.location).foregroundStyle(.secondary).lineLimit(1)
+                TableColumn("Location", value: \.location) { item in
+                    MonitorCell(id: item.id, vm: vm) { row in
+                        Text(row.location).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
                 .width(min: 80, ideal: 120)
                 .customizationID("location")
             }
-            TableColumn("Network", value: \.network) { row in
-                Text(row.network).foregroundStyle(.secondary).lineLimit(1).help(row.network)
+            TableColumn("Network", value: \.network) { item in
+                MonitorCell(id: item.id, vm: vm) { row in
+                    Text(row.network).foregroundStyle(.secondary).lineLimit(1).help(row.network)
+                }
             }
             .width(min: 80, ideal: 130)
             .customizationID("network")
-            TableColumn("Interface", value: \.interface) { row in
-                Text(row.interface).foregroundStyle(.secondary).lineLimit(1)
+            TableColumn("Interface", value: \.interface) { item in
+                MonitorCell(id: item.id, vm: vm) { row in
+                    Text(row.interface).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             .width(min: 80, ideal: 140)
             .customizationID("interface")
             .defaultVisibility(.hidden)
-            TableColumn("Port", value: \.port) { row in
-                if row.isGroup { EmptyView() } else {
-                    Text(row.portText).foregroundStyle(.secondary).tabularNumbers().lineLimit(1)
-                        .help(PortServices.display(UInt16(clamping: row.port)))
+            TableColumn("Port", value: \.port) { item in
+                MonitorCell(id: item.id, vm: vm) { row in
+                    if row.isGroup { EmptyView() } else {
+                        Text(row.portText).foregroundStyle(.secondary).tabularNumbers().lineLimit(1)
+                            .help(PortServices.display(UInt16(clamping: row.port)))
+                    }
                 }
             }
             .width(min: 56, ideal: 90)
             .customizationID("port")
-            TableColumn("Sent", value: \.sent) { row in
-                Text(Formatting.bytes(row.sent)).fontWeight(row.isGroup ? .semibold : .regular).tabularNumbers()
+            TableColumn("Sent", value: \.sent) { item in
+                MonitorCell(id: item.id, vm: vm) { row in
+                    Text(Formatting.bytes(row.sent)).fontWeight(row.isGroup ? .semibold : .regular).tabularNumbers()
+                }
             }
             .width(min: 56, ideal: 78)
             .alignment(.numeric)
             .customizationID("sent")
-            TableColumn("Received", value: \.received) { row in
-                Text(Formatting.bytes(row.received)).fontWeight(row.isGroup ? .semibold : .regular).tabularNumbers()
+            TableColumn("Received", value: \.received) { item in
+                MonitorCell(id: item.id, vm: vm) { row in
+                    Text(Formatting.bytes(row.received)).fontWeight(row.isGroup ? .semibold : .regular).tabularNumbers()
+                }
             }
             .width(min: 64, ideal: 84)
             .alignment(.numeric)
             .customizationID("received")
-            TableColumn("Last", value: \.lastSeen) { row in
-                MonitorLastCell(row: row, vm: vm)
+            TableColumn("Last", value: \.lastSeen) { item in
+                MonitorCell(id: item.id, vm: vm) { row in
+                    MonitorLastCell(row: row, vm: vm)
+                }
             }
             .width(min: 56, ideal: 84)
             .alignment(.trailing)
             .customizationID("last")
         } rows: {
-            ForEach(vm.groups) { group in
+            ForEach(vm.tableGroups) { group in
                 DisclosureTableRow(group, isExpanded: expansion(group.id)) {
                     ForEach(group.servers) { TableRow($0) }
                 }
@@ -120,6 +138,17 @@ struct MonitorTable: View {
 }
 
 // MARK: - Cells
+
+/// Keep observation of live values inside mounted cells, outside the table row builder.
+private struct MonitorCell<Content: View>: View {
+    let id: String
+    let vm: MonitorViewModel
+    @ViewBuilder let content: (MonitorRow) -> Content
+
+    var body: some View {
+        if let row = vm.rowsByID[id] { content(row) }
+    }
+}
 
 private struct MonitorNameCell: View {
     let row: MonitorRow
