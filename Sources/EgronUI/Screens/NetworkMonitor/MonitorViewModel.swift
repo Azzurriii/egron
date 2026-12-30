@@ -20,6 +20,13 @@ final class MonitorViewModel {
     // MARK: - Derived state
     private(set) var rowsByID = MonitorRowIndex()
     var groups: [MonitorRow] { rowsByID.groups }
+    // The native outline needs a new hierarchy only when IDs or their order change.
+    // Cells and the inspector read live values from rowsByID independently.
+    private var outlineRevision = 0
+    var tableGroups: [MonitorRow] {
+        _ = outlineRevision
+        return shownOrder.index.groups
+    }
     private(set) var emptyReason: MonitorEmptyReason?
     private(set) var hasLoaded = false
     private(set) var now = Date()
@@ -148,10 +155,12 @@ final class MonitorViewModel {
         guard let model else { return }
         baseDomains = result.baseDomains
         inRangeCount = result.inRangeCount
+        let outlineChanged = !result.index.hasSameOutline(as: shownOrder.index)
         shownOrder = ShownOrder(basis: input.basis, index: result.index)
         now = input.now
         rowsByID = result.index
-        emptyReason = result.reason
+        if outlineChanged { outlineRevision &+= 1 }
+        if emptyReason != result.reason { emptyReason = result.reason }
         hasLoaded = true
         let term = input.query.text
         if !model.monitorExpansionSeeded, let first = groups.first { model.monitorExpanded.insert(first.id); model.monitorExpansionSeeded = true }
@@ -315,7 +324,14 @@ final class MonitorViewModel {
                 received += c.bytesReceived
                 live = live || c.isLive
                 location.include(c.endpoint.geo)
-                let server = serverRow(c, grouping: grouping)
+                // A single live flow can change in a group of thousands. Reuse the
+                // formatted values of unchanged siblings, even after insertions.
+                let server: MonitorRow
+                if let prior = previous[c.id], prior.grouping == grouping, prior.connection == c {
+                    server = prior
+                } else {
+                    server = serverRow(c, grouping: grouping)
+                }
                 if interface != server.interface { interface = CommonText.multiple }
                 if network != server.network { network = CommonText.multiple }
                 return server
@@ -415,6 +431,12 @@ nonisolated struct MonitorRowIndex {
         for (i, group) in groups.enumerated() {
             positions[group.id] = (i, nil)
             for (j, server) in group.servers.enumerated() { positions[server.id] = (i, j) }
+        }
+    }
+
+    func hasSameOutline(as other: Self) -> Bool {
+        groups.elementsEqual(other.groups) { left, right in
+            left.id == right.id && left.servers.elementsEqual(right.servers) { $0.id == $1.id }
         }
     }
 

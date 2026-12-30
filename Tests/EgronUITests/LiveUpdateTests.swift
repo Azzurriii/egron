@@ -271,6 +271,43 @@ private final class Flag: @unchecked Sendable {
         #expect(last.matchCount == 7 && last.sortOrder == 2 && last.groupID == group.id)
     }
 
+    @Test func monitorOnlyInvalidatesOutlineWhenRowIDsOrOrderChange() throws {
+        let m = T.model()
+        let vm = MonitorViewModel()
+        vm.start(model: m)
+        defer { vm.stop() }
+        let id = m.connections[0].id
+        let outline = Flag(), values = Flag()
+        withObservationTracking {
+            _ = (vm.tableGroups, vm.emptyReason)
+        } onChange: { outline.set() }
+        withObservationTracking {
+            _ = vm.rowsByID[id]
+        } onChange: { values.set() }
+
+        m.connections[0].bytesSent += 100
+        vm.refresh()
+        #expect(values.isSet && !outline.isSet)
+        #expect(vm.rowsByID[id]?.sent == m.connections[0].bytesSent)
+
+        // Swap two flows within one app while keeping both group IDs in order.
+        let before = try #require(vm.tableGroups.first)
+        m.connections[1].lastSeen = m.connections[0].lastSeen.addingTimeInterval(1)
+        m.connections.swapAt(0, 1)
+        vm.refresh()
+        #expect(outline.isSet)
+        #expect(vm.tableGroups.first?.id == before.id)
+        #expect(vm.tableGroups.first?.servers.first?.id == m.connections[0].id)
+
+        let removed = Flag()
+        withObservationTracking {
+            _ = vm.tableGroups
+        } onChange: { removed.set() }
+        m.connections.removeFirst()
+        vm.refresh()
+        #expect(removed.isSet)
+    }
+
     @Test func monitorReusesOnlyExactMatchesAcrossChanges() throws {
         let m = T.model()
         let vm = MonitorViewModel()
