@@ -67619,72 +67619,72 @@
         }
       }
     },
-    "No rule matched. Denied because Egron was not running to ask" : {
+    "Denied because Egron was not running to ask" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keine passende Regel. Abgelehnt, weil Egron nicht geöffnet war und nicht nachfragen konnte"
+            "value" : "Abgelehnt, weil Egron nicht geöffnet war und nicht nachfragen konnte"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ninguna regla coincide. Se denegó porque Egron no estaba abierto para preguntar"
+            "value" : "Se denegó porque Egron no estaba abierto para preguntar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucune règle ne correspond. Refusée, car Egron n’était pas ouvert pour vous poser la question"
+            "value" : "Refusée, car Egron n’était pas ouvert pour vous poser la question"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nessuna regola corrispondente. Negata perché Egron non era aperto e non poteva chiedere"
+            "value" : "Negata perché Egron non era aperto e non poteva chiedere"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "一致するルールなし。Egronが起動しておらず確認できなかったため拒否"
+            "value" : "Egronが起動しておらず確認できなかったため拒否"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "일치하는 규칙 없음. Egron이 실행 중이 아니어서 물어볼 수 없었으므로 거부됨"
+            "value" : "Egron이 실행 중이 아니어서 물어볼 수 없었으므로 거부됨"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nenhuma regra correspondeu. Negada porque o Egron não estava aberto para perguntar"
+            "value" : "Negada porque o Egron não estava aberto para perguntar"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нет подходящего правила. Запрещено, так как Egron не был запущен и не мог спросить"
+            "value" : "Запрещено, так как Egron не был запущен и не мог спросить"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Không có quy tắc nào khớp. Bị từ chối vì Egron không chạy để hỏi"
+            "value" : "Bị từ chối vì Egron không chạy để hỏi"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无匹配规则。Egron 未运行，无法询问，因此已拒绝"
+            "value" : "Egron 未运行，无法询问，因此已拒绝"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "沒有符合的規則。Egron當時未執行，無法詢問，因此拒絕"
+            "value" : "Egron當時未執行，無法詢問，因此拒絕"
           }
         }
       }

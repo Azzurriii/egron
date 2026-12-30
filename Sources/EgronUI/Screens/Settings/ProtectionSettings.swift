@@ -60,12 +60,10 @@ private struct DenyWhenNoAppToAskToggle: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let isOn = model.settings.denyWhenNoAppToAsk
-        Toggle("Deny connections when Egron is not running to ask", isOn: Binding(get: { isOn }, set: { on in
+        Toggle("Deny connections when Egron is not running to ask", isOn: Binding(get: { model.settings.denyWhenNoAppToAsk }, set: { on in
             if on { confirm = true } else { model.updateSettings { $0.denyWhenNoAppToAsk = false } }
         }))
-        // It only matters when alerts are shown, but it can always be switched off.
-        .disabled(!isOn && (model.mode != .alert || !model.settings.showAlerts))
+        .disabled(model.mode != .alert || !model.settings.showAlerts)
         .confirmationDialog("Deny connections while Egron is not running?", isPresented: $confirm, titleVisibility: .visible) {
             Button("Turn On", role: .destructive) { model.updateSettings { $0.denyWhenNoAppToAsk = true } }
             Button("Cancel", role: .cancel) {}

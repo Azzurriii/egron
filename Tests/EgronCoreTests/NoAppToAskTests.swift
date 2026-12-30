@@ -24,6 +24,17 @@ import Testing
         #expect(verdict.reason == VerdictReason.egronNotRunningDenied.rawValue)
     }
 
+    @Test func explicitAskRuleReportsWhyItWasDenied() {
+        let rule = F.rule(.ask)
+        let configuration = FilterConfiguration(rules: [rule], groups: [F.group], denyWhenNoAppToAsk: true)
+        let match = RuleEngine(configuration, countryOf: nil).evaluate(Self.outgoing)
+        #expect(match.source == .rule(rule.id))
+        #expect(match.action == .ask)
+        let verdict = configuration.verdictWithoutApp(for: Self.outgoing.app, direction: Self.outgoing.direction)
+        #expect(verdict.action == .deny)
+        #expect(verdict.reason == "Denied because Egron was not running to ask")
+    }
+
     /// No Apple Services rule here: lookups must work without it.
     @Test func systemResolverStaysAllowed() {
         let configuration = FilterConfiguration(mode: .alert, denyWhenNoAppToAsk: true)
