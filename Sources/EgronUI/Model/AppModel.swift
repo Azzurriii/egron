@@ -385,7 +385,8 @@ extension AppModel {
     public var engineConfiguration: RuleEngine.Configuration {
         RuleEngine.Configuration(rules: rules, groups: groups.map(\.localCopy), blocklists: blocklists, appGroups: appGroups,
                                  profile: activeProfile, mode: mode, filterEnabled: filterEnabled,
-                                 allowIncomingFromLocalNetwork: settings.allowIncomingFromLocalNetwork, pause: pause, lockdown: lockdown)
+                                 allowIncomingFromLocalNetwork: settings.allowIncomingFromLocalNetwork, pause: pause, lockdown: lockdown,
+                                 denyWhenNoAppToAsk: settings.deniesWhenNoAppToAsk)
     }
 
     public func evaluate(_ flow: FlowDescriptor, now: Date = Date()) -> Verdict? {

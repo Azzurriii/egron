@@ -23,6 +23,11 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var resolveHostNames: Bool = false
     /// Incoming connections no rule decides are allowed from the local network.
     public var allowIncomingFromLocalNetwork: Bool = true
+    /// In Alert mode, connections no rule decides are denied while Egron is not running to ask. Off by default.
+    public var denyWhenNoAppToAsk: Bool = false
+    /// What the filter gets for `denyWhenNoAppToAsk`. With alerts switched off nobody is asked while Egron runs and
+    /// such connections are allowed, so they stay allowed while it does not run.
+    public var deniesWhenNoAppToAsk: Bool { denyWhenNoAppToAsk && showAlerts }
     /// Fetch the new DB-IP City Lite and ASN Lite releases each month. Only applies once the user downloaded the city
     /// database. Off by default.
     public var updateCityDatabaseMonthly: Bool = false
@@ -42,7 +47,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         case showMenuBarIcon, showNetworkSpeed, menuBarShowsRates, menuBarShowsGraph, menuBarShowsMode, menuBarGraphShape, showDockIcon, launchAtLogin, showAlerts, playAlertSound, historyRetentionDays
         case switchProfilesAutomatically, showLocations, defaultAlertScope, defaultAlertRemember, resolveHostNames
         case allowIncomingFromLocalNetwork, updateCityDatabaseMonthly, homeLocationSource, pinnedHomeLocation
-        case askBeforeQuitting, encryptedDNS
+        case askBeforeQuitting, encryptedDNS, denyWhenNoAppToAsk
     }
 
     /// Tolerant decoding: keys added in later versions fall back to their defaults.
@@ -74,6 +79,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         pinnedHomeLocation = try c.decodeIfPresent(GeoPoint.self, forKey: .pinnedHomeLocation)
         askBeforeQuitting = try c.decodeIfPresent(Bool.self, forKey: .askBeforeQuitting) ?? askBeforeQuitting
         encryptedDNS = (try? c.decodeIfPresent(EncryptedDNSSettings.self, forKey: .encryptedDNS)) ?? encryptedDNS
+        denyWhenNoAppToAsk = try c.decodeIfPresent(Bool.self, forKey: .denyWhenNoAppToAsk) ?? denyWhenNoAppToAsk
     }
 }
 

@@ -40,6 +40,7 @@ nonisolated extension VerdictReason {
         case .silentDeny: String(localized: "No rule matched: Silent Deny blocks it")
         case .earlierDecision: String(localized: "No rule applies now, the earlier decision stands")
         case .egronNotRunning: String(localized: "No rule matched. Allowed because Egron was not running to ask")
+        case .egronNotRunningDenied: String(localized: "Denied because Egron was not running to ask")
         case .alertTimedOut: String(localized: "Denied because the alert was not answered in time")
         case .allowedByUser: String(localized: "Allowed by you")
         case .deniedByUser: String(localized: "Denied by you")

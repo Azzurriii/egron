@@ -11,7 +11,7 @@ import os
 ///
 /// - Rules keep applying while the app is closed; the extension persists the last configuration.
 /// - In Alert mode, a connection no rule decides is allowed when no app is connected to ask. Holding it would
-///   break networking for the whole Mac.
+///   break networking for the whole Mac. With `FilterConfiguration.denyWhenNoAppToAsk` it is denied instead.
 /// - A held connection that is not answered within `FilterIPC.alertTimeout` is denied.
 /// - Held connections are judged again when a configuration arrives and, while a rule has a schedule, at every
 ///   minute, so a scheduled rule that starts applying decides them. Only Lockdown requests drops for already tracked sockets.
@@ -312,9 +312,8 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
             return .deny(connection)
         case .ask:
             guard IPCServer.shared.hasClient else {
-                connection.verdict = Verdict(action: .allow, source: .modeDefault(currentEngine.configuration.mode),
-                                             reason: .egronNotRunning)
-                return .allow(connection)
+                connection.verdict = currentEngine.configuration.verdictWithoutApp(for: app, direction: direction)
+                return connection.verdict.action == .deny ? .deny(connection) : .allow(connection)
             }
             let alert = PendingAlert(createdAt: now, app: app, endpoint: endpoint, direction: direction,
                                      interface: interface, pid: connection.pid)

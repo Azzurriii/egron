@@ -44,21 +44,36 @@ public struct RuleEngine: Sendable {
         /// Outside Lockdown, a pause allows every connection (`Verdict.Source.paused`).
         public var pause: FilterPause?
         public var lockdown: Bool
+        /// In Alert mode, a connection no rule decides is denied instead of allowed while no app is connected to ask.
+        public var denyWhenNoAppToAsk: Bool
 
         public init(rules: [Rule] = [], groups: [RuleGroup] = [], blocklists: [Blocklist] = [], appGroups: [AppGroup] = [],
                     profile: Profile? = nil, mode: OperatingMode = .alert, filterEnabled: Bool = true,
-                    allowIncomingFromLocalNetwork: Bool = true, pause: FilterPause? = nil, lockdown: Bool = false) {
+                    allowIncomingFromLocalNetwork: Bool = true, pause: FilterPause? = nil, lockdown: Bool = false,
+                    denyWhenNoAppToAsk: Bool = false) {
             self.rules = rules; self.groups = groups; self.blocklists = blocklists; self.appGroups = appGroups
             self.profile = profile; self.mode = mode; self.filterEnabled = filterEnabled
             self.allowIncomingFromLocalNetwork = allowIncomingFromLocalNetwork; self.pause = pause
-            self.lockdown = lockdown
+            self.lockdown = lockdown; self.denyWhenNoAppToAsk = denyWhenNoAppToAsk
+        }
+
+        /// The verdict for a connection the engine would ask about (`RuleAction.ask`) while no app is connected to
+        /// show the alert. It is allowed, or denied in Alert mode when `denyWhenNoAppToAsk` is on. Lookups by the
+        /// system resolver stay allowed, since without them apps with allow rules could not connect by name.
+        public func verdictWithoutApp(for app: AppIdentity, direction: TrafficDirection) -> Verdict {
+            let isLookup = app.isSystemResolver && direction == .outgoing
+            return mode == .alert && denyWhenNoAppToAsk && !isLookup
+                ? Verdict(action: .deny, source: .modeDefault(mode), reason: .egronNotRunningDenied)
+                : Verdict(action: .allow, source: .modeDefault(mode), reason: .egronNotRunning)
         }
 
         private enum CodingKeys: String, CodingKey {
             case rules, groups, blocklists, appGroups, profile, mode, filterEnabled, allowIncomingFromLocalNetwork, pause, lockdown
+            case denyWhenNoAppToAsk
         }
 
-        /// Tolerant decoding: a configuration saved by an older version allows the local network.
+        /// Tolerant decoding: a configuration saved by an older version allows the local network, and allows what it
+        /// cannot ask about.
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.init(rules: try c.decode([Rule].self, forKey: .rules), groups: try c.decode([RuleGroup].self, forKey: .groups),
@@ -67,7 +82,8 @@ public struct RuleEngine: Sendable {
                       filterEnabled: try c.decode(Bool.self, forKey: .filterEnabled),
                       allowIncomingFromLocalNetwork: try c.decodeIfPresent(Bool.self, forKey: .allowIncomingFromLocalNetwork) ?? true,
                       pause: try c.decodeIfPresent(FilterPause.self, forKey: .pause),
-                      lockdown: try c.decodeIfPresent(Bool.self, forKey: .lockdown) ?? false)
+                      lockdown: try c.decodeIfPresent(Bool.self, forKey: .lockdown) ?? false,
+                      denyWhenNoAppToAsk: try c.decodeIfPresent(Bool.self, forKey: .denyWhenNoAppToAsk) ?? false)
         }
     }
 

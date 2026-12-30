@@ -10,7 +10,7 @@ Egron runs as a macOS app and a Network Extension. Both use `EgronCore` for shar
 
 The app sends configuration to `EgronFilter` over XPC. Both peers verify the signing team. The extension keeps its own copy of the configuration so it can enforce [rules](RULES.md) while the app is closed.
 
-For each new flow, the extension allows it, blocks it or asks the app for a decision. If the app is disconnected, flows that require a prompt are allowed. Unanswered prompts time out after 120 seconds and are denied.
+For each new flow, the extension allows it, blocks it or asks the app for a decision. If the app is disconnected, the extension allows flows that require a prompt by default. In Alert mode with alerts enabled, users can opt to deny those flows instead. Outgoing requests from the system resolver remain allowed in this case. Unanswered prompts time out after 120 seconds and are denied.
 
 ## Monitoring
 
