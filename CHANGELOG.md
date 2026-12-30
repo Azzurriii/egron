@@ -2,6 +2,20 @@
 
 All notable changes to Egron. Each version links to its GitHub release, where the DMG and checksums live.
 
+## [1.9.3] - 2026-12-30
+
+### Added
+
+- **Deny connections when Egron is not running to ask** in **Settings > Protection**. In Alert mode, connections that no
+  rule decides are denied while Egron is closed, instead of allowed. DNS lookups by macOS keep working. It is off by
+  default. Thanks to [@nqt-mnm](https://github.com/nqt-mnm)
+  ([#138](https://github.com/Azzurriii/egron/issues/138)).
+
+### Changed
+
+- Network Monitor uses less CPU while traffic updates. Thanks to [@denysonf](https://github.com/denysonf) for the
+  report and samples ([#140](https://github.com/Azzurriii/egron/issues/140)).
+
 ## [1.9.2] - 2026-12-29
 
 ### Fixed
