@@ -167,6 +167,13 @@ import Testing
         #expect(IPAddress("::ffff:10.1.2.3") == IPAddress("10.1.2.3"))
     }
 
+    @Test func cidrOfMappedAddressesIsIPv4() throws {
+        #expect(CIDR("::ffff:10.0.0.0/104") == CIDR("10.0.0.0/8"))
+        #expect(CIDR("::ffff:192.0.2.7/128") == CIDR("192.0.2.7"))
+        #expect(CIDR("::ffff:0.0.0.0/96") == CIDR("0.0.0.0/0"))
+        #expect(CIDR("::ffff:10.0.0.0/129") == nil && CIDR("::ffff:10.0.0.0/64") == nil && CIDR("10.0.0.0/104") == nil)
+    }
+
     @Test func invalidInputIsRejected() {
         #expect(CIDR("10.0.0.0/33") == nil)
         #expect(CIDR("10.0.0/8") == nil)

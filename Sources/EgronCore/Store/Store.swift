@@ -314,11 +314,13 @@ public actor Store {
     }
 
     public func save(appGroups: [AppGroup]) throws {
-        try db.transaction {
-            for g in appGroups {
-                try db.run("INSERT INTO app_groups (id, json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json",
-                           [.text(g.id.uuidString), .blob(try encoder.encode(g))])
-            }
+        try db.transaction { try write(appGroups: appGroups) }
+    }
+
+    private func write(appGroups: [AppGroup]) throws {
+        for g in appGroups {
+            try db.run("INSERT INTO app_groups (id, json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json",
+                       [.text(g.id.uuidString), .blob(try encoder.encode(g))])
         }
     }
 
@@ -403,7 +405,6 @@ public actor Store {
 
     // MARK: - Whole-database operations
 
-    /// Replaces rules/groups wholesale (used by "import rules, replace existing").
     /// Commit a refresh as one snapshot. A failed write must not leave a half-updated group.
     public func saveFirewall(group: RuleGroup, rules: [Rule], blocklist: Blocklist?) throws {
         try db.transaction {
@@ -414,12 +415,16 @@ public actor Store {
         }
     }
 
-    public func replaceRules(groups: [RuleGroup], rules: [Rule]) throws {
+    /// Replaces rules, groups and app groups wholesale (used by "import rules, replace existing"). A failed write keeps
+    /// the old ones.
+    public func replaceRules(groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup]) throws {
         try db.transaction {
             try db.run("DELETE FROM rules")
             try db.run("DELETE FROM rule_groups")
+            try db.run("DELETE FROM app_groups")
+            try write(groups: groups)
+            try write(rules: rules)
+            try write(appGroups: appGroups)
         }
-        try save(groups: groups)
-        try save(rules: rules)
     }
 }

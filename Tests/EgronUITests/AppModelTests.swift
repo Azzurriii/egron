@@ -365,6 +365,17 @@ struct NoLoginItem: LoginItemControlling {
         #expect(other.rules.count == 2)
     }
 
+    @Test func replaceImportRemovesOldAppGroupsFromTheDatabase() async throws {
+        let data = try AppModel.preview.exportRulesJSON()
+        let m = AppModel.preview
+        m.addAppGroup(name: "Old", members: [T.slack.ref()])
+        await m.flushPersistence()
+        #expect(try await m.store.loadSnapshot().appGroups.count == 1)
+        try m.importRules(from: data, mode: .replace)
+        await m.flushPersistence()
+        #expect(try await m.store.loadSnapshot().appGroups.isEmpty)
+    }
+
     @Test func replaceImportKeepsEveryProfilesRulesWorking() throws {
         let source = AppModel.preview
         _ = source.addGroup(name: "Work")

@@ -84,7 +84,8 @@ public struct IPAddress: Sendable, Hashable, CustomStringConvertible {
 
 /// An address range in CIDR notation.
 ///
-/// A bare address is a /32 or /128. Host bits are cleared, so `10.0.0.5/8` is stored as `10.0.0.0/8`.
+/// A bare address is a /32 or /128. Host bits are cleared, so `10.0.0.5/8` is stored as `10.0.0.0/8`. A range of
+/// IPv4-mapped addresses is stored as IPv4, so `::ffff:10.0.0.0/104` is `10.0.0.0/8`.
 public struct CIDR: Sendable, Hashable, CustomStringConvertible {
     public let network: IPAddress
     public let prefixLength: Int
@@ -94,7 +95,9 @@ public struct CIDR: Sendable, Hashable, CustomStringConvertible {
         guard parts.count == 1 || parts.count == 2, let address = IPAddress(String(parts[0])) else { return nil }
         var prefix = address.bitWidth
         if parts.count == 2 {
-            guard let p = Int(parts[1]), (0...address.bitWidth).contains(p) else { return nil }
+            guard var p = Int(parts[1]) else { return nil }
+            if address.isIPv4, p >= 96, parts[0].contains(":") { p -= 96 }
+            guard (0...address.bitWidth).contains(p) else { return nil }
             prefix = p
         }
         self.network = IPAddress(rawBytes: Self.mask(address.bytes, prefixLength: prefix))

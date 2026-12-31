@@ -126,6 +126,30 @@ import Testing
         #expect(try await store.loadSnapshot().rules.isEmpty)
     }
 
+    @Test func aFailedReplaceKeepsTheOldRules() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("egron-replace-\(UUID().uuidString).sqlite")
+        defer { for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: url.path + suffix) } }
+        let store = try Store(location: .file(url))
+        let old = RuleGroup(name: "Old"), new = RuleGroup(name: "New")
+        let rule = Fx.rule(.deny, group: old), apps = AppGroup(name: "Chat", members: [Fx.slack.ref()])
+        try await store.save(groups: [old]); try await store.save(rules: [rule]); try await store.save(appGroups: [apps])
+
+        // Stands in for a full disk: the last write of the replacement fails.
+        let other = try SQLiteDatabase(path: url.path)
+        try other.execute("CREATE TRIGGER fail BEFORE INSERT ON app_groups BEGIN SELECT RAISE(ABORT, 'full'); END")
+        let replacement = AppGroup(name: "Browsers", members: [Fx.safari.ref()])
+        await #expect(throws: SQLiteError.self) {
+            try await store.replaceRules(groups: [new], rules: [Fx.rule(.allow, group: new)], appGroups: [replacement])
+        }
+        var saved = try await store.loadSnapshot()
+        #expect(saved.groups == [old] && saved.rules.map(\.id) == [rule.id] && saved.appGroups == [apps])
+
+        try other.execute("DROP TRIGGER fail")
+        try await store.replaceRules(groups: [new], rules: [Fx.rule(.allow, group: new)], appGroups: [replacement])
+        saved = try await store.loadSnapshot()
+        #expect(saved.groups == [new] && saved.rules.map(\.action) == [.allow] && saved.appGroups == [replacement])
+    }
+
     @Test func hostileStringsAreBoundNotInterpolated() async throws {
         let store = try Store(location: .memory)
         let evil = "x'); DROP TABLE rules; --"

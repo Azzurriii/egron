@@ -411,7 +411,7 @@ enum PersistOp: Sendable {
     case appSettings(AppSettings)
     case clearHistory
     case prune(now: Date, retentionDays: Int, cutoffs: [TrafficResolution: Int])
-    case replaceRules(groups: [RuleGroup], rules: [Rule])
+    case replaceRules(groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup])
     case barrier(CheckedContinuation<Void, Never>)
 
     func apply(to store: Store) async throws {
@@ -434,7 +434,7 @@ enum PersistOp: Sendable {
         case .appSettings(let s): try await store.saveAppSettings(s)
         case .clearHistory: try await store.clearHistory()
         case .prune(let now, let days, let cutoffs): try await store.pruneHistory(now: now, connectionRetentionDays: days, ledgerCutoffs: cutoffs)
-        case .replaceRules(let g, let r): try await store.replaceRules(groups: g, rules: r)
+        case .replaceRules(let g, let r, let a): try await store.replaceRules(groups: g, rules: r, appGroups: a)
         case .barrier(let c): c.resume()
         }
     }

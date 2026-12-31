@@ -769,8 +769,7 @@ extension AppModel {
             p.enabledGroupIDs = kept.union(importedIDs.subtracting(previousGroupIDs))
             updateProfile(p)
         }
-        persist(.replaceRules(groups: groups, rules: rules))
-        persist(.appGroups(appGroups))
+        persist(.replaceRules(groups: groups, rules: rules, appGroups: appGroups))
         pushConfiguration()
         return RulesImportSummary(addedRules: rules.count, skippedRules: 0, addedGroups: groups.count)
     }
