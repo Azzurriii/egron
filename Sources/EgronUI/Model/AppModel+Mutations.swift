@@ -6,6 +6,8 @@ extension AppModel {
     // MARK: - Plumbing
 
     public func pushConfiguration() {
+        // Say again that the change has no effect.
+        if let databaseError { lastError = databaseError; return }
         let config = engineConfiguration
         scheduleVerdictReevaluation()
         watchUntilQuitApps()
@@ -31,7 +33,8 @@ extension AppModel {
         let config = engineConfiguration
         scheduleVerdictReevaluation()
         guard let backend else { return }
-        Task { await backend.setEnabled(enabled); await backend.apply(configuration: config) }
+        let sendsRules = databaseError == nil
+        Task { await backend.setEnabled(enabled); if sendsRules { await backend.apply(configuration: config) } }
     }
 
     public func switchProfile(_ id: UUID) {

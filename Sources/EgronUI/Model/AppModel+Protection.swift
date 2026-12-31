@@ -5,6 +5,8 @@ import EgronCore
 extension AppModel {
     public func setLockdown(_ on: Bool) {
         guard on != lockdown, !on || (filterEnabled && status.isFiltering) else { return }
+        // Never show Lockdown on when the filter was not told.
+        if let databaseError { lastError = databaseError; return }
         lockdown = on
         persist(.setting(StoreKey.lockdown, on ? "1" : "0"))
         if on { clearPause() }

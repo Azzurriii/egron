@@ -51,7 +51,7 @@ extension AppModel {
 
     /// Sends the encrypted DNS configuration to the backend when it changed.
     func pushEncryptedDNS() {
-        guard let backend else { return }
+        guard databaseError == nil, let backend else { return }
         var config = encryptedDNSConfiguration
         if config == nil, settings.encryptedDNS.enabled {
             // Settings being edited keep the server in use: turning the proxy off would send lookups out unencrypted.

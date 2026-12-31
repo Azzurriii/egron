@@ -251,9 +251,10 @@ public actor Store {
         return s
     }
 
+    /// History is not worth losing the rules for, so a row that cannot be decoded is skipped.
     private func loadConnections(since connectionsSince: Date) throws -> [Connection] {
-        try db.query("SELECT json FROM connections WHERE last_seen >= ? ORDER BY last_seen DESC", [.date(connectionsSince)]) {
-            try decoder.decode(Connection.self, from: $0.data(0))
+        try db.compactQuery("SELECT json FROM connections WHERE last_seen >= ? ORDER BY last_seen DESC", [.date(connectionsSince)]) {
+            try? decoder.decode(Connection.self, from: $0.data(0))
         }
     }
 
@@ -267,8 +268,9 @@ public actor Store {
         return s
     }
 
+    /// The apps seen in history. A row that cannot be decoded is skipped.
     public func loadApps() throws -> [AppIdentity] {
-        try db.query("SELECT json FROM apps", []) { try decoder.decode(AppIdentity.self, from: $0.data(0)) }
+        try db.compactQuery("SELECT json FROM apps", []) { try? decoder.decode(AppIdentity.self, from: $0.data(0)) }
     }
 
     public func saveApps(_ apps: [AppIdentity]) throws {

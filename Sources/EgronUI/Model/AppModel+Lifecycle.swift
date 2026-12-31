@@ -45,7 +45,7 @@ extension AppModel {
         // A new install waits for the setup step that explains macOS's prompts.
         if filterActivationWanted || !holdsFilterActivation { activateFilter() }
         await backend.setEnabled(filterEnabled)
-        await backend.apply(configuration: engineConfiguration)
+        if databaseError == nil { await backend.apply(configuration: engineConfiguration) }
         pushEncryptedDNS()
     }
 
@@ -67,6 +67,8 @@ extension AppModel {
     }
 
     func load() async {
+        defer { isLoaded = true }
+        guard databaseError == nil else { bootstrapDefaults(); return }
         do {
             settings = try await store.loadAppSettings()
             refreshHomeLocation()
@@ -107,11 +109,9 @@ extension AppModel {
             await pinTeamlessAppRefs()
             await pinAppleProgramsBySigningID()
         } catch {
-            persistencePermanentlyUnavailable = true
-            persistenceFailed(error)
+            databaseFailed(error)
             bootstrapDefaults()
         }
-        isLoaded = true
     }
 
     /// `freshInstall` also turns on the built-in Apple Services group. It is false when loading failed, so a
@@ -312,7 +312,7 @@ extension AppModel {
         guard !ids.isEmpty else { return }
         rules.removeAll { ids.contains($0.id) }
         persist(.deleteRules(Array(ids)))
-        await backend?.apply(configuration: engineConfiguration)
+        if databaseError == nil { await backend?.apply(configuration: engineConfiguration) }
     }
 
     // MARK: - Events
