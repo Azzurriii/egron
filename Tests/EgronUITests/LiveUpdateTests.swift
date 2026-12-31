@@ -308,6 +308,33 @@ private final class Flag: @unchecked Sendable {
         #expect(removed.isSet)
     }
 
+    @Test func collapsedGroupKeepsItsCurrentChildrenWithoutInvalidatingTheOutline() throws {
+        let m = T.model()
+        let vm = MonitorViewModel()
+        vm.start(model: m)
+        defer { vm.stop() }
+        let group = try #require(vm.groups.first)
+        vm.setExpanded(group.id, false)
+        let outline = Flag()
+        withObservationTracking {
+            _ = vm.tableGroups
+        } onChange: { outline.set() }
+
+        let incoming = T.flow(try #require(group.app), host: "new.example", ip: "203.0.113.5", ago: 0)
+        m.connections.insert(incoming, at: 0)
+        vm.refresh()
+        #expect(!outline.isSet)
+        #expect(vm.rowsByID[group.id]?.childCount == group.childCount + 1)
+        #expect(vm.rowsByID[incoming.id]?.connection == incoming)
+        vm.setExpanded(group.id, true)
+        #expect(vm.tableGroups.first?.servers.first?.id == incoming.id)
+
+        m.connections.removeFirst()
+        vm.refresh()
+        #expect(outline.isSet)
+        #expect(vm.rowsByID[incoming.id] == nil)
+    }
+
     @Test func monitorReusesOnlyExactMatchesAcrossChanges() throws {
         let m = T.model()
         let vm = MonitorViewModel()

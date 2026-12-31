@@ -155,7 +155,7 @@ final class MonitorViewModel {
         guard let model else { return }
         baseDomains = result.baseDomains
         inRangeCount = result.inRangeCount
-        let outlineChanged = !result.index.hasSameOutline(as: shownOrder.index)
+        let outlineChanged = !result.index.hasSameOutline(as: shownOrder.index, expanded: model.monitorExpanded)
         shownOrder = ShownOrder(basis: input.basis, index: result.index)
         now = input.now
         rowsByID = result.index
@@ -229,7 +229,7 @@ final class MonitorViewModel {
         let baseDomains: [String: String]
     }
 
-    /// Only value types cross the actor boundary. A cancelled pass never publishes its rows or caches.
+    /// Only immutable snapshots cross the actor boundary. A cancelled pass never publishes its rows or caches.
     private nonisolated struct Snapshot {
         let now: Date
         let basis: ShownOrder.Basis
@@ -270,9 +270,9 @@ final class MonitorViewModel {
             else if visibleCount == 0 { reason = .filtered }
             else { reason = nil }
 
-            var built = MonitorViewModel.makeGroups(from: connections, buckets: buckets, grouping: basis.grouping,
-                                                     sortOrder: basis.sortOrder, previous: previous.index)
-            if hold, previous.basis == basis { built = previous.applied(to: built) }
+            let built = MonitorViewModel.makeGroups(from: connections, buckets: buckets, grouping: basis.grouping,
+                                                     sortOrder: basis.sortOrder, previous: previous.index,
+                                                     held: hold && previous.basis == basis ? previous : nil)
             return ResultRows(index: MonitorRowIndex(built, serverCount: visibleCount), reason: reason,
                               inRangeCount: inRangeCount, baseDomains: cache)
         }
@@ -293,7 +293,7 @@ final class MonitorViewModel {
 
     private nonisolated static func makeGroups(from list: ArraySlice<Connection>, buckets: [String: [Int]],
                                                grouping: ConnectionGrouping, sortOrder: [KeyPathComparator<MonitorRow>],
-                                               previous: MonitorRowIndex) -> [MonitorRow] {
+                                               previous: MonitorRowIndex, held: ShownOrder?) -> [MonitorRow] {
         // Filtering and bucketing preserve AppModel's newest-first order, including the id tie-break.
         let needsServerSort = sortOrder != defaultSortOrder
         let groups = buckets.map { k, indices -> MonitorRow in
@@ -336,6 +336,7 @@ final class MonitorViewModel {
                 if network != server.network { network = CommonText.multiple }
                 return server
             }
+            let sorted = needsServerSort ? MonitorRowOrder.sorted(servers, using: sortOrder) : servers
             return MonitorRow(
                 id: id, kind: .group, grouping: grouping, title: title, subtitle: nil,
                 app: grouping == .apps ? first.app : nil, countryCode: grouping == .countries ? k : nil,
@@ -343,9 +344,10 @@ final class MonitorViewModel {
                 network: network, interface: interface,
                 port: 0, portText: "", sent: sent, received: received,
                 lastSeen: first.lastSeen, isLive: live, isIncoming: false,
-                childCount: indices.count, servers: needsServerSort ? MonitorRowOrder.sorted(servers, using: sortOrder) : servers, connection: nil)
+                servers: held?.held(sorted, in: id) ?? sorted, connection: nil)
         }
-        return MonitorRowOrder.sorted(groups, using: sortOrder)
+        let sorted = MonitorRowOrder.sorted(groups, using: sortOrder)
+        return held?.held(sorted, in: nil) ?? sorted
     }
 
     private nonisolated static func serverRow(_ c: Connection, grouping: ConnectionGrouping) -> MonitorRow {
@@ -357,7 +359,7 @@ final class MonitorViewModel {
             location: geo?.localizedShortName ?? CommonText.unknown,
             network: c.endpoint.localizedNetwork, interface: c.interface.localizedName,
             port: Int(c.endpoint.port), portText: c.endpoint.portAndProtocol, sent: c.bytesSent, received: c.bytesReceived,
-            lastSeen: c.lastSeen, isLive: c.isLive, isIncoming: c.direction == .incoming, childCount: 0, connection: c)
+            lastSeen: c.lastSeen, isLive: c.isLive, isIncoming: c.direction == .incoming, connection: c)
     }
 }
 
@@ -365,7 +367,7 @@ final class MonitorViewModel {
 ///
 /// The whole list is sorted again every second, so this avoids what made `sorted(using:)` slow here: it reads each
 /// column into a plain array once and sorts positions by those values, instead of reading key paths and moving
-/// whole rows (which are large) on every comparison. Equal values are settled by comparing ids as plain text, not
+/// row references on every comparison. Equal values are settled by comparing ids as plain text, not
 /// by the rules of the user's language.
 nonisolated enum MonitorRowOrder {
     private typealias Step = (Int, Int) -> ComparisonResult
@@ -419,7 +421,7 @@ nonisolated enum MonitorRowOrder {
     }
 }
 
-/// Keep each large row only in its table array. Lookups store two offsets instead of a second row.
+/// Offsets support both ID lookups and preserving row order while hovering.
 nonisolated struct MonitorRowIndex {
     let groups: [MonitorRow]
     private var positions: [String: (group: Int, server: Int?)] = [:]
@@ -434,9 +436,11 @@ nonisolated struct MonitorRowIndex {
         }
     }
 
-    func hasSameOutline(as other: Self) -> Bool {
+    func hasSameOutline(as other: Self, expanded: Set<String>) -> Bool {
         groups.elementsEqual(other.groups) { left, right in
-            left.id == right.id && left.servers.elementsEqual(right.servers) { $0.id == $1.id }
+            guard left.id == right.id else { return false }
+            if left === right || !expanded.contains(left.id) { return true }
+            return left.servers.elementsEqual(right.servers) { $0.id == $1.id }
         }
     }
 
@@ -467,16 +471,7 @@ private nonisolated struct ShownOrder {
     var basis: Basis?
     var index = MonitorRowIndex()
 
-    func applied(to sorted: [MonitorRow]) -> [MonitorRow] {
-        held(sorted, in: nil).map { g in
-            guard index[g.id] != nil else { return g }
-            var g = g
-            g.servers = held(g.servers, in: g.id)
-            return g
-        }
-    }
-
-    private func held(_ rows: [MonitorRow], in groupID: String?) -> [MonitorRow] {
+    func held(_ rows: [MonitorRow], in groupID: String?) -> [MonitorRow] {
         var known: [(position: Int, index: Int)] = []
         var added: [Int] = []
         for i in rows.indices {

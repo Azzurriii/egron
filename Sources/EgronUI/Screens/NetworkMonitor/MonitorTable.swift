@@ -18,6 +18,8 @@ struct MonitorTable: View {
 
     private var table: some View {
         @Bindable var model = model
+        // Read expansion here so opening a group always gets the latest child list.
+        let expanded = model.monitorExpanded
         return Table(of: MonitorRow.self, selection: selection, sortOrder: $vm.sortOrder, columnCustomization: $model.monitorColumns) {
             TableColumn(vm.firstColumnTitle, value: \.title) { item in
                 MonitorCell(id: item.id, vm: vm) { row in
@@ -95,7 +97,8 @@ struct MonitorTable: View {
         } rows: {
             ForEach(vm.tableGroups) { group in
                 DisclosureTableRow(group, isExpanded: expansion(group.id)) {
-                    ForEach(group.servers) { TableRow($0) }
+                    // Keep one real child for the native disclosure triangle while collapsed.
+                    ForEach(group.servers.prefix(expanded.contains(group.id) ? group.childCount : 1)) { TableRow($0) }
                 }
             }
         }
