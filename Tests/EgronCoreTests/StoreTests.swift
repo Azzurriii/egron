@@ -237,6 +237,14 @@ import Testing
         #expect(b.totals(.m5, now: now).bytesIn == 42)
     }
 
+    @Test func pruneDropsExpiredDirtyKeys() {
+        let now = Date()
+        var ledger = TrafficLedger()
+        ledger.add(.init(bytesIn: 1), res: .tenSeconds, start: Int(now.timeIntervalSince1970) - 7200, appID: Fx.node.id)
+        ledger.prune(now: now)
+        #expect(!ledger.hasDirtyRows)
+    }
+
     @Test func pruneDropsOldBuckets() {
         let now = Date()
         var l = TrafficLedger()

@@ -69,4 +69,64 @@ import Testing
         #expect(model.lastError == nil)
         #expect(try await model.store.setting(StoreKey.mode) == OperatingMode.silentDeny.rawValue)
     }
+
+    @Test(arguments: [true, false])
+    func quitDuringBackoff(spaceFreed: Bool) async throws {
+        let model = AppModel(store: try Store(location: .memory))
+        model.persistenceRetryDelay = { _ in .seconds(30) }
+        var attempts = 0
+        model.applyPersist = { op, store in
+            attempts += 1
+            if attempts == 1 || !spaceFreed { throw SQLiteError(code: SQLITE_FULL, message: "database or disk is full", sql: "COMMIT") }
+            try await op.apply(to: store)
+        }
+        model.persist(.setting(StoreKey.lockdown, "0"))
+        await model.flushPersistence()
+        #expect(attempts == 1)
+        model.persist(.setting(StoreKey.lockdown, "1"))
+        await model.stop()
+        #expect(attempts == (spaceFreed ? 3 : 2))
+        #expect(model.persistenceUnavailable == !spaceFreed)
+        let saved = try await model.store.setting(StoreKey.lockdown)
+        #expect(saved == (spaceFreed ? "1" : nil))
+    }
+
+    @Test func invalidRuleDoesNotBlockLaterWrites() async throws {
+        let model = AppModel(store: try Store(location: .memory))
+        let invalid = Rule(action: .deny, condition: RuleCondition(),
+                           createdAt: Date(timeIntervalSince1970: .infinity), groupID: UUID())
+        model.persist(.rules([invalid]))
+        model.persist(.setting(StoreKey.lockdown, "1"))
+        await model.flushPersistence()
+        #expect(model.persistenceUnavailable)
+        #expect(model.lastError != nil)
+        #expect(model.persistenceQueue.isEmpty)
+        #expect(try await model.store.setting(StoreKey.lockdown) == "1")
+    }
+
+    @Test func trafficCoalescesDuringBackoff() async throws {
+        let model = AppModel(store: try Store(location: .memory))
+        model.persistenceRetryDelay = { _ in .seconds(30) }
+        var full = true
+        model.applyPersist = { op, store in
+            if full {
+                full = false
+                throw SQLiteError(code: SQLITE_FULL, message: "database or disk is full", sql: "COMMIT")
+            }
+            try await op.apply(to: store)
+        }
+        model.persist(.setting(StoreKey.lockdown, "1"))
+        await model.flushPersistence()
+        let start = TrafficLedger.bucketStart(Date(), .minute)
+        for _ in 0..<100 {
+            model.ledger.add(.init(bytesIn: 1), res: .minute, start: start, appID: "io.egron.app")
+            model.flushDirtyState()
+        }
+        #expect(model.persistenceQueue.count == 1)
+        await model.flushPersistence()
+        let rows = try await model.store.loadSnapshot().trafficRows
+        #expect(rows.count == 1)
+        #expect(rows.first?.cell.bytesIn == 100)
+        #expect(!model.persistenceUnavailable)
+    }
 }

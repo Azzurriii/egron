@@ -107,6 +107,7 @@ extension AppModel {
             await pinTeamlessAppRefs()
             await pinAppleProgramsBySigningID()
         } catch {
+            persistencePermanentlyUnavailable = true
             persistenceFailed(error)
             bootstrapDefaults()
         }
@@ -555,7 +556,10 @@ extension AppModel {
             pushConfiguration()
         }
         let cutoffs = ledger.prune(now: now)
-        persist(.prune(now: now, retentionDays: settings.historyRetentionDays, cutoffs: cutoffs))
+        // The next minute's prune includes these expired rows too.
+        if !persistenceFailedOps {
+            persist(.prune(now: now, retentionDays: settings.historyRetentionDays, cutoffs: cutoffs))
+        }
         let keep = now.addingTimeInterval(-Double(max(1, settings.historyRetentionDays)) * 86_400)
         refreshConnections()
         let kept = connectionsSince(keep).count

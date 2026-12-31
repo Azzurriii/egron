@@ -93,6 +93,7 @@ public struct TrafficLedger: Sendable {
             cutoffs[res] = cutoff
             tables[res] = tables[res]?.filter { $0.key >= cutoff }
         }
+        dirty = dirty.filter { $0.start >= (cutoffs[$0.resolution] ?? .min) }
         return cutoffs
     }
 
