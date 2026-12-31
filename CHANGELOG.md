@@ -2,6 +2,22 @@
 
 All notable changes to Egron. Each version links to its GitHub release, where the DMG and checksums live.
 
+## [1.9.4] - 2026-12-31
+
+### Changed
+
+- Network Monitor uses less CPU when many new connections arrive and apps change order, most of all with apps
+  collapsed. Thanks to [@denysonf](https://github.com/denysonf) for testing 1.9.3 and reporting back
+  ([#140](https://github.com/Azzurriii/egron/issues/140)).
+
+### Fixed
+
+- Changes that could not be saved, for example because the disk was full, are kept while Egron is open and saved once
+  there is space again. Before, they were lost, and the command line tool could not change anything until Egron
+  restarted. The error now says when the disk is full. Thanks to [@timbillapp](https://github.com/timbillapp) for the
+  report and diagnosis and [@shiwng](https://github.com/shiwng) for the fix
+  ([#142](https://github.com/Azzurriii/egron/issues/142)).
+
 ## [1.9.3] - 2026-12-30
 
 ### Added
