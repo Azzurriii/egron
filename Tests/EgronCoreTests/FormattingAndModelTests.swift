@@ -128,6 +128,54 @@ import Testing
         }
     }
 
+    @Test func aBroaderRuleThatEndsSoonerIsNotAReplacement() {
+        let slack = AppMatcher.app(Fx.slack.ref()), hour = Fx.t0.addingTimeInterval(3600)
+        func redundant(_ broad: RuleLifetime, _ narrow: RuleLifetime) -> Bool {
+            let kept = Fx.rule(.deny, app: slack, server: .host("ads.example.com"), lifetime: narrow)
+            return !RuleAnalyzer.redundantRuleIDs(in: [Fx.rule(.deny, app: slack, lifetime: broad), kept], now: Fx.t0).isEmpty
+        }
+        for lifetime in [RuleLifetime.until(hour), .untilQuit, .untilLogout, .untilRestart] {
+            #expect(!redundant(lifetime, .forever))
+            #expect(redundant(.forever, lifetime) && redundant(lifetime, lifetime))
+        }
+        #expect(redundant(.until(hour), .until(hour.addingTimeInterval(-60))) && !redundant(.until(hour), .until(hour.addingTimeInterval(60))))
+    }
+
+    /// Deleting a rule listed as redundant changes no verdict, for every combination of three rules from this pool.
+    @Test func deletingARedundantRuleChangesNoVerdict() {
+        let extra = RuleGroup(name: "Extra"), off = RuleGroup(name: "Off", isEnabled: false), groups = [Fx.group, extra, off]
+        let profiles = [Profile(name: "All", enabledGroupIDs: Set(groups.map(\.id))), Profile(name: "Home", enabledGroupIDs: [Fx.group.id])]
+        let servers: [ServerMatcher] = [.any, .domain("example.com"), .domain("cdn.example.com"), .host("ads.cdn.example.com")]
+        var pool: [Rule] = []
+        for server in servers {
+            for action in [RuleAction.allow, .deny] {
+                pool.append(Fx.rule(action, server: server))
+                pool.append(Fx.rule(action, server: server, port: .single(443), group: extra))
+            }
+            pool.append(Fx.rule(.deny, server: server, transport: .tcp, group: off))
+            pool.append(Fx.rule(.deny, server: server, transport: .tcp, lifetime: .until(Fx.t0.addingTimeInterval(60))))
+        }
+        let requests = ["example.com", "cdn.example.com", "ads.cdn.example.com", "other.example"].map { Fx.req(host: $0) }
+        func verdicts(_ rules: [Rule], _ profile: Profile) -> [RuleAction] {
+            let engine = Fx.engine(rules, groups: groups, profile: profile, mode: .alert)
+            return [Fx.t0, Fx.t0.addingTimeInterval(120)].flatMap { now in requests.map { engine.evaluate($0, now: now).action } }
+        }
+        var listed = 0, changed = 0
+        for a in pool.indices {
+            for b in pool.indices.dropFirst(a + 1) {
+                for c in pool.indices.dropFirst(b + 1) {
+                    let rules = [pool[a], pool[b], pool[c]]
+                    let redundant = RuleAnalyzer.redundantRuleIDs(in: rules, groups: groups, profiles: profiles, now: Fx.t0)
+                    guard !redundant.isEmpty else { continue }
+                    listed += 1
+                    let kept = rules.filter { !redundant.contains($0.id) }
+                    if profiles.contains(where: { verdicts(rules, $0) != verdicts(kept, $0) }) { changed += 1 }
+                }
+            }
+        }
+        #expect(listed > 0 && changed == 0, "\(changed) of \(listed)")
+    }
+
     @Test func suggestionsFlagRedundantMissingAndUnused() {
         let now = Fx.t0
         let broad = Fx.rule(.allow, app: .app(Fx.slack.ref()))

@@ -35,9 +35,13 @@ public struct RuleSuggestion: Sendable, Hashable, Identifiable {
 
 /// Housekeeping analysis behind "Tidy Up", plus the facts behind "How this rule is evaluated".
 public enum RuleAnalyzer {
-    /// Pairwise coverage depends on rule definitions and which rules have expired.
-    /// App installation, program hashes and recent matches can change independently.
-    public static func redundantRuleIDs(in rules: [Rule], now: Date) -> Set<UUID> {
+    /// The rules that can be deleted without changing a verdict. It depends on the rule definitions, the groups and
+    /// profiles they apply in, and which rules have expired. App installation, program hashes and recent matches can
+    /// change independently.
+    /// - Parameter competing: Every rule the filter evaluates, when `rules` is only the part that can be edited.
+    public static func redundantRuleIDs(in rules: [Rule], competing: [Rule]? = nil, groups: [RuleGroup] = [],
+                                        profiles: [Profile] = [], now: Date) -> Set<UUID> {
+        let context = Context(rules: competing ?? rules, groups: groups, profiles: profiles, now: now)
         // Only an exact host or a parent domain can cover a named server, apart
         // from wildcard and Apple rules. Keep covers() as the final authority.
         var hosts: [String: [Int]] = [:], domains: [String: [Int]] = [:]
@@ -53,7 +57,7 @@ public enum RuleAnalyzer {
         }
         func redundant(_ rule: Rule) -> Bool {
             func matches(_ indices: [Int]?) -> Bool {
-                indices?.contains { rules[$0].id != rule.id && covers(rules[$0], rule) } == true
+                indices?.contains { rules[$0].id != rule.id && context.replaces(rules[$0], rule) } == true
             }
             if matches(general) { return true }
             let name: String
@@ -81,13 +85,76 @@ public enum RuleAnalyzer {
         })
     }
 
+    /// What decides, besides `covers`, whether deleting a rule changes a verdict.
+    private struct Context {
+        let groups: [UUID: RuleGroup]
+        let profiles: [Profile]
+        /// The rules that can win over another, by action. A rule in a group that is off counts: it can be turned on.
+        let candidates: [RuleAction: [Rule]]
+
+        init(rules: [Rule], groups: [RuleGroup], profiles: [Profile], now: Date) {
+            self.groups = Dictionary(groups.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            self.profiles = profiles
+            candidates = Dictionary(grouping: rules.filter { $0.isEnabled && !$0.lifetime.isExpired(at: now) }, by: \.action)
+        }
+
+        /// True when `broad` takes over every connection `narrow` decides once `narrow` is deleted.
+        func replaces(_ broad: Rule, _ narrow: Rule) -> Bool {
+            covers(broad, narrow) && lasts(broad, asLongAs: narrow) && applies(broad, whereverAppliesA: narrow)
+                && !candidates.contains { action, rules in
+                    action != narrow.action && rules.contains {
+                        mayOverlap($0.condition, narrow.condition) && overrides(narrow, $0) && overrides($0, broad)
+                    }
+                }
+        }
+
+        private func overrides(_ a: Rule, _ b: Rule) -> Bool { RuleEngine.takesPrecedence(a, over: b) }
+
+        private func lasts(_ broad: Rule, asLongAs narrow: Rule) -> Bool {
+            switch (broad.lifetime, narrow.lifetime) {
+            case (.forever, _): true
+            case (.until(let a), .until(let b)): a >= b
+            // "Until Quit" ends with the app each rule is for.
+            case (.untilQuit, .untilQuit): broad.condition.app == narrow.condition.app
+            default: broad.lifetime == narrow.lifetime
+            }
+        }
+
+        private func applies(_ broad: Rule, whereverAppliesA narrow: Rule) -> Bool {
+            broad.groupID == narrow.groupID || (groups[broad.groupID]?.isEnabled == true && profiles.allSatisfy {
+                !$0.enabledGroupIDs.contains(narrow.groupID) || $0.enabledGroupIDs.contains(broad.groupID)
+            })
+        }
+    }
+
+    /// False only when no connection can match both conditions.
+    private static func mayOverlap(_ a: RuleCondition, _ b: RuleCondition) -> Bool {
+        if case .app(let x) = a.app, case .app(let y) = b.app, !x.isSameApp(as: y) { return false }
+        let server: Bool = switch (a.server, b.server) {
+        case (.host(let x), .host(let y)): x == y || DomainName.normalize(x) == DomainName.normalize(y)
+        case (.domain(let d), .host(let h)), (.host(let h), .domain(let d)): DomainName.matches(host: h, domain: d)
+        case (.domain(let x), .domain(let y)): DomainName.matches(host: x, domain: y) || DomainName.matches(host: y, domain: x)
+        case (.appleDomains, .host(let h)), (.host(let h), .appleDomains): AppleServices.isAppleDomain(h)
+        case (.cidr(let x), .cidr(let y)): x.covers(y) || y.covers(x)
+        case (.country(let x), .country(let y)): !x.isDisjoint(with: y)
+        default: true
+        }
+        let port: Bool = switch (a.port, b.port) {
+        case (.range(let x, let y), .range(let z, let w)): max(min(x, y), min(z, w)) <= min(max(x, y), max(z, w))
+        default: a.port.covers(b.port) || b.port.covers(a.port)
+        }
+        return server && port && (a.transport == .any || b.transport == .any || a.transport == b.transport)
+            && (a.direction == .both || b.direction == .both || a.direction == b.direction)
+            && (a.interface == .any || b.interface == .any || a.interface == b.interface)
+    }
+
     /// `appInstalled` reports whether a rule's app still exists, and `codeHash` the code directory hash of the file
     /// at a path now; both injectable for tests.
-    public static func suggestions(rules: [Rule], groups: [RuleGroup], now: Date = Date(),
+    public static func suggestions(rules: [Rule], groups: [RuleGroup], profiles: [Profile] = [], now: Date = Date(),
                                    redundantIDs: Set<UUID>? = nil,
                                    appInstalled: (AppRef) -> Bool = defaultAppInstalled,
                                    codeHash: (String) -> String? = AppIdentityResolver.codeHash(executablePath:)) -> [RuleSuggestion] {
-        let redundant = redundantIDs ?? redundantRuleIDs(in: rules, now: now)
+        let redundant = redundantIDs ?? redundantRuleIDs(in: rules, groups: groups, profiles: profiles, now: now)
         var out: [RuleSuggestion] = []
         for r in rules {
             if case .app(let ref) = r.condition.app, !appInstalled(ref) { out.append(.init(ruleID: r.id, kind: .appMissing)) }
@@ -99,6 +166,7 @@ public enum RuleAnalyzer {
         return out
     }
 
+    /// Looks only at the saved path. `AppModel` also finds an app that was moved.
     public static func defaultAppInstalled(_ ref: AppRef) -> Bool {
         guard let path = ref.path else { return true }
         let bundlePath = path.components(separatedBy: ".app/").first.map { path.contains(".app/") ? $0 + ".app" : path } ?? path
@@ -142,13 +210,14 @@ public enum RuleAnalyzer {
     }
 
     /// How `rule` is evaluated, in the order to tell it. Never empty.
-    public static func facts(about rule: Rule, in rules: [Rule], groups: [RuleGroup], appInstalled: (AppRef) -> Bool = defaultAppInstalled) -> [RuleFact] {
+    public static func facts(about rule: Rule, in rules: [Rule], groups: [RuleGroup], profiles: [Profile] = [], now: Date = Date(),
+                             appInstalled: (AppRef) -> Bool = defaultAppInstalled) -> [RuleFact] {
         var facts: [RuleFact] = []
         if !rule.isEnabled { return [.ruleOff] }
         let group = groups.first { $0.id == rule.groupID }
         if let group, !group.isEnabled { return [.groupOff(group.name)] }
         if case .app(let ref) = rule.condition.app, !appInstalled(ref) { return [.appMissing] }
-        let others = rules.filter { $0.id != rule.id && $0.isEnabled && !$0.lifetime.isExpired(at: Date()) }
+        let others = rules.filter { $0.id != rule.id && $0.isEnabled && !$0.lifetime.isExpired(at: now) }
         if rule.isPriority {
             facts.append(.priority(overriding: others.filter { !$0.isPriority && $0.action != rule.action && overlaps($0, rule) }.count))
         } else if let priority = others.first(where: { $0.isPriority && $0.action != rule.action && overlaps($0, rule) }) {
@@ -157,7 +226,8 @@ public enum RuleAnalyzer {
         if let broader = others.first(where: { covers($0, rule) && $0.condition.specificity < rule.condition.specificity }) {
             facts.append(.moreSpecific(than: broader))
         }
-        if let redundant = others.first(where: { covers($0, rule) }) { facts.append(.alreadyDecided(by: redundant)) }
+        let context = Context(rules: others, groups: groups, profiles: profiles, now: now)
+        if let redundant = others.first(where: { context.replaces($0, rule) }) { facts.append(.alreadyDecided(by: redundant)) }
         let spec = rule.condition.specificity
         if let conflict = others.first(where: { $0.isPriority == rule.isPriority && $0.action != rule.action && $0.condition.specificity == spec && overlaps($0, rule) }) {
             facts.append(rule.action == .deny ? .winsTie(with: conflict) : .losesTie(with: conflict))

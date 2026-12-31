@@ -101,8 +101,9 @@ window begins or ends is not cut. The filter judges connections waiting at an al
 a schedule, so a window that begins can answer them. A schedule is validated when it is decoded (at least one day, days 1 to 7,
 times inside the day), so the filter rejects a configuration with a malformed one. A filter extension older than the app
 ignores the schedule and applies the rule at all times until the update replaces it. Tidy Up treats a scheduled rule as
-covering only rules with the same schedule. Choosing a schedule in the editor needs Egron Pro; existing scheduled rules keep
-applying without it.
+covering only rules with the same schedule. It lists a rule as redundant only when the broader rule lasts at least as long,
+applies in every profile where the listed one does, and no rule with another action would win once the listed one is gone.
+Choosing a schedule in the editor needs Egron Pro; existing scheduled rules keep applying without it.
 
 ## 2. Which applicable rule wins (first difference decides)
 0. **Priority.** A priority rule (`Rule.isPriority`) beats every rule that is not one, and every blocklist entry. Between priority

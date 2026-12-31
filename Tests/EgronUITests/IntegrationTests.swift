@@ -642,6 +642,36 @@ private final class Counter: @unchecked Sendable {
         #expect(m.ruleSuggestions.count == 2 && calls.value > afterFirst + 1)
     }
 
+    @Test func redundantSuggestionsFollowProfilesAndSubscribedRules() throws {
+        let m = AppModel.preview
+        let mine = m.defaultGroup!.id
+        let extra = RuleGroup(name: "Extra")
+        var subscribed = RuleGroup(name: "Subscribed")
+        subscribed.subscription = RuleSubscription(url: try #require(URL(string: "https://example.com/rules")), at: Date())
+        m.groups += [extra, subscribed]
+        m.profiles[0].enabledGroupIDs = [mine, extra.id]
+        func rule(_ action: RuleAction, _ server: ServerMatcher, _ group: UUID) -> Rule {
+            Rule(action: action, condition: RuleCondition(server: server), groupID: group)
+        }
+        let narrow = rule(.deny, .host("ads.cdn.example.com"), mine)
+        m.rules = [narrow, rule(.deny, .domain("example.com"), extra.id)]
+        #expect(m.suggestion(for: narrow) == .redundant)
+        m.profiles[0].enabledGroupIDs = [mine]
+        #expect(m.suggestion(for: narrow) == nil)
+        m.profiles[0].enabledGroupIDs = [mine, extra.id, subscribed.id]
+        #expect(m.suggestion(for: narrow) == .redundant)
+        m.rules.append(rule(.allow, .domain("cdn.example.com"), subscribed.id))
+        #expect(m.suggestion(for: narrow) == nil)
+    }
+
+    @Test func aMovedAppIsNotReportedMissing() {
+        let m = AppModel.preview
+        let old = "/Applications/Moved/Finder.app/Contents/MacOS/Finder"
+        #expect(m.appInstalled(AppRef(name: "Finder", bundleID: "com.apple.finder", path: old)))
+        #expect(!m.appInstalled(AppRef(name: "Finder", bundleID: "com.apple.finder", path: old, identifyBy: .path)))
+        #expect(!m.appInstalled(AppRef(name: "Gone", bundleID: "example.egron.not-installed", path: old)))
+    }
+
     @Test func trafficReportsAreCachedUntilTheDataChanges() {
         let m = T.model()
         let first = m.trafficReport(range: .h24)
