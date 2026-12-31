@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import EgronCore
 
 nonisolated extension Error {
@@ -11,8 +12,19 @@ nonisolated extension Error {
         case let error as RulesArchive.ImportError: error.text
         case let error as DBIPDatabase.Failure: error.text
         case let error as BlocklistDownload.Failure: error.text
+        case let error as SQLiteError: error.text
         default: localizedDescription
         }
+    }
+}
+
+nonisolated private extension SQLiteError {
+    var text: String {
+        if code == SQLITE_FULL {
+            return String(localized: "Your disk is full. Free up some space, then try again.")
+        }
+        return String(localized: "SQLite error \(String(code)): \(message)",
+                        comment: "A SQLite error code, then the message SQLite gives.")
     }
 }
 

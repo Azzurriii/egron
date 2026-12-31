@@ -297,9 +297,16 @@ public final class AppModel {
     @ObservationIgnored var commandSession: UUID?
     @ObservationIgnored var commandInProgress = false
     @ObservationIgnored var persistenceUnavailable = false
+    @ObservationIgnored var persistencePermanentlyUnavailable = false
+    @ObservationIgnored var persistenceFailedOps = false
+    @ObservationIgnored var persistenceRetryAttempt = 0
+    @ObservationIgnored var persistenceQueue: [PersistOp] = []
     @ObservationIgnored var tasks: [Task<Void, Never>] = []
-    @ObservationIgnored var persistence: AsyncStream<PersistOp>.Continuation
     @ObservationIgnored var persistenceWriter: Task<Void, Never>?
+    @ObservationIgnored var applyPersist: @MainActor (PersistOp, Store) async throws -> Void = { try await $0.apply(to: $1) }
+    @ObservationIgnored var persistenceRetryDelay: (Int) -> Duration = { attempt in
+        .milliseconds(min(30_000, 500 * (1 << min(attempt, 6))))
+    }
     @ObservationIgnored let log = Logger(subsystem: "io.egron.app", category: "model")
 
     // MARK: - Construction
@@ -312,15 +319,6 @@ public final class AppModel {
         self.evaluator = evaluator
         self.geoIP = geoIP
         self.alertQueue = alertQueue
-        let (stream, continuation) = AsyncStream<PersistOp>.makeStream(bufferingPolicy: .unbounded)
-        self.persistence = continuation
-        self.persistenceWriter = Task { [weak self] in
-            for await op in stream {
-                guard let store = self?.store else { break }
-                do { try await op.apply(to: store) }
-                catch { self?.persistenceFailed(error) }
-            }
-        }
     }
 
     /// Falls back to an in-memory store, reported through `lastError`, if the database cannot be opened.
@@ -339,6 +337,7 @@ public final class AppModel {
         let model = AppModel(store: store, backend: backend, evaluator: evaluator, geoIP: geoIP, alertQueue: alertQueue)
         if let raw = UserDefaults.standard.string(forKey: lastRouteKey), let last = Route(rawValue: raw) { model.route = last }
         model.persistenceUnavailable = startupError != nil
+        model.persistencePermanentlyUnavailable = startupError != nil
         model.lastError = startupError
         return model
     }
@@ -440,7 +439,75 @@ enum PersistOp: Sendable {
 }
 
 extension AppModel {
-    func persist(_ op: PersistOp) { persistence.yield(op) }
+    func persist(_ op: PersistOp) {
+        if case .barrier(let continuation) = op, persistenceFailedOps {
+            continuation.resume()
+            return
+        }
+        persistenceQueue.append(op)
+        guard persistenceWriter == nil else { return }
+        persistenceWriter = Task { [weak self] in
+            drain: while true {
+                guard let outcome = await self?.drainPersistence() else { break drain }
+                switch outcome {
+                case .finished:
+                    guard let self else { break drain }
+                    if !self.persistenceQueue.isEmpty { continue drain }
+                    self.persistenceWriter = nil
+                    return
+                case .retry(let delay):
+                    do { try await Task.sleep(for: delay) } catch { break drain }
+                }
+            }
+            self?.persistenceWriter = nil
+        }
+    }
+
+    private enum PersistenceDrainOutcome {
+        case finished, retry(Duration)
+    }
+
+    private func drainPersistence() async -> PersistenceDrainOutcome {
+        while let op = persistenceQueue.first {
+            if case .barrier(let continuation) = op {
+                persistenceQueue.removeFirst()
+                continuation.resume()
+                continue
+            }
+            do {
+                try await applyPersist(op, store)
+                persistenceQueue.removeFirst()
+                persistenceRetryAttempt = 0
+            } catch {
+                let firstFailure = !persistenceFailedOps
+                persistenceFailedOps = true
+                persistenceUnavailable = true
+                if firstFailure { persistenceFailed(error) }
+                else { log.error("persistence retry failed: \(String(describing: error), privacy: .public)") }
+                resumeQueuedBarriers()
+                let attempt = persistenceRetryAttempt
+                persistenceRetryAttempt += 1
+                return .retry(persistenceRetryDelay(attempt))
+            }
+        }
+        if persistenceFailedOps {
+            persistenceFailedOps = false
+            if !persistencePermanentlyUnavailable { persistenceUnavailable = false }
+        }
+        return .finished
+    }
+
+    private func resumeQueuedBarriers() {
+        let barriers = persistenceQueue.compactMap { op -> CheckedContinuation<Void, Never>? in
+            guard case .barrier(let continuation) = op else { return nil }
+            return continuation
+        }
+        persistenceQueue.removeAll { op in
+            if case .barrier = op { return true }
+            return false
+        }
+        for barrier in barriers { barrier.resume() }
+    }
 
     func persistenceFailed(_ error: Error) {
         persistenceUnavailable = true
