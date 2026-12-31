@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import AppKit
 import SwiftUI
 import Observation
@@ -297,9 +298,17 @@ public final class AppModel {
     @ObservationIgnored var commandSession: UUID?
     @ObservationIgnored var commandInProgress = false
     @ObservationIgnored var persistenceUnavailable = false
+    @ObservationIgnored var persistencePermanentlyUnavailable = false
+    @ObservationIgnored var persistenceFailedOps = false
+    @ObservationIgnored var persistenceRetryAttempt = 0
+    @ObservationIgnored var persistenceQueue: ArraySlice<PersistOp> = []
+    @ObservationIgnored var persistenceRetry: Task<Void, Never>?
     @ObservationIgnored var tasks: [Task<Void, Never>] = []
-    @ObservationIgnored var persistence: AsyncStream<PersistOp>.Continuation
     @ObservationIgnored var persistenceWriter: Task<Void, Never>?
+    @ObservationIgnored var applyPersist: @MainActor (PersistOp, Store) async throws -> Void = { try await $0.apply(to: $1) }
+    @ObservationIgnored var persistenceRetryDelay: (Int) -> Duration = { attempt in
+        .milliseconds(min(30_000, 500 * (1 << min(attempt, 6))))
+    }
     @ObservationIgnored let log = Logger(subsystem: "io.egron.app", category: "model")
 
     // MARK: - Construction
@@ -312,15 +321,6 @@ public final class AppModel {
         self.evaluator = evaluator
         self.geoIP = geoIP
         self.alertQueue = alertQueue
-        let (stream, continuation) = AsyncStream<PersistOp>.makeStream(bufferingPolicy: .unbounded)
-        self.persistence = continuation
-        self.persistenceWriter = Task { [weak self] in
-            for await op in stream {
-                guard let store = self?.store else { break }
-                do { try await op.apply(to: store) }
-                catch { self?.persistenceFailed(error) }
-            }
-        }
     }
 
     /// Falls back to an in-memory store, reported through `lastError`, if the database cannot be opened.
@@ -339,6 +339,7 @@ public final class AppModel {
         let model = AppModel(store: store, backend: backend, evaluator: evaluator, geoIP: geoIP, alertQueue: alertQueue)
         if let raw = UserDefaults.standard.string(forKey: lastRouteKey), let last = Route(rawValue: raw) { model.route = last }
         model.persistenceUnavailable = startupError != nil
+        model.persistencePermanentlyUnavailable = startupError != nil
         model.lastError = startupError
         return model
     }
@@ -440,7 +441,75 @@ enum PersistOp: Sendable {
 }
 
 extension AppModel {
-    func persist(_ op: PersistOp) { persistence.yield(op) }
+    func persist(_ op: PersistOp) {
+        persistenceQueue.append(op)
+        // An explicit flush (including quit) gets one immediate attempt during backoff.
+        if case .barrier = op {
+            persistenceRetry?.cancel()
+            persistenceRetry = nil
+        }
+        startPersistenceWriter()
+    }
+
+    private func startPersistenceWriter() {
+        guard persistenceWriter == nil, persistenceRetry == nil else { return }
+        persistenceWriter = Task { [weak self] in
+            await self?.drainPersistence()
+        }
+    }
+
+    private func drainPersistence() async {
+        defer { persistenceWriter = nil }
+        while let op = persistenceQueue.first {
+            do {
+                if case .barrier(let continuation) = op {
+                    continuation.resume()
+                } else {
+                    try await applyPersist(op, store)
+                }
+            } catch {
+                if let sqlite = error as? SQLiteError,
+                   [SQLITE_FULL, SQLITE_BUSY, SQLITE_LOCKED, SQLITE_IOERR, SQLITE_CANTOPEN].contains(sqlite.code & 0xff) {
+                    if !persistenceFailedOps { persistenceFailed(error) }
+                    persistenceFailedOps = true
+                    resumeQueuedBarriers()
+                    let delay = persistenceRetryDelay(persistenceRetryAttempt)
+                    persistenceRetryAttempt += 1
+                    persistenceRetry = Task { [weak self] in
+                        do { try await Task.sleep(for: delay) } catch { return }
+                        guard !Task.isCancelled, let self else { return }
+                        self.persistenceRetry = nil
+                        self.startPersistenceWriter()
+                    }
+                    return
+                }
+                // A deterministic failure cannot be repaired by replaying the same payload.
+                // Keep CLI writes disabled, but let independent saves proceed.
+                persistencePermanentlyUnavailable = true
+                persistenceFailed(error)
+            }
+            persistenceRetryAttempt = 0
+            persistenceQueue.removeFirst()
+            // ArraySlice pops in constant time but retains its backing storage.
+            if persistenceQueue.startIndex >= persistenceQueue.count {
+                persistenceQueue = ArraySlice(Array(persistenceQueue))
+            }
+        }
+        persistenceFailedOps = false
+        persistenceUnavailable = persistencePermanentlyUnavailable
+    }
+
+    private func resumeQueuedBarriers() {
+        let barriers = persistenceQueue.compactMap { op -> CheckedContinuation<Void, Never>? in
+            guard case .barrier(let continuation) = op else { return nil }
+            return continuation
+        }
+        persistenceQueue.removeAll { op in
+            if case .barrier = op { return true }
+            return false
+        }
+        for barrier in barriers { barrier.resume() }
+    }
 
     func persistenceFailed(_ error: Error) {
         persistenceUnavailable = true
@@ -450,11 +519,13 @@ extension AppModel {
 
     public func flushPersistence() async {
         await settleVerdicts()
-        flushDirtyState()
+        flushDirtyState(force: true)
         await withCheckedContinuation { persist(.barrier($0)) }
     }
 
-    func flushDirtyState() {
+    func flushDirtyState(force: Bool = false) {
+        // Dirty IDs and ledger keys already coalesce updates until the next successful drain.
+        guard force || !persistenceFailedOps else { return }
         applyMatchCounts()
         if !dirtyFlowIDs.isEmpty {
             persist(.connections(dirtyFlowIDs.compactMap { flows[$0] }))
