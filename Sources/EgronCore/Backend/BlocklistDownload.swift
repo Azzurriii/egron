@@ -206,7 +206,8 @@ public enum BlocklistDownload {
                dataTask.currentRequest?.value(forHTTPHeaderField: "If-None-Match") != nil {
                 return completionHandler(.allow)
             }
-            var failed: Error? = (200..<300).contains(status) ? nil : Failure.http(status)
+            // We never request a byte range. A 206 body could parse as a smaller valid list.
+            var failed: Error? = (200..<300).contains(status) && status != 206 ? nil : Failure.http(status)
             if failed == nil {
                 do { try lock.withLock { try body.admit(expectedLength: response.expectedContentLength) } } catch { failed = error }
             }

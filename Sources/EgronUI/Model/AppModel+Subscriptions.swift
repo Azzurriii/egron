@@ -38,7 +38,7 @@ extension AppModel {
     }
 
     /// Downloads a subscribed list now and records the result with `apply`.
-    public func refreshBlocklist(_ id: UUID) async {
+    public func refreshBlocklist(_ id: UUID, confirmReduction: ((Blocklist, Int) -> Bool)? = nil) async {
         guard let list = blocklists.first(where: { $0.id == id }), let url = list.remoteURL,
               !refreshingBlocklistIDs.contains(id) else { return }
         let tag = list.entries.isEmpty ? nil : list.eTag
@@ -50,7 +50,7 @@ extension AppModel {
         if case .failure(let error) = result, error is CancellationError || (error as? URLError)?.code == .cancelled { return }
         // The list may have been removed, or its address changed, while it downloaded.
         guard let i = blocklists.firstIndex(where: { $0.id == id }), blocklists[i].remoteURL == url, blocklists[i].version == list.version else { return }
-        apply(result, toListAt: i, at: clock())
+        apply(result, toListAt: i, at: clock(), confirmReduction: confirmReduction)
     }
 
     /// Starts a download for every subscribed list that is due (`BlocklistDownload.isDue`). Runs at launch and then once a minute.
@@ -66,12 +66,25 @@ extension AppModel {
 
     /// Records a download. New entries replace the old ones only when they differ, so the filter is sent a list again
     /// only when its content changed; a failure leaves the entries as they were.
-    func apply(_ result: Result<BlocklistDownload.Update, Error>, toListAt i: Int, at now: Date) {
+    func apply(_ result: Result<BlocklistDownload.Update, Error>, toListAt i: Int, at now: Date,
+               confirmReduction: ((Blocklist, Int) -> Bool)? = nil) {
         blocklists[i].checkedAt = now
         switch result {
         case .success(.notModified):
             blocklists[i].lastError = nil
         case .success(.downloaded(let parsed, let tag)):
+            // A truncated file can still parse. Keep the old validator so the next check can recover.
+            let list = blocklists[i]
+            if list.entryCount >= 10, parsed.entries.count * 2 < list.entryCount {
+                let approved = confirmReduction?(list, parsed.entries.count) ?? false
+                // A modal confirmation can run the event loop.
+                guard blocklists.indices.contains(i), blocklists[i].version == list.version,
+                      blocklists[i].remoteURL == list.remoteURL else { return }
+                guard approved else {
+                    blocklists[i].lastError = String(localized: "The download contains fewer than half the previous entries. Choose Update Now to review it.")
+                    break
+                }
+            }
             blocklists[i].lastError = nil
             blocklists[i].eTag = tag
             blocklists[i].skippedLines = parsed.rejectedLines

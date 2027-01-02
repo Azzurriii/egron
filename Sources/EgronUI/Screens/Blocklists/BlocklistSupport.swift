@@ -66,7 +66,18 @@ extension AppModel {
     /// "Update Now": a failure is also shown as an alert.
     func refreshBlocklistReportingErrors(_ id: UUID) {
         Task {
-            await refreshBlocklist(id)
+            var declined = false
+            await refreshBlocklist(id) { list, count in
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = String(localized: "Update “\(list.name)”?")
+                alert.informativeText = String(localized: "The download may be incomplete. Entries would drop from \(Formatting.count(list.entryCount)) to \(Formatting.count(count)).")
+                alert.addButton(withTitle: String(localized: "Cancel"))
+                alert.addButton(withTitle: String(localized: "Update Now")).hasDestructiveAction = true
+                declined = alert.runModal() != .alertSecondButtonReturn
+                return !declined
+            }
+            guard !declined else { return }
             if let list = blocklists.first(where: { $0.id == id }), let error = list.lastError {
                 fail(String(localized: "Couldn’t update “\(list.name)”"), error)
             }

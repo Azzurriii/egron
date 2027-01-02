@@ -91375,6 +91375,76 @@
         }
       }
     },
+    "The download contains fewer than half the previous entries. Choose Update Now to review it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Download enthält weniger als die Hälfte der bisherigen Einträge. Wähle „Jetzt aktualisieren“, um ihn zu prüfen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La descarga contiene menos de la mitad de las entradas anteriores. Elige “Actualizar ahora” para revisarla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le téléchargement contient moins de la moitié des entrées précédentes. Choisissez « Mettre à jour » pour le vérifier."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il download contiene meno della metà delle voci precedenti. Scegli “Aggiorna ora” per verificarlo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロードした項目数が前回の半分未満です。「今すぐ更新」を選択して確認してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다운로드한 항목 수가 이전의 절반 미만입니다. ‘지금 업데이트’를 선택하여 확인하세요."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O download contém menos da metade das entradas anteriores. Selecione “Atualizar Agora” para conferir."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В загруженном списке меньше половины прежнего числа записей. Выберите «Обновить сейчас», чтобы проверить список."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bản tải xuống có số mục ít hơn một nửa so với trước. Chọn “Cập nhật ngay” để kiểm tra."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载的条目数不足原来的一半。请选择“立即更新”进行检查。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下載的項目數不到原來的一半。請選擇「立即更新」進行檢查。"
+          }
+        }
+      }
+    },
     "The download has no domains, addresses or ranges Egron can read (%lld lines skipped)." : {
       "localizations" : {
         "de" : {
@@ -91713,6 +91783,82 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下載的檔案不是文字檔。"
+          }
+        }
+      }
+    },
+    "The download may be incomplete. Entries would drop from %@ to %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Download ist möglicherweise unvollständig. Die Anzahl der Einträge würde von %1$@ auf %2$@ sinken."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The download may be incomplete. Entries would drop from %1$@ to %2$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La descarga podría estar incompleta. El número de entradas bajaría de %1$@ a %2$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le téléchargement est peut-être incomplet. Le nombre d’entrées passerait de %1$@ à %2$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il download potrebbe essere incompleto. Il numero di voci scenderebbe da %1$@ a %2$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロードが不完全な可能性があります。項目数が%1$@件から%2$@件に減ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다운로드가 불완전할 수 있습니다. 항목 수가 %1$@개에서 %2$@개로 줄어듭니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O download pode estar incompleto. O número de entradas cairia de %1$@ para %2$@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возможно, список загружен не полностью. Число записей уменьшится с %1$@ до %2$@."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bản tải xuống có thể chưa đầy đủ. Số mục sẽ giảm từ %1$@ xuống %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载的内容可能不完整。条目数将从 %1$@ 减少到 %2$@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下載的內容可能不完整。項目數將從 %1$@ 減少到 %2$@。"
           }
         }
       }
@@ -101508,6 +101654,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "每月更新資料庫"
+          }
+        }
+      }
+    },
+    "Update “%@”?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ aktualisieren?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Actualizar “%@”?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mettre à jour « %@ » ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiornare “%@”?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」を更新しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘%@’을(를) 업데이트할까요?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atualizar “%@”?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновить «%@»?"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cập nhật “%@”?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新“%@”吗？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要更新「%@」嗎？"
           }
         }
       }
