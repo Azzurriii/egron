@@ -762,7 +762,9 @@ extension AppModel {
     }
 
     private func replaceRules(_ archive: RulesArchive) -> RulesImportSummary {
-        for list in blocklists where list.ruleGroupID != nil { removeBlocklist(list.id) }
+        let removed = Set(blocklists.compactMap { $0.ruleGroupID == nil ? nil : $0.id })
+        blocklists.removeAll { removed.contains($0.id) }
+        if let selectedBlocklistID, removed.contains(selectedBlocklistID) { self.selectedBlocklistID = nil }
         let previousGroupIDs = Set(groups.map(\.id))
         groups = archive.groups.enumerated().map { var g = $1; g.sortOrder = $0; return g }
         rules = archive.rules
@@ -770,13 +772,15 @@ extension AppModel {
         // Every profile, not only the active one: a profile left naming only the replaced groups would apply no
         // rule at all once it becomes active. A group kept by id keeps each profile's choice; new groups are on.
         let importedIDs = Set(groups.map(\.id))
-        for var p in profiles {
-            let kept = p.enabledGroupIDs.intersection(importedIDs)
-            p.enabledGroupIDs = kept.union(importedIDs.subtracting(previousGroupIDs))
-            updateProfile(p)
+        let added = importedIDs.subtracting(previousGroupIDs)
+        profiles = profiles.map { profile in
+            var p = profile
+            p.enabledGroupIDs.formIntersection(importedIDs)
+            p.enabledGroupIDs.formUnion(added)
+            p.enabledBlocklistIDs.subtract(removed)
+            return p
         }
-        persist(.replaceRules(groups: groups, rules: rules))
-        persist(.appGroups(appGroups))
+        persist(.replaceRules(groups: groups, rules: rules, appGroups: appGroups, profiles: profiles, removingBlocklists: removed))
         pushConfiguration()
         return RulesImportSummary(addedRules: rules.count, skippedRules: 0, addedGroups: groups.count)
     }
