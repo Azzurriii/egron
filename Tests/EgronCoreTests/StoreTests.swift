@@ -225,6 +225,31 @@ import Testing
         #expect(ledger.topApps(.h24, now: now).first?.app.name == "Slack")
     }
 
+    /// Days recorded in one time zone keep their traffic, on the same date, when read in one less than 12 hours away.
+    @Test(arguments: [("America/New_York", "Europe/London"), ("Europe/London", "America/New_York"),
+                      ("America/Los_Angeles", "Europe/Berlin"), ("Europe/London", "Europe/London")])
+    func dailyTotalsSurviveATimeZoneChange(from: String, to: String) throws {
+        var home = Calendar(identifier: .gregorian), away = home
+        home.timeZone = try #require(TimeZone(identifier: from))
+        away.timeZone = try #require(TimeZone(identifier: to))
+        // 30 days across the end of daylight saving time in both Europe and the United States.
+        let last = try #require(home.date(from: DateComponents(year: 2026, month: 11, day: 10, hour: 12)))
+        let now = try #require(away.date(from: DateComponents(year: 2026, month: 11, day: 10, hour: 23)))
+        var ledger = TrafficLedger()
+        for day in 0..<40 {
+            let date = try #require(home.date(byAdding: .day, value: -day, to: last))
+            ledger.record(app: Fx.slack, at: date, bytesIn: UInt64(day + 1), calendar: home)
+        }
+        for (range, days) in [(TrafficRange.d7, 7), (.d30, 30)] {
+            let expected = (1...days).reversed().map(UInt64.init)
+            #expect(ledger.series(range, now: now, calendar: away).map(\.bytesIn) == expected)
+            #expect(ledger.topApps(range, now: now, calendar: away).first?.bytesIn == expected.reduce(0, +))
+        }
+        let months = ledger.series(.m12, now: now, calendar: away).map(\.bytesIn).suffix(3)
+        let october: UInt64 = (11...40).reduce(0, +), november: UInt64 = (1...10).reduce(0, +)
+        #expect(Array(months) == [0, october, november])
+    }
+
     @Test func dirtyRowsRoundTripThroughLoad() {
         let now = Date()
         var a = TrafficLedger()

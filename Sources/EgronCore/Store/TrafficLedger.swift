@@ -109,30 +109,22 @@ public struct TrafficLedger: Sendable {
             TrafficSample(bucketStart: Date(timeIntervalSince1970: TimeInterval(start)), bytesIn: c.bytesIn, bytesOut: c.bytesOut,
                           connections: c.connections, denied: c.denied)
         }
-        switch range {
-        case .m5, .m15, .h1, .h24:
-            let n: Int = [.m5: 30, .m15: 15, .h1: 60, .h24: 24][range]!
-            let step = range.resolution.rawValue
-            let end = Self.bucketStart(now, range.resolution, calendar: calendar)
-            return (0..<n).map { i in let s = end - (n - 1 - i) * step; return sample(s, cell(s)) }
-        case .d7, .d30:
-            let n = range == .d7 ? 7 : 30
-            let today = calendar.startOfDay(for: now)
-            return (0..<n).map { i in
-                let d = calendar.date(byAdding: .day, value: -(n - 1 - i), to: today) ?? today
-                let s = Int(d.timeIntervalSince1970)
-                return sample(s, cell(s))
+        /// Adds up the days that fall in each interval, given the interval starts. A day belongs to the interval its
+        /// middle is in: days start at local midnight, which moves by hours when the time zone changes.
+        func summed(_ starts: [Date]) -> [TrafficSample] {
+            var sums = [Cell](repeating: Cell(), count: starts.count)
+            for start in table.keys {
+                let middle = Date(timeIntervalSince1970: TimeInterval(start) + Self.halfDay)
+                guard middle >= starts[0], let i = starts.lastIndex(where: { $0 <= middle }) else { continue }
+                sums[i].add(cell(start))
             }
-        case .m12:
-            let thisMonth = calendar.dateInterval(of: .month, for: now)?.start ?? now
-            let months: [Date] = (0..<12).map { i in calendar.date(byAdding: .month, value: -(11 - i), to: thisMonth) ?? thisMonth }
-            var sums = [Cell](repeating: Cell(), count: 12)
-            for (start, _) in table {
-                let d = Date(timeIntervalSince1970: TimeInterval(start))
-                guard let idx = months.lastIndex(where: { $0 <= d }), d >= months[0] else { continue }
-                sums[idx].add(cell(start))
-            }
-            return months.enumerated().map { sample(Int($0.element.timeIntervalSince1970), sums[$0.offset]) }
+            return zip(starts, sums).map { sample(Int($0.timeIntervalSince1970), $1) }
+        }
+        let starts = bucketStarts(range, now: now, calendar: calendar)
+        if range.resolution == .day { return summed(starts) }
+        return starts.map { date in
+            let start = Int(date.timeIntervalSince1970)
+            return sample(start, cell(start))
         }
     }
 
@@ -144,7 +136,8 @@ public struct TrafficLedger: Sendable {
 
     public func topApps(_ range: TrafficRange, limit: Int = 6, now: Date = Date(), calendar: Calendar = .current) -> [AppTraffic] {
         let table = tables[range.resolution] ?? [:]
-        let first = firstBucket(range, now: now, calendar: calendar)
+        let starts = bucketStarts(range, now: now, calendar: calendar)
+        let first = Int(starts[0].timeIntervalSince1970 - (range.resolution == .day ? Self.halfDay : 0))
         var perApp: [String: Cell] = [:]
         for (start, byApp) in table where start >= first {
             for (id, c) in byApp { perApp[id, default: Cell()].add(c) }
@@ -158,7 +151,21 @@ public struct TrafficLedger: Sendable {
             .prefix(limit).map { $0 }
     }
 
-    private func firstBucket(_ range: TrafficRange, now: Date, calendar: Calendar) -> Int {
-        series(range, now: now, calendar: calendar).first.map { Int($0.bucketStart.timeIntervalSince1970) } ?? 0
+    private static let halfDay: TimeInterval = 43_200
+
+    /// Share the interval boundaries without aggregating every application's traffic twice in topApps.
+    private func bucketStarts(_ range: TrafficRange, now: Date, calendar: Calendar) -> [Date] {
+        switch range {
+        case .m5, .m15, .h1, .h24:
+            let step = range.resolution.rawValue
+            let count = Int(range.duration) / step
+            let end = Self.bucketStart(now, range.resolution, calendar: calendar)
+            return (0..<count).reversed().map { Date(timeIntervalSince1970: TimeInterval(end - $0 * step)) }
+        case .d7, .d30, .m12:
+            let component: Calendar.Component = range == .m12 ? .month : .day
+            let count = range == .m12 ? 12 : (range == .d7 ? 7 : 30)
+            let end = calendar.dateInterval(of: component, for: now)?.start ?? now
+            return (0..<count).reversed().map { calendar.date(byAdding: component, value: -$0, to: end) ?? end }
+        }
     }
 }
