@@ -24,18 +24,30 @@ extension AppModel {
 
     func restoreSnapshot(_ id: String) async throws {
         guard isLoaded, databaseError == nil, !persistenceUnavailable else { throw CocoaError(.fileReadUnknown) }
+        guard !restoreInProgress else { throw CocoaError(.userCancelled) }
+        restoreInProgress = true
+        defer { restoreInProgress = false }
+
+        let session = commandSession
+        let revision = policyWriteRevision
+        let original = currentPolicy
         await withCheckedContinuation { persist(.barrier($0)) }
         guard !persistenceUnavailable else { throw CocoaError(.fileWriteUnknown) }
-        let revision = analysisRevision
-        let original = currentPolicy
         let saved = try await store.readSnapshot(id, at: clock())
         try Task.checkCancellation()
-        // Reading large lists suspends this actor. Do not replace an edit made while we waited.
-        guard revision == analysisRevision, activeProfileID == original.activeProfileID, mode == original.mode,
-              blocklists.map(\.version) == original.blocklists.map(\.version),
-              blocklists.map(\.status) == original.blocklists.map(\.status),
-              databaseError == nil, !persistenceUnavailable else { throw CocoaError(.userCancelled) }
 
+        // Restore is a one-shot transaction. A failed restore must never replay later
+        // in the background. The last check, COMMIT and publication cannot interleave.
+        try await store.restorePolicy(saved, replacing: original, at: clock()) { [self] in
+            try Task.checkCancellation()
+            guard session == commandSession, revision == policyWriteRevision,
+                  databaseError == nil, !persistenceUnavailable else { throw CocoaError(.userCancelled) }
+        } afterCommit: { [self] in
+            installRestoredPolicy(saved)
+        }
+    }
+
+    private func installRestoredPolicy(_ saved: PolicySnapshot) {
         pendingRuleMatches.removeAll()
         pendingBlocklistMatches.removeAll()
         dirtyRuleIDs.removeAll()
@@ -52,9 +64,6 @@ extension AppModel {
         blocklists = saved.blocklists
         activeProfileID = saved.activeProfileID
         mode = saved.mode
-        persist(.restore(saved, original, clock()))
         pushConfiguration()
-        await withCheckedContinuation { persist(.barrier($0)) }
-        guard !persistenceUnavailable else { throw CocoaError(.fileWriteUnknown) }
     }
 }

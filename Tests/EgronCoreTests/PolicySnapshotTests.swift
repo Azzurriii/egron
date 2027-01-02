@@ -49,7 +49,8 @@ struct PolicySnapshotTests {
         try await store.save(blocklist: old.blocklists[0])
         let db = try SQLiteDatabase(path: url.path)
         try db.execute("CREATE TRIGGER fail BEFORE INSERT ON settings BEGIN SELECT RAISE(ABORT, 'full'); END")
-        await #expect(throws: SQLiteError.self) { try await store.restorePolicy(new, replacing: old, at: Fx.t0) }
+        await #expect(throws: SQLiteError.self) { try await store.restorePolicy(new, replacing: old, at: Fx.t0, beforeCommit: {},
+                                          afterCommit: { Issue.record("Published a failed restore") }) }
         let state = try await store.loadSnapshot()
         #expect(state.blocklists.map(\.id) == old.blocklists.map(\.id))
         #expect(state.rules.map(\.id) == old.rules.map(\.id))

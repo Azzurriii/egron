@@ -504,9 +504,11 @@ public actor Store {
 
     /// Commit the recovery point and all related policy tables together. Leave traffic,
     /// app settings, filter state, Lockdown and pause untouched.
-    public func restorePolicy(_ policy: PolicySnapshot, replacing previous: PolicySnapshot, at now: Date) throws {
+    public func restorePolicy(_ policy: PolicySnapshot, replacing previous: PolicySnapshot, at now: Date,
+                              beforeCommit: @escaping @MainActor @Sendable () throws -> Void,
+                              afterCommit: @escaping @MainActor @Sendable () -> Void) throws {
         try policy.validate()
-        try db.transaction {
+        try db.transaction(beforeCommit: beforeCommit, afterCommit: afterCommit) {
             try writeSnapshot(previous, name: nil, at: now)
             try db.run("DELETE FROM rules")
             try db.run("DELETE FROM rule_groups")

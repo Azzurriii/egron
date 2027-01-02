@@ -110,11 +110,25 @@ final class SQLiteDatabase {
         return out
     }
 
-    func transaction<T>(_ body: () throws -> T) throws -> T {
+    func transaction<T>(beforeCommit: (@MainActor @Sendable () throws -> Void)? = nil,
+                        afterCommit: (@MainActor @Sendable () -> Void)? = nil,
+                        _ body: () throws -> T) throws -> T {
         try execute("BEGIN IMMEDIATE")
         do {
             let v = try body()
-            try execute("COMMIT")
+            if beforeCommit != nil || afterCommit != nil {
+                // The Store stays isolated throughout. No other statement can run on
+                // this connection between the final policy check and COMMIT.
+                func finish() throws {
+                    try MainActor.assumeIsolated { try beforeCommit?() }
+                    try execute("COMMIT")
+                    MainActor.assumeIsolated { afterCommit?() }
+                }
+                if Thread.isMainThread { try finish() }
+                else { try DispatchQueue.main.sync(execute: finish) }
+            } else {
+                try execute("COMMIT")
+            }
             return v
         } catch {
             try? execute("ROLLBACK")
