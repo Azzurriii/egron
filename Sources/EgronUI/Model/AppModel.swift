@@ -389,7 +389,7 @@ extension AppModel {
     }
 
     public var engineConfiguration: RuleEngine.Configuration {
-        RuleEngine.Configuration(rules: rules, groups: groups.map(\.localCopy), blocklists: blocklists, appGroups: appGroups,
+        RuleEngine.Configuration(rules: rules, groups: groups.map(\.localCopy), blocklists: blocklists.filter { $0.status != .reportOnly }, appGroups: appGroups,
                                  profile: activeProfile, mode: mode, filterEnabled: filterEnabled,
                                  allowIncomingFromLocalNetwork: settings.allowIncomingFromLocalNetwork, pause: pause, lockdown: lockdown,
                                  denyWhenNoAppToAsk: settings.deniesWhenNoAppToAsk)

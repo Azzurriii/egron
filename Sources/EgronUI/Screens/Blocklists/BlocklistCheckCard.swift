@@ -15,7 +15,7 @@ struct BlocklistCheckCard: View {
     /// Re-runs the check when the text or anything that can change the answer (lists on/off, entries) changes.
     private var taskKey: TaskKey {
         var h = Hasher()
-        for l in model.blocklists { h.combine(l.id); h.combine(l.isEnabled); h.combine(l.entries.count) }
+        for l in model.blocklists { h.combine(l.version); h.combine(l.status) }
         return TaskKey(query: query, lists: h.finalize())
     }
 
@@ -71,6 +71,10 @@ struct BlocklistCheckCard: View {
                     }
                     .help("Create an allow rule that overrides this list for this address")
                 }
+            }
+        case .reported(let id, let name):
+            line(symbol: "list.bullet", color: .secondary, text: [name, String(localized: "Report Only")].commaJoined) {
+                Button("Show List") { onShowList(id) }
             }
         case .onDisabledList(let listName):
             line(symbol: "checkmark.circle.fill", color: Theme.allowed,

@@ -86,6 +86,7 @@ public struct MapPin: Identifiable, Hashable, Sendable {
 public enum BlocklistCheck: Hashable, Sendable {
     case empty
     case blocked(listName: String, entry: String)
+    case reported(UUID, String)
     case onDisabledList(listName: String)
     case clear
 }

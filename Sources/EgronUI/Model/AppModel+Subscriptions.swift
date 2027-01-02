@@ -5,7 +5,7 @@ extension AppModel {
     /// Subscribes to the list at `url` (HTTPS only) and turns it on in the active profile. Subscribing to an address
     /// that is already a list downloads that list again. Throws when the download cannot be used; nothing is created then.
     @discardableResult
-    public func subscribeToBlocklist(url: URL, name: String? = nil) async throws -> Blocklist {
+    public func subscribeToBlocklist(url: URL, name: String? = nil, reportOnly: Bool = false) async throws -> Blocklist {
         if let existing = blocklists.first(where: { $0.remoteURL == url }) {
             await refreshBlocklist(existing.id)
             if let list = blocklists.first(where: { $0.id == existing.id }) {
@@ -27,6 +27,7 @@ extension AppModel {
                              summary: "A list you subscribed to. Egron downloads it again every week and keeps the last good copy if a download fails. It reads the list as data only: one domain, address or range per line.",
                              source: .remote(url: url), entries: parsed.entries, updatedAt: now,
                              sortOrder: (blocklists.map(\.sortOrder).max() ?? -1) + 1)
+        if reportOnly { list.status = .reportOnly }
         list.checkedAt = now
         list.eTag = tag
         list.skippedLines = parsed.rejectedLines

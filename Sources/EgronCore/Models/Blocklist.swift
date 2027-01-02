@@ -86,7 +86,7 @@ public enum BlocklistSource: Sendable, Hashable, Codable {
 }
 
 public enum BlocklistStatus: String, Sendable, Hashable, Codable {
-    case on, off
+    case on, off, reportOnly
 }
 
 public struct Blocklist: Sendable, Codable, Hashable, Identifiable {
@@ -94,7 +94,11 @@ public struct Blocklist: Sendable, Codable, Hashable, Identifiable {
     public var name: String
     public var summary: String
     public var source: BlocklistSource
-    public var isEnabled: Bool
+    // Keep the original flag false in report mode, including for older readers and the filter.
+    private var reportOnly: Bool?
+    public var isEnabled: Bool {
+        didSet { if isEnabled { reportOnly = nil } }
+    }
     public var entries: [BlocklistEntry]
     /// Connections this list blocked since local midnight (`AppModel` resets it when the day changes).
     public var blockedToday: Int
@@ -118,7 +122,13 @@ public struct Blocklist: Sendable, Codable, Hashable, Identifiable {
 
     public var entryCount: Int { entries.count }
 
-    public var status: BlocklistStatus { isEnabled ? .on : .off }
+    public var status: BlocklistStatus {
+        get { isEnabled ? .on : reportOnly == true ? .reportOnly : .off }
+        set {
+            isEnabled = newValue == .on
+            reportOnly = newValue == .reportOnly ? true : nil
+        }
+    }
 
     public var location: String {
         switch source {
@@ -139,7 +149,36 @@ public struct BlocklistIndex: Sendable {
     private var hosts: [String: UUID] = [:]
     private var domains: [String: UUID] = [:]
     private var addresses: [IPAddress: Source] = [:]
-    private var ranges: [(CIDR, Source)] = []
+    // Group networks by address family and prefix. A lookup visits only populated
+    // prefix lengths, longest first, independent of how many networks a list contains.
+    private struct Networks: Sendable {
+        var byPrefix: [Int: [UInt128: Source]] = [:]
+        var lengths: [Int] = []
+
+        private func key(_ address: IPAddress) -> UInt128 {
+            address.bytes.reduce(0) { ($0 << 8) | UInt128($1) }
+        }
+
+        mutating func insert(_ range: CIDR, source: Source) {
+            let prefix = range.prefixLength
+            if byPrefix[prefix] == nil {
+                lengths.append(prefix)
+                lengths.sort(by: >)
+            }
+            let bits = key(range.network) >> (range.network.bitWidth - prefix)
+            if byPrefix[prefix]?[bits] == nil { byPrefix[prefix, default: [:]][bits] = source }
+        }
+
+        func match(_ address: IPAddress) -> (Source, Int)? {
+            let bits = key(address)
+            for prefix in lengths {
+                if let hit = byPrefix[prefix]?[bits >> (address.bitWidth - prefix)] { return (hit, prefix) }
+            }
+            return nil
+        }
+    }
+    private var v4 = Networks()
+    private var v6 = Networks()
 
     public init(lists: [Blocklist]) {
         // Reserve by kind to avoid a second large hash table during a resize.
@@ -159,7 +198,10 @@ public struct BlocklistIndex: Sendable {
                 case .host: if hosts[e.value] == nil { hosts[e.value] = list.id }
                 case .domain: if domains[e.value] == nil { domains[e.value] = list.id }
                 case .ip: if let ip = IPAddress(e.value) { addresses[ip] = addresses[ip] ?? src }
-                case .cidr: if let c = CIDR(e.value) { ranges.append((c, src)) }
+                case .cidr:
+                    if let c = CIDR(e.value) {
+                        if c.network.isIPv4 { v4.insert(c, source: src) } else { v6.insert(c, source: src) }
+                    }
                 }
             }
         }
@@ -194,9 +236,11 @@ public struct BlocklistIndex: Sendable {
                 }
             }
         }
-        if !addresses.isEmpty || !ranges.isEmpty, let ip, let addr = IPAddress(ip) {
+        if !addresses.isEmpty || !v4.lengths.isEmpty || !v6.lengths.isEmpty, let ip, let addr = IPAddress(ip) {
             if let s = addresses[addr] { consider(s, spec(rank: 4, detail: 0)) }
-            for (cidr, s) in ranges where cidr.contains(addr) { consider(s, spec(rank: 2, detail: cidr.prefixLength)) }
+            if best == nil, let (source, prefix) = (addr.isIPv4 ? v4 : v6).match(addr) {
+                consider(source, spec(rank: 2, detail: prefix))
+            }
         }
         return best
     }

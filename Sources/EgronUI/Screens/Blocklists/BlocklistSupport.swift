@@ -11,10 +11,14 @@ extension Blocklist {
         switch source { case .ruleGroup: "folder"; case .imported: "doc.text"; case .builtIn: "shield.checkered"; case .remote: "link" }
     }
     /// A subscribed list whose last download failed still blocks with its last good entries.
-    var statusTitle: String { lastError != nil && isEnabled ? String(localized: "Update failed") : status == .on ? String(localized: "On") : String(localized: "Off") }
+    var statusTitle: String {
+        if status == .reportOnly { return String(localized: "Report Only") }
+        if lastError != nil && isEnabled { return String(localized: "Update failed") }
+        return isEnabled ? String(localized: "On") : String(localized: "Off")
+    }
     var statusTone: TagLabel.Tone {
         if lastError != nil && isEnabled { return .warning }
-        switch status { case .on: return .success; case .off: return .neutral }
+        switch status { case .on: return .success; case .off, .reportOnly: return .neutral }
     }
     var importedFileURL: URL? {
         if case .imported(let path) = source { URL(fileURLWithPath: path) } else { nil }
@@ -86,7 +90,7 @@ extension AppModel {
 }
 
 @MainActor enum BlocklistFiles {
-    static func chooseFiles() -> [URL] {
+    static func chooseFiles() -> (urls: [URL], reportOnly: Bool) {
         let panel = NSOpenPanel()
         panel.title = String(localized: "Import Blocklist")
         panel.message = String(localized: "Choose text files with one domain, address or range per line. Egron reads them as data only.")
@@ -94,7 +98,12 @@ extension AppModel {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
-        return panel.runModal() == .OK ? panel.urls : []
+        let report = NSButton(checkboxWithTitle: String(localized: "Report only for new lists"), target: nil, action: nil)
+        report.sizeToFit()
+        panel.accessoryView = report
+        panel.isAccessoryViewDisclosed = true
+        let accepted = panel.runModal() == .OK
+        return (accepted ? panel.urls : [], report.state == .on)
     }
 
     static func exportEntries(of list: Blocklist, model: AppModel) {

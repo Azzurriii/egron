@@ -107,33 +107,33 @@ struct BlocklistsScreen: View {
                     Text(list.name).fontWeight(.medium).lineLimit(1)
                     Text(list.localizedSource).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .dimmed(!list.isEnabled)
+                .dimmed(list.status == .off)
             }
             .width(min: 150, ideal: 260)
 
             TableColumn("Contains") { list in
-                Text(BlocklistKindsCache.kinds(for: list)).dimmed(!list.isEnabled)
+                Text(BlocklistKindsCache.kinds(for: list)).dimmed(list.status == .off)
             }
             .width(min: 70, ideal: 110)
 
             TableColumn("Source", value: \Blocklist.sourceTitle) { list in
-                Label(list.sourceTitle, systemImage: list.sourceSymbol).dimmed(!list.isEnabled)
+                Label(list.sourceTitle, systemImage: list.sourceSymbol).dimmed(list.status == .off)
             }
             .width(min: 76, ideal: 100)
 
             TableColumn("Entries", value: \Blocklist.entryCount) { list in
-                Text(Formatting.count(list.entryCount)).tabularNumbers().dimmed(!list.isEnabled)
+                Text(Formatting.count(list.entryCount)).tabularNumbers().dimmed(list.status == .off)
             }
             .width(min: 56, ideal: 80)
             .alignment(.numeric)
 
             TableColumn("Updated", value: \Blocklist.updatedAt) { list in
-                Text(list.updatedText).tabularNumbers().lineLimit(1).dimmed(!list.isEnabled)
+                Text(list.updatedText).tabularNumbers().lineLimit(1).dimmed(list.status == .off)
             }
             .width(min: 76, ideal: 130)
 
             TableColumn("Blocked", value: \Blocklist.blockedToday) { list in
-                Text(list.isEnabled ? Formatting.count(list.blockedToday) : String(localized: "Off")).tabularNumbers().dimmed(!list.isEnabled)
+                Text(list.isEnabled ? Formatting.count(list.blockedToday) : String(localized: "Off")).tabularNumbers().dimmed(list.status == .off)
             }
             .width(min: 56, ideal: 70)
             .alignment(.numeric)
@@ -159,6 +159,7 @@ struct BlocklistsScreen: View {
     @ViewBuilder private func contextMenu(for ids: Set<UUID>) -> some View {
         if let id = ids.first, let list = model.blocklists.first(where: { $0.id == id }) {
             Button(list.isEnabled ? "Disable" : "Enable") { model.toggleBlocklist(id) }
+            if list.status != .reportOnly { Button("Report Only") { model.setBlocklistStatus(id, .reportOnly) } }
             Button("Show Details") { show(id) }
             if list.importedFileURL != nil {
                 Button("Reveal Source File in Finder") { BlocklistFiles.reveal(list, model: model) }
@@ -213,10 +214,11 @@ struct BlocklistsScreen: View {
 
     private func chooseAndImport() {
         guard model.requirePro(.blocklists) else { return }
-        importFiles(BlocklistFiles.chooseFiles())
+        let choice = BlocklistFiles.chooseFiles()
+        importFiles(choice.urls, reportOnly: choice.reportOnly)
     }
 
-    private func importFiles(_ urls: [URL]) {
+    private func importFiles(_ urls: [URL], reportOnly: Bool = false) {
         guard !urls.isEmpty, model.requirePro(.blocklists) else { return }
         importsInFlight += 1
         Task {
@@ -230,7 +232,7 @@ struct BlocklistsScreen: View {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 do {
-                    let list = try await model.importBlocklist(url: url)   // a file that was imported before refreshes its list
+                    let list = try await model.importBlocklist(url: url, reportOnly: reportOnly)   // a file that was imported before refreshes its list
                     show(list.id)
                 } catch {
                     model.lastError = ModelError(title: String(localized: "Couldn’t import “\(url.lastPathComponent)”"), message: error.localizedText)
