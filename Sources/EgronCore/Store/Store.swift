@@ -327,11 +327,13 @@ public actor Store {
     public func deleteAppGroup(id: UUID) throws { try db.run("DELETE FROM app_groups WHERE id = ?", [.text(id.uuidString)]) }
 
     public func save(profiles: [Profile]) throws {
-        try db.transaction {
-            for p in profiles {
-                try db.run("INSERT INTO profiles (id, sort_order, json) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET sort_order = excluded.sort_order, json = excluded.json",
-                           [.text(p.id.uuidString), .int(p.sortOrder), .blob(try encoder.encode(p))])
-            }
+        try db.transaction { try write(profiles: profiles) }
+    }
+
+    private func write(profiles: [Profile]) throws {
+        for p in profiles {
+            try db.run("INSERT INTO profiles (id, sort_order, json) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET sort_order = excluded.sort_order, json = excluded.json",
+                       [.text(p.id.uuidString), .int(p.sortOrder), .blob(try encoder.encode(p))])
         }
     }
 
@@ -415,10 +417,12 @@ public actor Store {
         }
     }
 
-    /// Replaces rules, groups and app groups wholesale (used by "import rules, replace existing"). A failed write keeps
-    /// the old ones.
-    public func replaceRules(groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup]) throws {
+    /// Profile membership and owned lists determine which rules apply. Commit them with the new groups.
+    public func replaceRules(groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup],
+                             profiles: [Profile], removingBlocklists: Set<UUID>) throws {
         try db.transaction {
+            for id in removingBlocklists { try deleteBlocklist(id: id) }
+            try write(profiles: profiles)
             try db.run("DELETE FROM rules")
             try db.run("DELETE FROM rule_groups")
             try db.run("DELETE FROM app_groups")

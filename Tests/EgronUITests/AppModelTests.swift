@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import EgronCore
+@testable import EgronCore
 @testable import EgronUI
 
 /// Test inputs only: these helpers build events the way a backend would. No product code ships this data.
@@ -374,6 +374,43 @@ struct NoLoginItem: LoginItemControlling {
         try m.importRules(from: data, mode: .replace)
         await m.flushPersistence()
         #expect(try await m.store.loadSnapshot().appGroups.isEmpty)
+    }
+
+    @Test func failedReplacementPreservesEnforcementAfterRelaunch() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("rules.sqlite")
+        let store = try Store(location: .file(url))
+        let group = RuleGroup(name: "Work")
+        let list = Blocklist(name: "Work list", source: .ruleGroup(group.id), entries: [try #require(BlocklistEntry("list.example"))])
+        let profile = Profile(name: "Work", isFallback: true, enabledGroupIDs: [group.id], enabledBlocklistIDs: [list.id])
+        try await store.save(groups: [group])
+        try await store.save(profiles: [profile])
+        try await store.save(blocklist: list)
+        try await store.save(rules: [Rule(action: .deny, condition: RuleCondition(server: .host("ads.example")), groupID: group.id)])
+        let m = AppModel(store: store)
+        await m.load()
+        await m.flushPersistence()
+        let db = try SQLiteDatabase(path: url.path)
+        try db.execute("CREATE TRIGGER fail BEFORE INSERT ON rules BEGIN SELECT RAISE(ABORT, 'failed import'); END")
+        let source = AppModel.preview
+        source.addRule(Rule(action: .allow, condition: RuleCondition(server: .host("ads.example")), groupID: source.defaultGroup!.id))
+        try m.importRules(from: source.exportRulesJSON(), mode: .replace)
+        await m.flushPersistence()
+        #expect(m.lastError != nil)
+        #expect(m.blocklists.isEmpty && m.activeProfile?.enabledBlocklistIDs.isEmpty == true)
+        let reopened = AppModel(store: try Store(location: .file(url)), evaluator: CachedRuleEvaluator())
+        await reopened.load()
+        for host in ["ads.example", "list.example"] {
+            let request = ConnectionRequest(app: T.browser, host: host, ip: nil, port: 443, transport: .tcp, direction: .outgoing)
+            #expect(reopened.evaluate(request)?.action == .deny)
+        }
+        try db.execute("DROP TRIGGER fail")
+        try reopened.importRules(from: source.exportRulesJSON(), mode: .replace)
+        await reopened.flushPersistence()
+        let saved = try await store.loadSnapshot()
+        #expect(saved.blocklists.isEmpty && saved.profiles.first?.enabledBlocklistIDs.isEmpty == true)
+        #expect(saved.profiles.first?.enabledGroupIDs == Set(source.groups.map(\.id)))
     }
 
     @Test func replaceImportKeepsEveryProfilesRulesWorking() throws {

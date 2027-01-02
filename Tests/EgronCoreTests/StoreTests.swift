@@ -139,13 +139,13 @@ import Testing
         try other.execute("CREATE TRIGGER fail BEFORE INSERT ON app_groups BEGIN SELECT RAISE(ABORT, 'full'); END")
         let replacement = AppGroup(name: "Browsers", members: [Fx.safari.ref()])
         await #expect(throws: SQLiteError.self) {
-            try await store.replaceRules(groups: [new], rules: [Fx.rule(.allow, group: new)], appGroups: [replacement])
+            try await store.replaceRules(groups: [new], rules: [Fx.rule(.allow, group: new)], appGroups: [replacement], profiles: [], removingBlocklists: [])
         }
         var saved = try await store.loadSnapshot()
         #expect(saved.groups == [old] && saved.rules.map(\.id) == [rule.id] && saved.appGroups == [apps])
 
         try other.execute("DROP TRIGGER fail")
-        try await store.replaceRules(groups: [new], rules: [Fx.rule(.allow, group: new)], appGroups: [replacement])
+        try await store.replaceRules(groups: [new], rules: [Fx.rule(.allow, group: new)], appGroups: [replacement], profiles: [], removingBlocklists: [])
         saved = try await store.loadSnapshot()
         #expect(saved.groups == [new] && saved.rules.map(\.action) == [.allow] && saved.appGroups == [replacement])
     }
