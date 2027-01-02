@@ -16,11 +16,15 @@ private final class ConfigurationBackend: FilterBackend, @unchecked Sendable {
 
     var applied: [FilterConfiguration] { lock.withLock { _applied } }
     var encryptedDNSChanges: Int { lock.withLock { _encryptedDNS } }
-    func start() async {}
+    private var _started = false
+    var started: Bool { lock.withLock { _started } }
+    func start() async { lock.withLock { _started = true } }
     func stop() async {}
     func apply(configuration: FilterConfiguration) async { lock.withLock { _applied.append(configuration) } }
     func apply(encryptedDNS: EncryptedDNSConfiguration?) async { lock.withLock { _encryptedDNS += 1 } }
-    func setEnabled(_ enabled: Bool) async {}
+    private var _switches: [Bool] = []
+    var switches: [Bool] { lock.withLock { _switches } }
+    func setEnabled(_ enabled: Bool) async { lock.withLock { _switches.append(enabled) } }
     func resolve(alert: PendingAlert, decision: AlertDecision) async {}
 }
 
@@ -75,14 +79,21 @@ private final class ConfigurationBackend: FilterBackend, @unchecked Sendable {
         let (m, backend) = try await launch()
         #expect(m.isLoaded && m.lastError?.title == "Can’t open the Egron database")
         m.lastError = nil
-        m.addRule(Rule(action: .allow, condition: RuleCondition(), groupID: m.defaultGroup!.id))
+        #expect(m.groups.isEmpty && m.profiles.isEmpty)
+        #expect(m.addRule(Rule(action: .allow, condition: RuleCondition(), groupID: rule.groupID)) == nil)
+        #expect(m.rules.isEmpty)
+        m.setMode(.silentDeny)
+        #expect(m.mode == .alert)
+        m.pauseProtection(for: nil)
+        #expect(m.pause == nil)
         #expect(m.lastError == m.databaseError && m.lastError != nil)
         m.status = .active
         m.setLockdown(true)
         #expect(!m.lockdown)
         m.setFilterEnabled(false)
+        #expect(backend.switches.isEmpty)
         await m.stop()
-        #expect(backend.applied.isEmpty && backend.encryptedDNSChanges == 0)
+        #expect(!backend.started && backend.switches.isEmpty && backend.applied.isEmpty && backend.encryptedDNSChanges == 0)
 
         // Once the row is gone, everything is as it was.
         try execute("DELETE FROM rules WHERE id = 'bad'")
@@ -103,6 +114,17 @@ private final class ConfigurationBackend: FilterBackend, @unchecked Sendable {
         await launch(m)
         await m.stop()
         #expect(m.lastError?.title == "Can’t open the Egron database")
-        #expect(backend.applied.isEmpty && backend.encryptedDNSChanges == 0)
+        #expect(!backend.started && backend.switches.isEmpty && backend.applied.isEmpty && backend.encryptedDNSChanges == 0)
+    }
+
+    @Test func unreadableRulesDoNotEnableADisabledFilter() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (m, _) = try await launch()
+        m.setFilterEnabled(false)
+        await m.stop()
+        try execute("INSERT INTO rules (id, group_id, sort_order, enabled, json) VALUES ('bad', 'g', 0, 1, x'7b7d')")
+        let (n, backend) = try await launch()
+        await n.stop()
+        #expect(backend.switches.isEmpty)
     }
 }

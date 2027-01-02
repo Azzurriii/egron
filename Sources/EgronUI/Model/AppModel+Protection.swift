@@ -18,6 +18,7 @@ extension AppModel {
     /// Allows every connection for `duration`, or until the Mac restarts when `nil`. The filter extension ends the
     /// pause on time by itself; connections are still logged.
     public func pauseProtection(for duration: TimeInterval?) {
+        if let databaseError { lastError = databaseError; return }
         guard !lockdown else { return }
         let p = FilterPause(until: duration.map { clock().addingTimeInterval($0) })
         pause = p
@@ -27,6 +28,7 @@ extension AppModel {
     }
 
     public func resumeProtection() {
+        if let databaseError { lastError = databaseError; return }
         guard pause != nil else { return }
         clearPause()
         pushConfiguration()

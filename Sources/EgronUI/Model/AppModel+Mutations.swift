@@ -21,23 +21,25 @@ extension AppModel {
     // MARK: - Mode, filter, profile
 
     public func setMode(_ newMode: OperatingMode) {
+        if let databaseError { lastError = databaseError; return }
         mode = newMode
         persist(.setting(StoreKey.mode, newMode.rawValue))
         pushConfiguration()
     }
 
     public func setFilterEnabled(_ enabled: Bool) {
+        if let databaseError { lastError = databaseError; return }
         guard !lockdown || enabled else { return }
         filterEnabled = enabled
         persist(.setting(StoreKey.filterEnabled, enabled ? "1" : "0"))
         let config = engineConfiguration
         scheduleVerdictReevaluation()
         guard let backend else { return }
-        let sendsRules = databaseError == nil
-        Task { await backend.setEnabled(enabled); if sendsRules { await backend.apply(configuration: config) } }
+        Task { await backend.setEnabled(enabled); await backend.apply(configuration: config) }
     }
 
     public func switchProfile(_ id: UUID) {
+        if let databaseError { lastError = databaseError; return }
         guard let p = profiles.first(where: { $0.id == id }) else { return }
         activeProfileID = id
         mode = p.mode
@@ -69,6 +71,7 @@ extension AppModel {
     /// Adds a rule at the end of its group. Returns `nil` and sets `lastError` if it is invalid.
     @discardableResult
     public func addRule(_ rule: Rule) -> Rule? {
+        if let databaseError { lastError = databaseError; return nil }
         guard !isSubscribed(rule) else { return nil }
         if let issue = validate(rule).first { fail(String(localized: "Can’t create the rule"), issue.localizedText); return nil }
         var r = rule

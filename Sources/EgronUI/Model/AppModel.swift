@@ -299,7 +299,7 @@ public final class AppModel {
     @ObservationIgnored var commandInProgress = false
     /// Set when the database could not be opened or read at launch. The rules here are then not the user's, so they are
     /// neither saved nor sent: the filter keeps the last configuration it was given.
-    @ObservationIgnored var databaseError: ModelError?
+    public internal(set) var databaseError: ModelError?
     @ObservationIgnored var persistenceUnavailable = false
     @ObservationIgnored var persistencePermanentlyUnavailable = false
     @ObservationIgnored var persistenceFailedOps = false
@@ -518,7 +518,7 @@ extension AppModel {
     func databaseFailed(_ error: Error) {
         log.error("database unavailable: \(String(describing: error), privacy: .public)")
         databaseError = ModelError(title: String(localized: "Can’t open the Egron database"),
-                                   message: String(localized: "Changes will not be saved. \(error.localizedText)"))
+                                   message: String(localized: "Egron can’t read or change the active firewall configuration. \(error.localizedText)"))
         persistenceUnavailable = true
         persistencePermanentlyUnavailable = true
         lastError = databaseError

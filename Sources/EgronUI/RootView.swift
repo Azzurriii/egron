@@ -8,8 +8,16 @@ public struct RootView: View {
     public init() {}
 
     public var body: some View {
+        if let error = model.databaseError {
+            DatabaseUnavailable(error: error).frame(minWidth: 600, minHeight: 400)
+        } else {
+            mainWindow
+        }
+    }
+
+    private var mainWindow: some View {
         @Bindable var model = model
-        NavigationSplitView {
+        return NavigationSplitView {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 210, ideal: 232, max: 300)
         } detail: {
