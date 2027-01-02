@@ -53,6 +53,7 @@ extension RulesScreen {
     }
 
     func performDelete(_ request: DeleteRequest) {
+        if request.ids.count > 1 { model.saveRecoveryPoint() }
         for id in request.ids { model.deleteRule(id) }
         selection.subtract(request.ids)
     }
@@ -63,7 +64,9 @@ extension RulesScreen {
         return String(localized: "Delete \(request.ids.count) rules?")
     }
 
-    func deleteMessage(_ request: DeleteRequest) -> String { String(localized: "This can’t be undone.") }
+    func deleteMessage(_ request: DeleteRequest) -> String {
+        request.ids.count > 1 ? String(localized: "Egron saves a firewall snapshot first.") : String(localized: "This can’t be undone.")
+    }
 
     @ViewBuilder
     func ruleMenu(for ids: Set<UUID>) -> some View {

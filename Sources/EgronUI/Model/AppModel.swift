@@ -414,9 +414,12 @@ enum PersistOp: Sendable {
     case apps([AppIdentity])
     case setting(String, String)
     case appSettings(AppSettings)
+    case snapshot(PolicySnapshot, String?, Date)
+    case restore(PolicySnapshot, PolicySnapshot, Date)
     case clearHistory
     case prune(now: Date, retentionDays: Int, cutoffs: [TrafficResolution: Int])
-    case replaceRules(groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup], profiles: [Profile], removingBlocklists: Set<UUID>)
+    case replaceRules(groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup], profiles: [Profile], removingBlocklists: Set<UUID>,
+                      previous: PolicySnapshot, at: Date)
     case barrier(CheckedContinuation<Void, Never>)
 
     func apply(to store: Store) async throws {
@@ -437,10 +440,13 @@ enum PersistOp: Sendable {
         case .apps(let a): try await store.saveApps(a)
         case .setting(let k, let v): try await store.setSetting(k, v)
         case .appSettings(let s): try await store.saveAppSettings(s)
+        case .snapshot(let policy, let name, let now): try await store.saveSnapshot(policy, name: name, at: now)
+        case .restore(let saved, let previous, let now): try await store.restorePolicy(saved, replacing: previous, at: now)
         case .clearHistory: try await store.clearHistory()
         case .prune(let now, let days, let cutoffs): try await store.pruneHistory(now: now, connectionRetentionDays: days, ledgerCutoffs: cutoffs)
-        case .replaceRules(let g, let r, let a, let profiles, let removed):
-            try await store.replaceRules(groups: g, rules: r, appGroups: a, profiles: profiles, removingBlocklists: removed)
+        case .replaceRules(let g, let r, let a, let profiles, let removed, let previous, let now):
+            try await store.replaceRules(groups: g, rules: r, appGroups: a, profiles: profiles, removingBlocklists: removed,
+                                         previous: previous, at: now)
         case .barrier(let c): c.resume()
         }
     }

@@ -193,6 +193,7 @@ extension AppModel {
     @discardableResult
     public func deleteGroup(_ id: UUID) -> Bool {
         guard group(id: id) != nil else { return false }
+        saveRecoveryPoint()
         let doomed = rules.filter { $0.groupID == id }.map(\.id)
         rules.removeAll { $0.groupID == id }
         groups.removeAll { $0.id == id }
@@ -283,6 +284,7 @@ extension AppModel {
         let targeting = rules(targeting: group)
         if !targeting.isEmpty {
             guard deletingRules else { return false }
+            saveRecoveryPoint()
             let ids = Set(targeting.map(\.id))
             rules.removeAll { ids.contains($0.id) }
             if let selected = selectedRuleID, ids.contains(selected) { selectedRuleID = nil }
@@ -358,6 +360,7 @@ extension AppModel {
     @discardableResult
     public func deleteProfile(_ id: UUID) -> Bool {
         guard let profile = profiles.first(where: { $0.id == id }), deletionBlocker(for: profile) == nil else { return false }
+        saveRecoveryPoint()
         profiles.removeAll { $0.id == id }
         persist(.deleteProfile(id))
         return true
@@ -447,7 +450,8 @@ extension AppModel {
 
     /// The built-in Known Trackers list cannot be removed, only turned off.
     public func removeBlocklist(_ id: UUID) {
-        guard blocklists.first(where: { $0.id == id })?.isBuiltIn != true else { return }
+        guard let list = blocklists.first(where: { $0.id == id }), !list.isBuiltIn else { return }
+        if list.ruleGroupID == nil { saveRecoveryPoint() }
         blocklists.removeAll { $0.id == id }
         for i in profiles.indices where profiles[i].enabledBlocklistIDs.remove(id) != nil { persist(.profiles([profiles[i]])) }
         if selectedBlocklistID == id { selectedBlocklistID = nil }
@@ -762,6 +766,7 @@ extension AppModel {
     }
 
     private func replaceRules(_ archive: RulesArchive) -> RulesImportSummary {
+        let previous = currentPolicy
         let removed = Set(blocklists.compactMap { $0.ruleGroupID == nil ? nil : $0.id })
         blocklists.removeAll { removed.contains($0.id) }
         if let selectedBlocklistID, removed.contains(selectedBlocklistID) { self.selectedBlocklistID = nil }
@@ -780,7 +785,8 @@ extension AppModel {
             p.enabledBlocklistIDs.subtract(removed)
             return p
         }
-        persist(.replaceRules(groups: groups, rules: rules, appGroups: appGroups, profiles: profiles, removingBlocklists: removed))
+        persist(.replaceRules(groups: groups, rules: rules, appGroups: appGroups, profiles: profiles,
+                              removingBlocklists: removed, previous: previous, at: clock()))
         pushConfiguration()
         return RulesImportSummary(addedRules: rules.count, skippedRules: 0, addedGroups: groups.count)
     }

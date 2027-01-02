@@ -106,10 +106,10 @@ struct RuleGroupPrompts: ViewModifier {
                 let n = model.rules.filter { $0.groupID == group.id }.count
                 if let list = model.blocklists.first(where: { $0.ruleGroupID == group.id }) {
                     Text([String(localized: "This also deletes \(n) rules."), String(localized: "This also deletes the group’s blocklist with \(list.entryCount) entries."),
-                          String(localized: "This can’t be undone.")].sentenceJoined)
+                          String(localized: "Egron saves a firewall snapshot first.")].sentenceJoined)
                 } else {
                     Text([n == 0 ? String(localized: "The group is empty.") : String(localized: "This also deletes \(n) rules."),
-                          String(localized: "This can’t be undone.")].sentenceJoined)
+                          String(localized: "Egron saves a firewall snapshot first.")].sentenceJoined)
                 }
             }
     }

@@ -79,6 +79,7 @@ struct TidyUpSheet: View {
                 Button("Update Selected") { update(checkedChangedIDs) }
                     .disabled(checkedChangedIDs.isEmpty)
                 Button("Turn Off Selected") {
+                    model.saveRecoveryPoint()
                     for r in checkedRules where r.isEnabled { model.setRuleEnabled(r.id, false) }
                 }
                 .disabled(checkedRules.allSatisfy { !$0.isEnabled })
@@ -95,11 +96,12 @@ struct TidyUpSheet: View {
         }
         .confirmationDialog("Delete \(checkedRules.count) rules?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete \(checkedRules.count) Rules", role: .destructive) {
+                model.saveRecoveryPoint()
                 for r in checkedRules { model.deleteRule(r.id) }
                 checked = []
             }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("The selected rules will be removed. This can’t be undone.") }
+        } message: { Text("Egron saves a firewall snapshot first.") }
         .confirmationDialog("Delete this rule?", isPresented: Binding(get: { singleDelete != nil }, set: { if !$0 { singleDelete = nil } }),
                             titleVisibility: .visible, presenting: singleDelete) { r in
             Button("Delete Rule", role: .destructive) { model.deleteRule(r.id) }

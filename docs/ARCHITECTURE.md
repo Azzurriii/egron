@@ -37,3 +37,21 @@ The app accepts only the signed tool from its own user. The tool runs for arbitr
 validates each change, checks Pro eligibility and requests fresh device owner authentication. It discards
 an approval if the configuration changed or the client disconnected while waiting. The app uses its ordinary
 mutation methods and waits for the persistence queue before replying. Filter acknowledgement is separate.
+
+## Firewall snapshots
+
+Settings > Data > Firewall Snapshots creates, restores and deletes local recovery points. Egron also
+saves them before Replace All Rules, group or profile deletion, removal of a standalone blocklist,
+deleting an application group with its rules, bulk rule deletion, bulk disabling in Tidy Up and restore.
+A snapshot remains until deleted. It can contain subscription URLs, application paths and Wi-Fi names.
+Deleting the last reference to a list version removes its saved entries.
+
+Snapshots contain rules, groups, application groups, profiles, active profile, mode and blocklists.
+They exclude history, match counters, expired rules and rules tied to a process, login or boot.
+Restore resets policy counters, preserves traffic history, and leaves filter enablement, Lockdown,
+pause, credentials and other app settings alone. Restored subscriptions resume ordinary refreshes.
+
+Like other edits, restore updates the model immediately and queues the write. SQLite commits the
+previous policy and replacement together. A failed transaction leaves the stored policy intact.
+The persistence queue reports write errors and retries transient failures. A database commit does
+not confirm that the extension has received the configuration.
