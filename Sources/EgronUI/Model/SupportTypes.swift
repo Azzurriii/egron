@@ -175,6 +175,7 @@ public nonisolated struct MonitorFilter: Equatable, Sendable {
 
 /// Valid for one rules revision and a short time, since expiry depends on the clock.
 struct AnalysisCache {
+    var hasBlocklists = false
     var revision = -1
     var computedAt = Date.distantPast
     var redundantIDs: Set<UUID>?

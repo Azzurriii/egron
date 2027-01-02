@@ -400,7 +400,7 @@ private final class Flag: @unchecked Sendable {
         let group = m.groups[0].id
         let broad = Rule(action: .allow, condition: RuleCondition(), lifetime: .until(start.addingTimeInterval(60)), groupID: group)
         let narrow = Rule(action: .allow, condition: RuleCondition(server: .host("chat.example")),
-                          lastMatchedAt: start.addingTimeInterval(-90 * 86400 + 10), matchCount: 1, groupID: group)
+                          lastMatchedAt: start.addingTimeInterval(-90 * 86400 + 10), matchCount: 1, lifetime: broad.lifetime, groupID: group)
         m.rules = [broad, narrow]
         m.clock = { start }
         #expect(m.suggestion(for: narrow) == .redundant)

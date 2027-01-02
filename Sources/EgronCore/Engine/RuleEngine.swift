@@ -275,6 +275,9 @@ public struct RuleEngine: Sendable {
         return c.port.matches(r.port) && c.transport.matches(r.transport) && c.direction.matches(r.direction) && c.interface.matches(r.interface)
     }
 
+    /// Whether `a` decides a connection that both rules match.
+    static func takesPrecedence(_ a: Rule, over b: Rule) -> Bool { Candidate.rule(a).beats(.rule(b)) }
+
     private enum Candidate {
         case rule(Rule)
         case blocklist(BlocklistIndex.Hit)

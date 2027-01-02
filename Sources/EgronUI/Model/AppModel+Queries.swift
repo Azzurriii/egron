@@ -167,7 +167,8 @@ extension AppModel {
         let subscribed = Set(groups.filter { $0.subscription != nil }.map(\.id))
         let editable = subscribed.isEmpty ? rules : rules.filter { !subscribed.contains($0.groupID) }
         if analysisCache.redundantIDs == nil {
-            analysisCache.redundantIDs = RuleAnalyzer.redundantRuleIDs(in: editable, now: now)
+            analysisCache.redundantIDs = RuleAnalyzer.redundantRuleIDs(in: rules, groups: groups, profiles: profiles,
+                                                                      hasBlocklists: hasActiveLists, now: now)
             analysisCache.nextExpiry = rules.compactMap { rule -> Date? in
                 guard rule.isEnabled, case .until(let end) = rule.lifetime, end > now else { return nil }
                 return end
@@ -186,17 +187,22 @@ extension AppModel {
     public func explanation(for rule: Rule) -> String {
         refreshAnalysisCache()
         if let text = analysisCache.explanations[rule.id] { return text }
-        let text = RuleAnalyzer.facts(about: rule, in: rules, groups: groups, appInstalled: appInstalled)
+        let text = RuleAnalyzer.facts(about: rule, in: rules, groups: groups, profiles: profiles, hasBlocklists: hasActiveLists,
+                                      now: clock(), appInstalled: appInstalled)
             .map { $0.localizedText(appGroups: appGroups) }.sentenceJoined
         analysisCache.explanations[rule.id] = text
         return text
     }
 
+    private var hasActiveLists: Bool { blocklists.contains { $0.isEnabled && !$0.entries.isEmpty } }
+
     private func refreshAnalysisCache() {
-        _ = (rules, groups, appGroups)   // subscribe the caller to rule changes even on a cache hit
+        _ = (rules, groups, appGroups, profiles)   // subscribe the caller to rule changes even on a cache hit
         let now = clock()
-        if analysisCache.revision != analysisRevision || now >= analysisCache.nextExpiry || now < analysisCache.computedAt {
+        if analysisCache.revision != analysisRevision || analysisCache.hasBlocklists != hasActiveLists
+            || now >= analysisCache.nextExpiry || now < analysisCache.computedAt {
             analysisCache = AnalysisCache(revision: analysisRevision, computedAt: now)
+            analysisCache.hasBlocklists = hasActiveLists
         } else if now.timeIntervalSince(analysisCache.computedAt) >= 30 {
             analysisCache.computedAt = now
             analysisCache.suggestions = nil

@@ -83,7 +83,7 @@ public final class AppModel {
 
     public internal(set) var groups: [RuleGroup] = [] { didSet { analysisRevision &+= 1 } }
     public internal(set) var appGroups: [AppGroup] = [] { didSet { analysisRevision &+= 1 } }
-    public internal(set) var profiles: [Profile] = []
+    public internal(set) var profiles: [Profile] = [] { didSet { analysisRevision &+= 1 } }
     public internal(set) var blocklists: [Blocklist] = []
     /// Newest activity first (`lastSeen` descending, then `id`). Refreshed at most once a second.
     public internal(set) var connections: [Connection] = []
@@ -228,7 +228,12 @@ public final class AppModel {
     @ObservationIgnored var locationRefresh: Task<Void, Never>?
     @ObservationIgnored let alertQueue: (any AlertQueueing)?
     @ObservationIgnored let store: Store
-    @ObservationIgnored var appInstalled: @Sendable (AppRef) -> Bool = RuleAnalyzer.defaultAppInstalled
+    /// A rule that identifies its app by signature keeps matching after the app is moved to another folder.
+    @ObservationIgnored var appInstalled: @Sendable (AppRef) -> Bool = { ref in
+        if RuleAnalyzer.defaultAppInstalled(ref) { return true }
+        guard ref.identifyBy == .signature, let id = ref.bundleID else { return false }
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) != nil
+    }
     @ObservationIgnored var flows: [String: Connection] = [:]
     @ObservationIgnored var dirtyFlowIDs: Set<String> = []
     @ObservationIgnored var dirtyRuleIDs: Set<UUID> = []
