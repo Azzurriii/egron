@@ -411,3 +411,42 @@ import Testing
         #expect(e.evaluate(F.req(), now: instant).action == .ask)
     }
 }
+
+struct ReportOnlyTests {
+    @Test func reportNeverDeniesAndShowsOutgoingMatchesInOrder() async throws {
+        var list = Fx.blocklist(["*.example.com", "203.0.113.0/24"])
+        list.status = .reportOnly
+        let decoded = try JSONDecoder().decode(Blocklist.self, from: JSONEncoder().encode(list))
+        #expect(!decoded.isEnabled && decoded.status == .reportOnly)
+        let engine = Fx.engine([], blocklists: [decoded])
+        #expect(engine.evaluate(Fx.req()).action == .ask)
+        func flow(_ host: String, direction: TrafficDirection = .outgoing) -> Connection {
+            Connection(app: Fx.slack, endpoint: Endpoint(host: host, ip: "203.0.113.24", port: 443, transport: .tcp),
+                       direction: direction, verdict: Verdict(action: .allow, source: .oneTimeDecision, reason: ""))
+        }
+        let result = try await decoded.report(on: [flow("a.example.com"), flow("b.example.com", direction: .incoming), flow("c.example")])
+        #expect(result.map(\.id) == [0, 2])
+        #expect(result.map(\.entry) == ["*.example.com", "203.0.113.0/24"])
+        list.status = .on
+        #expect(Fx.engine([], blocklists: [list]).evaluate(Fx.req()).action == .deny)
+    }
+
+    @Test func prefixIndexAgreesWithLinearScan() throws {
+        let first = Fx.blocklist(["0.0.0.0/0", "10.1.0.0/16", "10.1.2.0/25", "::/0", "2001:db8::/32"])
+        let second = Fx.blocklist(["10.1.0.0/16", "10.0.0.0/8", "2001:db8:8000::/33", "2001:db8::2/127"])
+        let lists = [first, second]
+        let index = BlocklistIndex(lists: lists)
+        for ip in ["192.0.2.1", "10.1.3.4", "::ffff:10.1.2.1", "10.1.2.128", "10.2.0.1", "::1", "2001:db8::3", "2001:db8:8000::2"] {
+            let address = try #require(IPAddress(ip))
+            var best: (UUID, CIDR)?
+            for list in lists {
+                for entry in list.entries {
+                    let range = try #require(CIDR(entry.value))
+                    if range.contains(address), range.prefixLength > (best?.1.prefixLength ?? -1) { best = (list.id, range) }
+                }
+            }
+            let hit = try #require(index.match(host: nil, ip: ip))
+            #expect(hit.listID == best?.0 && hit.entry == best?.1.description)
+        }
+    }
+}

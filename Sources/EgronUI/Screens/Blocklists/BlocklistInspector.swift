@@ -6,6 +6,7 @@ struct BlocklistInspector: View {
     let listID: UUID?
     var onRemove: (UUID) -> Void
 
+    @State private var showsReport = false
     @State private var showsEntries = false
 
     private static let previewCount = 8
@@ -34,7 +35,14 @@ struct BlocklistInspector: View {
                         Text(list.localizedSummary).font(.callout).foregroundStyle(.secondary)
                     }
                 }
-                Toggle("Enabled", isOn: model.blocklistEnabledBinding(list.id))
+                Picker("Mode", selection: Binding(get: { list.status }, set: { model.setBlocklistStatus(list.id, $0) })) {
+                    Text("Off").tag(BlocklistStatus.off)
+                    Text("Report Only").tag(BlocklistStatus.reportOnly)
+                    Text("Block").tag(BlocklistStatus.on)
+                }
+                if list.status == .reportOnly {
+                    Button("Show Matches", systemImage: "list.bullet") { showsReport = true }
+                }
             }
 
             Section("Details") {
@@ -62,8 +70,10 @@ struct BlocklistInspector: View {
                 Section("Last Download") {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Theme.attention)
-                    Text("Egron keeps blocking with the entries it downloaded before, and tries again within the hour.")
-                        .font(.callout).foregroundStyle(.secondary)
+                    if list.isEnabled {
+                        Text("Egron keeps blocking with the entries it downloaded before, and tries again within the hour.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
                 }
             }
 
@@ -87,6 +97,7 @@ struct BlocklistInspector: View {
             }
         }
         .formStyle(.grouped)
+        .sheet(isPresented: $showsReport) { BlocklistReportSheet(list: list) }
         .sheet(isPresented: $showsEntries) { BlocklistEntriesSheet(listID: list.id) }
     }
 

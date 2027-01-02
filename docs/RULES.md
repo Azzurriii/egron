@@ -140,6 +140,14 @@ Trackers report's per-app switch adds ordinary deny rules (`App → any server i
 blocklist and an any-app exception for the same domain. A host exception (what "Allow Exception" creates) is more
 specific than the domain, so it still lets that one host through, and a priority rule beats them.
 
+### Report-only blocklists
+
+A report-only list stays disabled for enforcement, including for older readers. It keeps its entries,
+subscription updates and profile choices. Show Matches compares the current entries to outgoing flows
+in retained history on demand. It shows membership and the flow's action, including connections allowed
+by exceptions or denied for another reason. A match alone does not predict a denial. Switching to
+Block applies the usual profile, owning group and rule precedence checks.
+
 ## 4. Apple Services
 `AppMatcher.appleServices` matches macOS background services (`AppleServices.matches`, EgronCore/Models/AppleServices.swift):
 the code signature validates as Apple system software (`CodeSigning.Kind.appleSystem`) **and** the executable is under

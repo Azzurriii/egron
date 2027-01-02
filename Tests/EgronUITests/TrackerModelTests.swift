@@ -340,3 +340,28 @@ import EgronCore
         #expect(m.rules.filter { $0.groupID == group }.count == 3)
     }
 }
+
+@MainActor struct ReportModeTests {
+    @Test func reportModeSurvivesReimportAndRestartWithoutShippingEntries() async throws {
+        let store = try Store(location: .memory)
+        let model = TrackerModelTests().model(store)
+        await model.start()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try "ads.example".write(to: file, atomically: true, encoding: .utf8)
+        let list = try await model.importBlocklist(url: file, reportOnly: true)
+        #expect(!model.engineConfiguration.blocklists.contains { $0.id == list.id })
+        try "other.example".write(to: file, atomically: true, encoding: .utf8)
+        _ = try await model.importBlocklist(url: file)
+        await model.flushPersistence()
+        await model.stop()
+        let again = TrackerModelTests().model(store)
+        await again.start()
+        #expect(again.checkBlocklists("other.example") == .reported(list.id, list.name))
+        again.toggleBlocklist(list.id)
+        #expect(again.engineConfiguration.blocklists.contains { $0.id == list.id && $0.isEnabled })
+        again.toggleBlocklist(list.id)
+        #expect(again.blocklists.first { $0.id == list.id }?.status == .off)
+        await again.stop()
+    }
+}

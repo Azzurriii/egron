@@ -385,14 +385,21 @@ extension AppModel {
 
     public func toggleBlocklist(_ id: UUID) {
         guard let i = blocklists.firstIndex(where: { $0.id == id }) else { return }
-        blocklists[i].isEnabled.toggle()
+        setBlocklistStatus(id, blocklists[i].isEnabled ? .off : .on)
+    }
+
+    func setBlocklistStatus(_ id: UUID, _ status: BlocklistStatus) {
+        guard databaseError == nil, let i = blocklists.firstIndex(where: { $0.id == id }),
+              blocklists[i].status != status else { return }
+        let wasEnabled = blocklists[i].isEnabled
+        blocklists[i].status = status
         persist(.blocklist(blocklists[i], withEntries: false))
-        pushConfiguration()
+        if wasEnabled != blocklists[i].isEnabled { pushConfiguration() }
     }
 
     /// Reads the file as data only. Re-importing a file that is already a list replaces its entries.
     @discardableResult
-    public func importBlocklist(url: URL) async throws -> Blocklist {
+    public func importBlocklist(url: URL, reportOnly: Bool = false) async throws -> Blocklist {
         let name = url.lastPathComponent
         let path = Self.normalizedPath(url.path)
         let parsed = try await Task.detached(priority: .userInitiated) { () throws -> BlocklistParser.Result in
@@ -426,6 +433,7 @@ extension AppModel {
         var list = Blocklist(name: name, summary: "A plain-text list you imported. Egron reads it as data only: one domain, address or range per line. Import the file again to refresh the list.",
                              source: .imported(path: path), entries: parsed.entries, updatedAt: Date(),
                              sortOrder: (blocklists.map(\.sortOrder).max() ?? -1) + 1)
+        if reportOnly { list.status = .reportOnly }
         list.skippedLines = parsed.rejectedLines
         blocklists.append(list)
         if var p = activeProfile { p.enabledBlocklistIDs.insert(list.id); updateProfile(p) }

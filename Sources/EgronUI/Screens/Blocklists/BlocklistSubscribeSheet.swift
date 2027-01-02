@@ -7,6 +7,7 @@ struct BlocklistSubscribeSheet: View {
     @Environment(\.dismiss) private var dismiss
     var onSubscribed: (UUID) -> Void
 
+    @State private var reportOnly = false
     @State private var address = ""
     @State private var name = ""
     @State private var inFlight: Set<URL> = []
@@ -41,6 +42,7 @@ struct BlocklistSubscribeSheet: View {
             .formStyle(.grouped)
             Divider()
             HStack {
+                Toggle("Report only for new lists", isOn: $reportOnly)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
@@ -89,11 +91,12 @@ struct BlocklistSubscribeSheet: View {
 
     private func subscribe(_ url: URL, name: String?, then done: @escaping () -> Void = {}) {
         guard model.requirePro(.blocklists), !inFlight.contains(url) else { return }
+        let reportOnly = reportOnly
         inFlight.insert(url)
         Task {
             defer { inFlight.remove(url) }
             do {
-                let list = try await model.subscribeToBlocklist(url: url, name: name)
+                let list = try await model.subscribeToBlocklist(url: url, name: name, reportOnly: reportOnly)
                 done()
                 onSubscribed(list.id)
             } catch {

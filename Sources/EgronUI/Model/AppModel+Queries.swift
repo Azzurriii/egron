@@ -396,7 +396,10 @@ extension AppModel {
             return list.entries.first { $0.value == h.entry }
         }
         for list in blocklists where list.isEnabled { if let e = hit(in: list) { return .blocked(listName: list.name, entry: e.value) } }
-        for list in blocklists where !list.isEnabled { if hit(in: list) != nil { return .onDisabledList(listName: list.name) } }
+        for list in blocklists where list.status == .reportOnly {
+            if hit(in: list) != nil { return .reported(list.id, list.name) }
+        }
+        for list in blocklists where list.status == .off { if hit(in: list) != nil { return .onDisabledList(listName: list.name) } }
         return .clear
     }
 
