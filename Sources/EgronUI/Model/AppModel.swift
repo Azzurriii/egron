@@ -297,6 +297,9 @@ public final class AppModel {
     @ObservationIgnored var started = false
     @ObservationIgnored var commandSession: UUID?
     @ObservationIgnored var commandInProgress = false
+    /// Set when the database could not be opened or read at launch. The rules here are then not the user's, so they are
+    /// neither saved nor sent: the filter keeps the last configuration it was given.
+    public internal(set) var databaseError: ModelError?
     @ObservationIgnored var persistenceUnavailable = false
     @ObservationIgnored var persistencePermanentlyUnavailable = false
     @ObservationIgnored var persistenceFailedOps = false
@@ -323,24 +326,21 @@ public final class AppModel {
         self.alertQueue = alertQueue
     }
 
-    /// Falls back to an in-memory store, reported through `lastError`, if the database cannot be opened.
     static let lastRouteKey = "lastRoute"
 
-    public static func live(backend: (any FilterBackend)? = nil, evaluator: (any RuleEvaluating)? = nil,
+    /// Falls back to an in-memory store, reported through `lastError`, if the database cannot be opened.
+    public static func live(databaseURL: URL = Store.defaultURL(), backend: (any FilterBackend)? = nil, evaluator: (any RuleEvaluating)? = nil,
                             geoIP: (any GeoIPResolving)? = nil, alertQueue: (any AlertQueueing)? = nil) -> AppModel {
-        var startupError: ModelError?
+        var openError: Error?
         let store: Store
-        do { store = try Store(location: .file(Store.defaultURL())) }
+        do { store = try Store(location: .file(databaseURL)) }
         catch {
-            startupError = ModelError(title: String(localized: "Can’t open the Egron database"),
-                                      message: String(localized: "Changes will not be saved. \(error.localizedText)"))
+            openError = error
             store = (try? Store(location: .memory)) ?? { fatalError("in-memory SQLite unavailable") }()
         }
         let model = AppModel(store: store, backend: backend, evaluator: evaluator, geoIP: geoIP, alertQueue: alertQueue)
         if let raw = UserDefaults.standard.string(forKey: lastRouteKey), let last = Route(rawValue: raw) { model.route = last }
-        model.persistenceUnavailable = startupError != nil
-        model.persistencePermanentlyUnavailable = startupError != nil
-        model.lastError = startupError
+        if let openError { model.databaseFailed(openError) }
         return model
     }
 
@@ -442,6 +442,10 @@ enum PersistOp: Sendable {
 
 extension AppModel {
     func persist(_ op: PersistOp) {
+        guard databaseError == nil else {
+            if case .barrier(let continuation) = op { continuation.resume() }
+            return
+        }
         persistenceQueue.append(op)
         // An explicit flush (including quit) gets one immediate attempt during backoff.
         if case .barrier = op {
@@ -509,6 +513,15 @@ extension AppModel {
             return false
         }
         for barrier in barriers { barrier.resume() }
+    }
+
+    func databaseFailed(_ error: Error) {
+        log.error("database unavailable: \(String(describing: error), privacy: .public)")
+        databaseError = ModelError(title: String(localized: "Can’t open the Egron database"),
+                                   message: String(localized: "Egron can’t read or change the active firewall configuration. \(error.localizedText)"))
+        persistenceUnavailable = true
+        persistencePermanentlyUnavailable = true
+        lastError = databaseError
     }
 
     func persistenceFailed(_ error: Error) {

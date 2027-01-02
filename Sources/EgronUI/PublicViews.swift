@@ -1,20 +1,49 @@
 import SwiftUI
 import AppKit
 
+struct DatabaseUnavailable: View {
+    let error: ModelError
+
+    var body: some View {
+        ContentUnavailableView {
+            Label { Text(verbatim: error.title) } icon: { Image(systemName: "exclamationmark.triangle") }
+        } description: {
+            Text(verbatim: error.message)
+        }
+    }
+}
+
 /// Content of the menu bar extra window. Use with `.menuBarExtraStyle(.window)`.
 public struct MenuBarContent: View {
     public init() {}
-    public var body: some View { MenuBarPanel() }
+    @Environment(AppModel.self) private var model
+
+    public var body: some View {
+        if let error = model.databaseError {
+            VStack {
+                DatabaseUnavailable(error: error)
+                Button("Quit Egron") { model.quit() }
+            }
+            .padding(MenuBarMetrics.padding)
+            .frame(width: MenuBarMetrics.width, height: MenuBarMetrics.height)
+        } else if model.isLoaded {
+            MenuBarPanel()
+        } else {
+            ProgressView().frame(width: MenuBarMetrics.width, height: MenuBarMetrics.height)
+        }
+    }
 }
 
 public struct SettingsContent: View {
+    @Environment(AppModel.self) private var model
     @State private var isOpen = true
 
     public init() {}
     public var body: some View {
         // SwiftUI retains the Settings window after close. Keep only the window hook alive.
         ZStack {
-            if isOpen { SettingsScreen() }
+            if let error = model.databaseError { DatabaseUnavailable(error: error) }
+            else if isOpen && model.isLoaded { SettingsScreen() }
         }
         .frame(minWidth: 560, idealWidth: 640, maxWidth: .infinity, minHeight: 420, idealHeight: 640, maxHeight: .infinity)
         .background(ResizableWindow(isOpen: $isOpen))

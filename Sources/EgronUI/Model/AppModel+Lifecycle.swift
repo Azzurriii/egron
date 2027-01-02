@@ -7,6 +7,9 @@ extension AppModel {
         guard !started else { return }
         started = true
         if !isLoaded { await load() }
+        // Starting or activating the backend can itself change system preferences.
+        // Leave the extension running independently with its last accepted policy.
+        guard databaseError == nil else { return }
         syncLoginItem()
         scheduleVerdictReevaluation()
         if watchesNetwork {
@@ -67,6 +70,8 @@ extension AppModel {
     }
 
     func load() async {
+        defer { isLoaded = true }
+        guard databaseError == nil else { return }
         do {
             settings = try await store.loadAppSettings()
             refreshHomeLocation()
@@ -91,27 +96,25 @@ extension AppModel {
             lockdown = try await store.setting(StoreKey.lockdown) == "1"
             filterEnabled = try await store.setting(StoreKey.filterEnabled) != "0" || lockdown
             blockedTodayStart = try await store.setting(StoreKey.blockedTodayStart).flatMap(Int.init)
-            if let raw = try await store.setting(StoreKey.pause), let saved = try? JSONDecoder().decode(FilterPause.self, from: Data(raw.utf8)) {
-                if !lockdown, saved.isCurrent(at: clock(), boot: systemBoot()) { pause = saved; schedulePauseExpiry() } else { persist(.setting(StoreKey.pause, "")) }
-            }
-            bootstrapDefaults(freshInstall: freshInstall)
+            let savedPause = try await store.setting(StoreKey.pause)
             if !freshInstall, !hasAppleServices, try await store.setting(StoreKey.appleServicesOffered) == nil { appleServicesOfferPending = true }
             // New installs are asked too: the list is never turned on without an answer.
             if !hasTrackerList, !trackerCatalog.isEmpty,
                try await store.setting(StoreKey.trackerListOffered) == nil { trackerListOfferPending = true }
-            refreshTrackerList()
             try await loadOnboarding(freshInstall: freshInstall)
+            if let savedPause, let saved = try? JSONDecoder().decode(FilterPause.self, from: Data(savedPause.utf8)) {
+                if !lockdown, saved.isCurrent(at: clock(), boot: systemBoot()) { pause = saved; schedulePauseExpiry() } else { persist(.setting(StoreKey.pause, "")) }
+            }
+            bootstrapDefaults(freshInstall: freshInstall)
+            refreshTrackerList()
             resetDailyCounters(now: clock())
             refreshConnections()
             await purgeSessionRules()
             await pinTeamlessAppRefs()
             await pinAppleProgramsBySigningID()
         } catch {
-            persistencePermanentlyUnavailable = true
-            persistenceFailed(error)
-            bootstrapDefaults()
+            databaseFailed(error)
         }
-        isLoaded = true
     }
 
     /// `freshInstall` also turns on the built-in Apple Services group. It is false when loading failed, so a
@@ -312,7 +315,7 @@ extension AppModel {
         guard !ids.isEmpty else { return }
         rules.removeAll { ids.contains($0.id) }
         persist(.deleteRules(Array(ids)))
-        await backend?.apply(configuration: engineConfiguration)
+        if databaseError == nil { await backend?.apply(configuration: engineConfiguration) }
     }
 
     // MARK: - Events

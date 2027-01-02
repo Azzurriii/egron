@@ -76,7 +76,7 @@ final class AppRuntime {
         dockIcon.start()
         Task {
             await model.start()
-            await commands.start(model: model)
+            if model.databaseError == nil { await commands.start(model: model) }
         }
     }
 
@@ -138,6 +138,7 @@ struct EgronCommands: Commands {
         }
         CommandGroup(replacing: .newItem) {
             Button("New Rule…") { model.presentNewRuleEditor() }.keyboardShortcut("n", modifiers: .command)
+                .disabled(!model.isLoaded || model.databaseError != nil)
         }
         CommandGroup(after: .textEditing) {
             Button("Find") { model.searchFocusToken += 1 }.keyboardShortcut("f", modifiers: .command)

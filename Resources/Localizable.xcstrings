@@ -24207,76 +24207,6 @@
         }
       }
     },
-    "Changes will not be saved. %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Änderungen werden nicht gesichert. %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los cambios no se guardarán. %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les modifications ne seront pas enregistrées. %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le modifiche non verranno salvate. %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "変更は保存されません。%@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "변경 사항이 저장되지 않습니다. %@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "As alterações não serão salvas. %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Изменения не будут сохранены. %@"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Các thay đổi sẽ không được lưu. %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更改将不会保存。%@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "變更將不會儲存。%@"
-          }
-        }
-      }
-    },
     "Check Now" : {
       "localizations" : {
         "de" : {
@@ -35330,6 +35260,76 @@
         }
       }
     },
+    "Denied because Egron was not running to ask" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abgelehnt, weil Egron nicht geöffnet war und nicht nachfragen konnte"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se denegó porque Egron no estaba abierto para preguntar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refusée, car Egron n’était pas ouvert pour vous poser la question"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negata perché Egron non era aperto e non poteva chiedere"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egronが起動しておらず確認できなかったため拒否"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron이 실행 중이 아니어서 물어볼 수 없었으므로 거부됨"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negada porque o Egron não estava aberto para perguntar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрещено, так как Egron не был запущен и не мог спросить"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bị từ chối vì Egron không chạy để hỏi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron 未运行，无法询问，因此已拒绝"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron當時未執行，無法詢問，因此拒絕"
+          }
+        }
+      }
+    },
     "Denied because the alert was not answered in time" : {
       "localizations" : {
         "de" : {
@@ -39756,6 +39756,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Egron目前無法過濾連線。您的規則已儲存，過濾器可用後就會套用。"
+          }
+        }
+      }
+    },
+    "Egron can’t read or change the active firewall configuration. %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron kann die aktive Firewall-Konfiguration weder lesen noch ändern. %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron no puede leer ni cambiar la configuración activa del firewall. %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron ne peut ni lire ni modifier la configuration active du coupe-feu. %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron non può leggere o modificare la configurazione attiva del firewall. %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egronは現在のファイアウォール設定を読み取ることも変更することもできません。%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron이 현재 방화벽 설정을 읽거나 변경할 수 없습니다. %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Egron não pode ler nem alterar a configuração ativa do firewall. %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron не может прочитать или изменить текущую конфигурацию брандмауэра. %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron không thể đọc hoặc thay đổi cấu hình tường lửa đang hoạt động. %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron 无法读取或更改当前生效的防火墙配置。%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egron 無法讀取或更改目前生效的防火牆設定。%@"
           }
         }
       }
@@ -67615,76 +67685,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "沒有符合的規則。提示已關閉，因此拒絕"
-          }
-        }
-      }
-    },
-    "Denied because Egron was not running to ask" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abgelehnt, weil Egron nicht geöffnet war und nicht nachfragen konnte"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se denegó porque Egron no estaba abierto para preguntar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Refusée, car Egron n’était pas ouvert pour vous poser la question"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Negata perché Egron non era aperto e non poteva chiedere"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Egronが起動しておらず確認できなかったため拒否"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Egron이 실행 중이 아니어서 물어볼 수 없었으므로 거부됨"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Negada porque o Egron não estava aberto para perguntar"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Запрещено, так как Egron не был запущен и не мог спросить"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bị từ chối vì Egron không chạy để hỏi"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Egron 未运行，无法询问，因此已拒绝"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Egron當時未執行，無法詢問，因此拒絕"
           }
         }
       }

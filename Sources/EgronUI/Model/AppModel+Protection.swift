@@ -5,6 +5,8 @@ import EgronCore
 extension AppModel {
     public func setLockdown(_ on: Bool) {
         guard on != lockdown, !on || (filterEnabled && status.isFiltering) else { return }
+        // Never show Lockdown on when the filter was not told.
+        if let databaseError { lastError = databaseError; return }
         lockdown = on
         persist(.setting(StoreKey.lockdown, on ? "1" : "0"))
         if on { clearPause() }
@@ -16,6 +18,7 @@ extension AppModel {
     /// Allows every connection for `duration`, or until the Mac restarts when `nil`. The filter extension ends the
     /// pause on time by itself; connections are still logged.
     public func pauseProtection(for duration: TimeInterval?) {
+        if let databaseError { lastError = databaseError; return }
         guard !lockdown else { return }
         let p = FilterPause(until: duration.map { clock().addingTimeInterval($0) })
         pause = p
@@ -25,6 +28,7 @@ extension AppModel {
     }
 
     public func resumeProtection() {
+        if let databaseError { lastError = databaseError; return }
         guard pause != nil else { return }
         clearPause()
         pushConfiguration()
