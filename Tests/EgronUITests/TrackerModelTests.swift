@@ -170,6 +170,41 @@ import EgronCore
 
     // MARK: - Subscriptions
 
+    @Test func aLargeDropNeedsApprovalAndKeepsTheOldValidatorUntilAccepted() async throws {
+        let store = try Store(location: .memory)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let url = try #require(URL(string: "https://lists.example/ads.txt"))
+        func entries(_ count: Int) -> BlocklistParser.Result {
+            BlocklistParser.parse((0..<count).map { "ads\($0).example" }.joined(separator: "\n"))
+        }
+        var list = Blocklist(name: "Ads", source: .remote(url: url), entries: entries(11).entries, updatedAt: now)
+        list.checkedAt = now
+        list.eTag = "\"old\""
+        try await store.save(blocklist: list)
+        let m = model(store)
+        m.clock = { now }
+        await m.start()
+        let i = try #require(m.blocklists.firstIndex { $0.id == list.id })
+        let original = m.blocklists[i].entries
+        let update = BlocklistDownload.Update.downloaded(entries(5), eTag: "\"new\"")
+        let checked = now.addingTimeInterval(60)
+        m.apply(.success(update), toListAt: i, at: checked)
+        #expect(m.blocklists[i].lastError != nil && m.blocklists[i].checkedAt == checked)
+        #expect(m.blocklists[i].version == list.version && m.blocklists[i].eTag == list.eTag)
+        #expect(BlocklistDownload.isDue(m.blocklists[i], now: checked.addingTimeInterval(3600)))
+        m.apply(.success(update), toListAt: i, at: checked) { _, _ in false }
+        #expect(m.blocklists[i].entries == original)
+        m.apply(.success(update), toListAt: i, at: checked) { current, count in
+            current.id == list.id && current.entryCount == 11 && count == 5
+        }
+        #expect(m.blocklists[i].entryCount == 5 && m.blocklists[i].eTag == "\"new\"")
+        #expect(m.blocklists[i].lastError == nil)
+        m.apply(.success(.downloaded(entries(1), eTag: nil)), toListAt: i, at: checked.addingTimeInterval(60))
+        #expect(m.blocklists[i].entryCount == 1, "Small lists can fluctuate freely")
+        await m.flushPersistence()
+        await m.stop()
+    }
+
     @Test func aDownloadReplacesEntriesOnlyWhenTheyChangeAndAFailureKeepsThem() async throws {
         let store = try Store(location: .memory)
         let url = URL(string: "https://lists.example/ads.txt")!
