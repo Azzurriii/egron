@@ -664,6 +664,22 @@ private final class Counter: @unchecked Sendable {
         #expect(m.suggestion(for: narrow) == nil)
     }
 
+    @Test func suggestionsAndExplanationsFollowBlocklistChanges() throws {
+        let m = AppModel.preview
+        let group = m.defaultGroup!.id
+        let narrow = Rule(action: .allow, condition: RuleCondition(server: .host("ads.example")), groupID: group)
+        m.rules = [Rule(action: .allow, condition: RuleCondition(), groupID: group), narrow]
+        #expect(m.suggestion(for: narrow) == .redundant)
+        let original = m.explanation(for: narrow)
+        m.blocklists = [Blocklist(name: "Ads", source: .imported(path: "ads"), entries: [try #require(BlocklistEntry("ads.example"))])]
+        m.profiles[0].enabledBlocklistIDs.insert(m.blocklists[0].id)
+        #expect(m.suggestion(for: narrow) == nil)
+        #expect(m.explanation(for: narrow) != original)
+        m.blocklists[0].isEnabled = false
+        #expect(m.suggestion(for: narrow) == .redundant)
+        #expect(m.explanation(for: narrow) == original)
+    }
+
     @Test func aMovedAppIsNotReportedMissing() {
         let m = AppModel.preview
         let old = "/Applications/Moved/Finder.app/Contents/MacOS/Finder"

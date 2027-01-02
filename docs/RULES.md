@@ -103,6 +103,8 @@ times inside the day), so the filter rejects a configuration with a malformed on
 ignores the schedule and applies the rule at all times until the update replaces it. Tidy Up treats a scheduled rule as
 covering only rules with the same schedule. It lists a rule as redundant only when the broader rule lasts at least as long,
 applies in every profile where the listed one does, and no rule with another action would win once the listed one is gone.
+When an enabled blocklist has entries, Tidy Up keeps outgoing allow and ask rules that could outrank a list
+entry their broader replacement would lose to. This is conservative because even a named host can match a listed IP.
 Choosing a schedule in the editor needs Egron Pro; existing scheduled rules keep applying without it.
 
 ## 2. Which applicable rule wins (first difference decides)

@@ -176,6 +176,66 @@ import Testing
         #expect(listed > 0 && changed == 0, "\(changed) of \(listed)")
     }
 
+    @Test func parentAndHelperOrInterfaceNameAndKindCanBothMatch() {
+        var app = Fx.slack
+        app.helperBundleID = "com.example.helper"
+        var helper = app.ref()
+        helper.bundleID = app.helperBundleID
+        let broad = Fx.rule(.deny, server: .domain("example.com"))
+        var middle = Fx.rule(.allow, app: .app(helper), server: .domain("cdn.example.com"))
+        var narrow = Fx.rule(.deny, app: .app(app.ref()), server: .host("ads.cdn.example.com"))
+        let request = Fx.req(app, host: "ads.cdn.example.com")
+        func check(_ middle: Rule, _ narrow: Rule) {
+            let rules = [broad, middle, narrow]
+            #expect(Fx.engine(rules).evaluate(request, now: Fx.t0).action == .deny)
+            #expect(Fx.engine([broad, middle]).evaluate(request, now: Fx.t0).action == .allow)
+            #expect(!RuleAnalyzer.redundantRuleIDs(in: rules, now: Fx.t0).contains(narrow.id))
+        }
+        check(middle, narrow)
+        middle.condition.app = .any
+        middle.condition.interface = .named("en0")
+        narrow.condition.interface = .kind(.wifi)
+        check(middle, narrow)
+    }
+
+    @Test func anAddressAndANameCanMatchTheSameRequest() throws {
+        let broad = Fx.rule(.deny)
+        let middle = Fx.rule(.allow, server: .domain("example.com"))
+        let narrow = Fx.rule(.deny, server: .cidr(try #require(CIDR("203.0.113.24"))))
+        let request = Fx.req(host: "ads.example.com")
+        #expect(Fx.engine([broad, middle, narrow]).evaluate(request, now: Fx.t0).action == .deny)
+        #expect(Fx.engine([broad, middle]).evaluate(request, now: Fx.t0).action == .allow)
+        #expect(RuleAnalyzer.redundantRuleIDs(in: [broad, middle, narrow], now: Fx.t0).isEmpty)
+    }
+
+    @Test func differentTeamsAndPathsCannotCoverEachOther() {
+        for by in [IdentifyBy.signature, .path] {
+            var other = Fx.slack.ref(by: by)
+            other.teamID = "OTHER"
+            other.path = "/another/path"
+            let broad = Fx.rule(.deny, app: .app(other))
+            let narrow = Fx.rule(.deny, app: .app(Fx.slack.ref(by: by)), server: .host("ads.example"))
+            #expect(!RuleAnalyzer.covers(broad, narrow))
+        }
+    }
+
+    @Test func blocklistCanWinAfterDeletingAnOrdinaryAllow() {
+        let lists = [Fx.blocklist(["ads.example.com"])]
+        let broad = Fx.rule(.allow)
+        let narrow = Fx.rule(.allow, server: .host("ads.example.com"))
+        let request = Fx.req(host: "ads.example.com")
+        #expect(Fx.engine([broad, narrow], blocklists: lists).evaluate(request, now: Fx.t0).action == .allow)
+        #expect(Fx.engine([broad], blocklists: lists).evaluate(request, now: Fx.t0).action == .deny)
+        #expect(RuleAnalyzer.redundantRuleIDs(in: [broad, narrow], hasBlocklists: true, now: Fx.t0).isEmpty)
+        let port = Fx.rule(.allow, server: narrow.condition.server, port: .single(443))
+        #expect(RuleAnalyzer.redundantRuleIDs(in: [narrow, port], hasBlocklists: true, now: Fx.t0) == [port.id])
+    }
+
+    @Test func equivalentDomainsKeepOneRule() {
+        let rules = [Fx.rule(.deny, server: .domain("Example.COM.")), Fx.rule(.deny, server: .domain("example.com"))]
+        #expect(RuleAnalyzer.redundantRuleIDs(in: rules, now: Fx.t0).count == 1)
+    }
+
     @Test func suggestionsFlagRedundantMissingAndUnused() {
         let now = Fx.t0
         let broad = Fx.rule(.allow, app: .app(Fx.slack.ref()))
