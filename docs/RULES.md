@@ -182,3 +182,12 @@ Incoming: the active profile's incoming default (deny if there is no profile). F
 ## Note on the design artboards
 The Rules artboard says an app-specific allow for a domain "would still be overridden" by an any-app deny at equal specificity.
 With the order above an app-specific rule is *more* specific, so it wins. The product spec was followed; artboard copy differs.
+
+## Preview Impact
+
+The rule editor compares the current policy and the draft in the active profile against retained flows
+seen in the last seven days. Each row represents an aggregated app, destination, port, protocol and
+direction, not a count of individual attempts. Both evaluations use the recorded decision time
+(establishment or first sighting), interface and endpoint. One-time answers are not policy. A change
+of attribution with the same action is omitted. The preview is a point-in-time simulation and never
+sends the draft to the filter.
