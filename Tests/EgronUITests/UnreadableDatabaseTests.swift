@@ -4,7 +4,7 @@ import Testing
 @testable import EgronUI
 
 /// Records what the app sends to the filter.
-private final class ConfigurationBackend: FilterBackend, @unchecked Sendable {
+final class ConfigurationBackend: FilterBackend, @unchecked Sendable {
     let id = "configuration"
     let statusStream = AsyncStream.makeStream(of: FilterStatus.self).stream
     let connectionEvents = AsyncStream.makeStream(of: ConnectionEvent.self).stream

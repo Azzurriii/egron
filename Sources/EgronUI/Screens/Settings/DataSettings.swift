@@ -7,6 +7,7 @@ struct DataSettings: View {
     @Environment(AppModel.self) private var model
 
     @State private var notice: SettingsNotice?
+    @State private var showSnapshots = false
     @State private var confirmClearHistory = false
     @State private var pendingImport: Data?
     @State private var upgrade: ProFeature?
@@ -35,12 +36,15 @@ struct DataSettings: View {
                         Button("Import…") { if allowed(.rulesTransfer) { chooseImportFile() } }
                     }
                 }
+                Button("Firewall Snapshots") { showSnapshots = true }
+                    .disabled(!model.isLoaded || model.databaseError != nil)
             } header: {
                 Text("Rules")
             }
         }
         .formStyle(.grouped)
         .settingsNotice($notice)
+        .sheet(isPresented: $showSnapshots) { PolicySnapshotsSheet() }
         .sheet(item: $upgrade) { ProUpgradeSheet(feature: $0) }
         .confirmationDialog("Clear all history?", isPresented: $confirmClearHistory, titleVisibility: .visible) {
             Button("Clear History", role: .destructive) { model.clearHistory() }
@@ -53,7 +57,7 @@ struct DataSettings: View {
             Button("Replace All Rules", role: .destructive) { runImport(.replace) }
             Button("Cancel", role: .cancel) { pendingImport = nil }
         } message: {
-            Text("Merge adds the rules and groups that are not there yet and keeps everything else. Replace deletes your current rules and groups first. This can’t be undone.")
+            Text("Egron saves a firewall snapshot before replacing all rules.")
         }
     }
 

@@ -87,6 +87,12 @@ public actor Store {
             "CREATE TRIGGER add_entry INSTEAD OF INSERT ON blocklist_entries BEGIN INSERT INTO list_values VALUES ((SELECT key FROM list_keys WHERE list_id = NEW.list_id), NEW.value); END",
             "CREATE TRIGGER remove_entry INSTEAD OF DELETE ON blocklist_entries BEGIN DELETE FROM list_values WHERE key = (SELECT key FROM list_keys WHERE list_id = OLD.list_id) AND value = OLD.value; END",
         ],
+        [
+            "CREATE TABLE policy_snapshots (id TEXT PRIMARY KEY, created REAL NOT NULL, name TEXT, rule_count INTEGER NOT NULL, policy BLOB NOT NULL)",
+            "CREATE TABLE snapshot_contents (version TEXT PRIMARY KEY, entry_count INTEGER NOT NULL, entries BLOB NOT NULL)",
+            "CREATE TABLE snapshot_lists (snapshot_id TEXT NOT NULL REFERENCES policy_snapshots(id) ON DELETE CASCADE, list_id TEXT NOT NULL, version TEXT NOT NULL REFERENCES snapshot_contents(version), PRIMARY KEY(snapshot_id, list_id)) WITHOUT ROWID",
+            "CREATE INDEX snapshot_list_version ON snapshot_lists(version)",
+        ],
     ]
 
     public static var latestSchemaVersion: Int { migrations.count }
@@ -421,8 +427,10 @@ public actor Store {
 
     /// Profile membership and owned lists determine which rules apply. Commit them with the new groups.
     public func replaceRules(groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup],
-                             profiles: [Profile], removingBlocklists: Set<UUID>) throws {
+                             profiles: [Profile], removingBlocklists: Set<UUID>,
+                             previous: PolicySnapshot? = nil, at now: Date = Date()) throws {
         try db.transaction {
+            if let previous { try writeSnapshot(previous, name: nil, at: now) }
             for id in removingBlocklists { try deleteBlocklist(id: id) }
             try write(profiles: profiles)
             try db.run("DELETE FROM rules")
@@ -431,6 +439,95 @@ public actor Store {
             try write(groups: groups)
             try write(rules: rules)
             try write(appGroups: appGroups)
+        }
+    }
+
+    // MARK: - Local recovery
+
+    public func policySnapshots() throws -> [PolicySnapshotInfo] {
+        try db.query("SELECT id, created, name, rule_count FROM policy_snapshots ORDER BY created DESC, rowid DESC") {
+            PolicySnapshotInfo(id: $0.text(0), created: $0.date(1), name: $0.optionalText(2), rules: Int($0.int(3)))
+        }
+    }
+
+    public func saveSnapshot(_ policy: PolicySnapshot, name: String?, at now: Date) throws {
+        try db.transaction { try writeSnapshot(policy, name: name, at: now) }
+    }
+
+    private func writeSnapshot(_ policy: PolicySnapshot, name: String?, at now: Date) throws {
+        let id = UUID().uuidString
+        var metadata = policy
+        metadata.removeTransientData(at: now)
+        for i in metadata.blocklists.indices { metadata.blocklists[i].entries = [] }
+        try db.run("INSERT INTO policy_snapshots VALUES (?, ?, ?, ?, ?)",
+                   [.text(id), .date(now), .optionalText(name), .int(metadata.rules.count), .blob(try encoder.encode(metadata))])
+        // Share immutable contents by the same version the filter uses. A rule edit
+        // need not even walk the entries of a list already present in another snapshot.
+        for list in policy.blocklists {
+            let key = "\(list.id):\(list.updatedAt.timeIntervalSince1970.bitPattern):\(list.entryCount)"
+            if try db.query("SELECT 1 FROM snapshot_contents WHERE version = ?", [.text(key)], { $0.int(0) }).isEmpty {
+                let values = list.entries.lazy.map(\.value).joined(separator: "\n")
+                try db.run("INSERT INTO snapshot_contents VALUES (?, ?, ?)", [.text(key), .int(list.entryCount), .blob(Data(values.utf8))])
+            }
+            try db.run("INSERT INTO snapshot_lists VALUES (?, ?, ?)", [.text(id), .text(list.id.uuidString), .text(key)])
+        }
+    }
+
+    public func deleteSnapshot(_ id: String) throws {
+        try db.transaction {
+            try db.run("DELETE FROM policy_snapshots WHERE id = ?", [.text(id)])
+            try db.run("DELETE FROM snapshot_contents WHERE NOT EXISTS (SELECT 1 FROM snapshot_lists WHERE snapshot_lists.version = snapshot_contents.version)")
+        }
+    }
+
+    public func readSnapshot(_ id: String, at now: Date) throws -> PolicySnapshot {
+        guard let data = try db.query("SELECT policy FROM policy_snapshots WHERE id = ?", [.text(id)], { $0.data(0) }).first else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        var policy = try decoder.decode(PolicySnapshot.self, from: data)
+        try policy.validate()
+        for i in policy.blocklists.indices {
+            let listID = policy.blocklists[i].id.uuidString
+            let rows = try db.query("SELECT entry_count, entries FROM snapshot_lists JOIN snapshot_contents USING(version) WHERE snapshot_id = ? AND list_id = ?",
+                                    [.text(id), .text(listID)]) { ($0.int(0), $0.data(1)) }
+            guard let (count, bytes) = rows.first, let text = String(data: bytes, encoding: .utf8) else { throw CocoaError(.fileReadCorruptFile) }
+            let entries = try text.split(separator: "\n").map { line in
+                guard let entry = BlocklistEntry(String(line)) else { throw CocoaError(.fileReadCorruptFile) }
+                return entry
+            }
+            guard entries.count == count else { throw CocoaError(.fileReadCorruptFile) }
+            policy.blocklists[i].entries = entries
+        }
+        policy.removeTransientData(at: now)
+        return policy
+    }
+
+    /// Commit the recovery point and all related policy tables together. Leave traffic,
+    /// app settings, filter state, Lockdown and pause untouched.
+    public func restorePolicy(_ policy: PolicySnapshot, replacing previous: PolicySnapshot, at now: Date,
+                              beforeCommit: @escaping @MainActor @Sendable () throws -> Void,
+                              afterCommit: @escaping @MainActor @Sendable () -> Void) throws {
+        try policy.validate()
+        try db.transaction(beforeCommit: beforeCommit, afterCommit: afterCommit) {
+            try writeSnapshot(previous, name: nil, at: now)
+            try db.run("DELETE FROM rules")
+            try db.run("DELETE FROM rule_groups")
+            try db.run("DELETE FROM app_groups")
+            try db.run("DELETE FROM profiles")
+            try write(groups: policy.groups)
+            try write(appGroups: policy.appGroups)
+            try write(profiles: policy.profiles)
+            try write(rules: policy.rules)
+            let keep = Set(policy.blocklists.map(\.id))
+            let current = try db.query("SELECT json FROM blocklists") { try decoder.decode(Blocklist.self, from: $0.data(0)) }
+            for list in current where !keep.contains(list.id) { try deleteBlocklist(id: list.id) }
+            let versions = Set(previous.blocklists.map(\.version))
+            let stored = Dictionary(current.map { ($0.id, $0.updatedAt) }, uniquingKeysWith: { first, _ in first })
+            for list in policy.blocklists {
+                try write(blocklist: list, replacingEntries: stored[list.id] != list.updatedAt || !versions.contains(list.version))
+            }
+            try setSetting(StoreKey.activeProfileID, policy.activeProfileID?.uuidString ?? "")
+            try setSetting(StoreKey.mode, policy.mode.rawValue)
         }
     }
 }

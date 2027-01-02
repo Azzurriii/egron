@@ -309,6 +309,8 @@ public final class AppModel {
     @ObservationIgnored var persistencePermanentlyUnavailable = false
     @ObservationIgnored var persistenceFailedOps = false
     @ObservationIgnored var persistenceRetryAttempt = 0
+    @ObservationIgnored var restoreInProgress = false
+    @ObservationIgnored var policyWriteRevision = 0
     @ObservationIgnored var persistenceQueue: ArraySlice<PersistOp> = []
     @ObservationIgnored var persistenceRetry: Task<Void, Never>?
     @ObservationIgnored var tasks: [Task<Void, Never>] = []
@@ -414,9 +416,11 @@ enum PersistOp: Sendable {
     case apps([AppIdentity])
     case setting(String, String)
     case appSettings(AppSettings)
+    case snapshot(PolicySnapshot, String?, Date)
     case clearHistory
     case prune(now: Date, retentionDays: Int, cutoffs: [TrafficResolution: Int])
-    case replaceRules(groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup], profiles: [Profile], removingBlocklists: Set<UUID>)
+    case replaceRules(groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup], profiles: [Profile], removingBlocklists: Set<UUID>,
+                      previous: PolicySnapshot, at: Date)
     case barrier(CheckedContinuation<Void, Never>)
 
     func apply(to store: Store) async throws {
@@ -437,10 +441,12 @@ enum PersistOp: Sendable {
         case .apps(let a): try await store.saveApps(a)
         case .setting(let k, let v): try await store.setSetting(k, v)
         case .appSettings(let s): try await store.saveAppSettings(s)
+        case .snapshot(let policy, let name, let now): try await store.saveSnapshot(policy, name: name, at: now)
         case .clearHistory: try await store.clearHistory()
         case .prune(let now, let days, let cutoffs): try await store.pruneHistory(now: now, connectionRetentionDays: days, ledgerCutoffs: cutoffs)
-        case .replaceRules(let g, let r, let a, let profiles, let removed):
-            try await store.replaceRules(groups: g, rules: r, appGroups: a, profiles: profiles, removingBlocklists: removed)
+        case .replaceRules(let g, let r, let a, let profiles, let removed, let previous, let now):
+            try await store.replaceRules(groups: g, rules: r, appGroups: a, profiles: profiles, removingBlocklists: removed,
+                                         previous: previous, at: now)
         case .barrier(let c): c.resume()
         }
     }
@@ -451,6 +457,15 @@ extension AppModel {
         guard databaseError == nil else {
             if case .barrier(let continuation) = op { continuation.resume() }
             return
+        }
+        // A queued write of an old row (even a counter update) must never land
+        // after a restore and recreate a rule or list that the snapshot removed.
+        switch op {
+        case .rules, .deleteRules, .firewall, .groups, .deleteGroup, .appGroups, .deleteAppGroup,
+             .profiles, .deleteProfile, .blocklist, .deleteBlocklist, .replaceRules,
+             .setting(StoreKey.mode, _), .setting(StoreKey.activeProfileID, _):
+            policyWriteRevision &+= 1
+        default: break
         }
         persistenceQueue.append(op)
         // An explicit flush (including quit) gets one immediate attempt during backoff.
