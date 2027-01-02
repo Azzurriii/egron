@@ -7,6 +7,7 @@ struct RuleEditorForm: View {
     @State private var draft: RuleDraft
     @State private var showAppPicker = false
     @State private var showCountryPicker = false
+    @State private var preview: Rule?
     @State private var upgrade: ProFeature?
     private let request: RuleEditorRequest
 
@@ -35,6 +36,7 @@ struct RuleEditorForm: View {
             buttons(built: built, hasProblems: !errors.isEmpty)
         }
         .frame(minWidth: 560, minHeight: 560)
+        .sheet(item: $preview) { RuleImpactSheet(draft: $0) }
         .sheet(item: $upgrade) { ProUpgradeSheet(feature: $0) }
     }
 
@@ -394,6 +396,10 @@ struct RuleEditorForm: View {
 
     private func buttons(built: Result<Rule, DraftErrors>, hasProblems: Bool) -> some View {
         HStack {
+            Button("Preview Impact") {
+                if case .success(let rule) = built { preview = rule }
+            }
+            .disabled(hasProblems)
             Spacer()
             Button("Cancel", role: .cancel) { model.dismissRuleEditor() }.keyboardShortcut(.cancelAction)
             Button(request.isNew ? "Create Rule" : "Save") { save(built) }

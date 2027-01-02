@@ -7,6 +7,7 @@ public typealias FilterConfiguration = RuleEngine.Configuration
 
 /// Decides a flow. Implementations must be deterministic and free of side effects (see docs/RULES.md).
 public protocol RuleEvaluating: Sendable {
+    func engine(for configuration: FilterConfiguration) -> RuleEngine
     func evaluate(_ flow: FlowDescriptor, configuration: FilterConfiguration, now: Date) -> Verdict
     /// Decides many flows against one configuration, in order, each at its own time. Implementations that prepare
     /// the configuration (`CachedRuleEvaluator`) do it once here instead of once per flow.
@@ -14,6 +15,7 @@ public protocol RuleEvaluating: Sendable {
 }
 
 extension RuleEvaluating {
+    public func engine(for configuration: FilterConfiguration) -> RuleEngine { RuleEngine(configuration, countryOf: nil) }
     public func evaluate(_ flows: [FlowDescriptor], configuration: FilterConfiguration, at times: [Date]) -> [Verdict] {
         zip(flows, times).map { evaluate($0, configuration: configuration, now: $1) }
     }
@@ -22,6 +24,7 @@ extension RuleEvaluating {
 /// Evaluates with `RuleEngine`, rebuilding it on every call. See `CachedRuleEvaluator`.
 public struct RuleEngineEvaluator: RuleEvaluating {
     let countryOf: CountryLookup?
+    public func engine(for configuration: FilterConfiguration) -> RuleEngine { RuleEngine(configuration, countryOf: countryOf) }
     public init(countryOf: CountryLookup? = nil) { self.countryOf = countryOf }
     public func evaluate(_ flow: FlowDescriptor, configuration: FilterConfiguration, now: Date) -> Verdict {
         RuleEngine(configuration, countryOf: countryOf).evaluate(flow, now: now)

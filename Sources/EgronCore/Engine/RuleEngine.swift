@@ -312,3 +312,55 @@ public struct RuleEngine: Sendable {
         }
     }
 }
+
+extension RuleEngine {
+    public struct ActionChange: Sendable, Identifiable {
+        public let id: Int
+        public let before: RuleAction
+        public let after: RuleAction
+    }
+
+    /// Compare the active policy with one edit at each flow's decision time. Both sides use
+    /// the same profile and country database, regardless of the recorded one-time answer.
+    public func impact(of draft: Rule, on flows: ArraySlice<Connection>) async throws -> [ActionChange] {
+        var proposed = configuration
+        let old = proposed.rules.first { $0.id == draft.id }
+        proposed.rules.removeAll { $0.id == draft.id }
+        proposed.rules.append(draft)
+        var edited = RuleEngine(proposed, reusing: self, countryOf: countryOf)
+        edited.timeZone = timeZone
+        let next = edited
+        // Reject unrelated hosts before copying identities or constructing requests.
+        let onlyHost: String?
+        if old == nil, case .host(let host) = draft.condition.server {
+            onlyHost = DomainName.normalize(host)
+        } else { onlyHost = nil }
+        let workers = ProcessInfo.processInfo.activeProcessorCount
+        let width = max(1, (flows.count + workers - 1) / workers)
+        return try await withThrowingTaskGroup(of: [ActionChange].self) { group in
+            for start in stride(from: flows.startIndex, to: flows.endIndex, by: width) {
+                let range = start..<min(start + width, flows.endIndex)
+                group.addTask {
+                    var result = [ActionChange]()
+                    for i in range {
+                        try Task.checkCancellation()
+                        if let onlyHost, flows[i].endpoint.host.map(DomainName.normalize) != onlyHost { continue }
+                        let c = flows[i]
+                        if c.verdict.source == .systemEssential { continue }
+                        let request = ConnectionRequest(app: c.app, endpoint: c.endpoint, direction: c.direction, interface: c.interface)
+                        guard onlyHost != nil || next.matches(draft.condition, request, country: next.country(of: request))
+                            || old.map({ matches($0.condition, request, country: country(of: request)) }) == true else { continue }
+                        let time = c.establishedAt ?? c.firstSeen
+                        let before = evaluate(request, now: time).action
+                        let after = next.evaluate(request, now: time).action
+                        if before != after { result.append(ActionChange(id: i, before: before, after: after)) }
+                    }
+                    return result
+                }
+            }
+            var chunks = [[ActionChange]]()
+            for try await chunk in group where !chunk.isEmpty { chunks.append(chunk) }
+            return chunks.sorted { $0[0].id < $1[0].id }.flatMap { $0 }
+        }
+    }
+}
